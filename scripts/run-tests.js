@@ -18,7 +18,7 @@ const testsDir = path.join(root, 'tests');
 const logsDir = path.join(testsDir, '.logs');
 
 // Long soak runs (several minutes each) only run with --soak.
-const SOAK = ['test-100seasons', 'test-update15-balance'];
+const SOAK = ['test-100seasons', 'test-update15-balance', 'test-prestige-longrun'];
 
 const args = process.argv.slice(2);
 const soak = args.includes('--soak');

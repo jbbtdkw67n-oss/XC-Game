@@ -14,6 +14,34 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 15.17 — Prestige Tiers
+
+- **Blue bloods stay near the top.** Northern Arizona, BYU, Oklahoma State,
+  Stanford, Oregon, Arkansas, Colorado and Wisconsin can never fall below 85
+  prestige. A bad era still costs them standing, but they stay among the top
+  20 or so programs in Division I.
+- **The divisions stay apart.** Division II programs top out at 85 prestige
+  and Division III programs at 75. Gains slow over the last 10 points before
+  the cap, so only a true powerhouse reaches it.
+- **A smaller summit.** Prestige used to keep climbing: within a decade two
+  dozen Division I programs sat at 85+ and the top eight were all stuck at
+  99. Now each program has a ceiling set by its prestige rank within its
+  division. The top 5 can reach the cap; below them the ceiling drops about
+  10 points each time the rank doubles. A program above its ceiling gains
+  little and is pulled back toward it. In long simulations about 12 DI
+  programs hold 90+ and about 20 hold 85+, and the club still rotates on
+  results. Ties at the top are broken by the season's national finish.
+- **Champions still vary.** Across six simulated worlds over 20 seasons,
+  each title race still crowned 6-16 different champions, about the same as
+  before. Division I men's reigns run a little longer: the most titles by one
+  program averaged 7.5 of 20 (was 5.3). A new soak test watches title
+  variety in all six races.
+- **Existing saves** are brought within the new floors and caps when
+  loaded. The summit squeeze then settles inflated programs over a few
+  seasons (at most 4 points a year).
+- The title screen no longer has an **Import Save File** button. Import a
+  save from the in-game Saves screen.
+
 ## Version 15.16 — Smarter CPU Staffs, Earned Legends & Elite Parity
 
 - **CPU programs develop runners like a good player does.** On the same

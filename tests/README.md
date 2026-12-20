@@ -2,7 +2,7 @@
 
 End-to-end tests that drive the real game in headless Chromium via Playwright.
 
-Run them all with `npm test` (2 at a time, the two long soak runs skipped),
+Run them all with `npm test` (2 at a time, the three long soak runs skipped),
 `npm run test:soak` for everything, or `npm test -- <name-filter>`. Logs land in
 `tests/.logs/`.
 
@@ -28,6 +28,7 @@ node tests/test-staff-market.js # Staff market: applicants/free agents/other sta
 node tests/test-staff.js       # Assistant value (dev/chemistry/morale/recruiting/peaking wiring), free-agent pool, comparison panel + profiles, open job market (all chairs, Interest %, apply/reject flow, offseason-only)
 node tests/test-facilities.js  # Five-facility overhaul: shape + old-save migration, rehab/indoor-track/training-center implications, success+size fundraising, panel UI
 node tests/test-100seasons.js  # Century soak (~9 min): talent stability, health rates, staffing/roster/facility integrity, records, save size + round-trip
+node tests/test-prestige-longrun.js # Prestige tiers soak (~8 min, 20 seasons): blue-blood floor, DII/DIII caps, small 90+ club, champion variety in all six title races
 node tests/test-updatex.js     # Update X: 6,000-recruit classes, DIII "Offer Roster Spot" wording, mandatory signing for offered recruits, near-universal CPU signing coverage, Auto Recruiting real economy, intimate portal markets (2-4 suitors), CPU championship fitness
 node tests/test-update11.js    # Update 11: recruit-to-need signing targets (quality over quantity — full coverage, ~3-5/gender, <15% of DI freshmen cut), quality-weighted class rankings (3 four-stars > 8 three-stars; top classes star-heavy), diamonds in the rough (perceived vs true potential, noisy scout notes), division-preference recruits, 2-4 suitor portal, summer transfer window (DI cuts → DII/DIII, weeks 1-3), carousel closes after accepting a job, transfer-in risk grace
 node tests/test-update12.js    # Update 12 (Living History & Legacy): GOAT lists (top-40, weighted legacy scores, dynamic recalc), championship-team snapshots, legacy leaderboards (sortable + division/conference filters), clickable profiles everywhere (incl. graduated legends), program history archive/records/hall of fame, mileage +10/-10 quick sets, unpursued transfers, D1/D2 regional 10K + Pre-Nats 8K distance fix, save round-trip of new history
@@ -45,6 +46,7 @@ node tests/test-followers.js     # Following the coach: per-athlete coach-relati
 node tests/test-balance.js         # Philosophy & strategy balance: no Threshold Focus (old saves migrate), every philosophy and race strategy has mechanical strengths AND weaknesses, none dominates, form effects reach the engine, pack running tightens the 1-5 spread
 node tests/test-update24.js        # Race-day Top 7 (Highest Overall preset, custom picks, injured-pick cover, cap, save round-trip, Roster card + toggles), transfer desire resets each season, whole-number offseason report, championship-day variance, wide-screen squad monitor, transfer points reset on retirement
 node tests/test-update30.js        # Version 15.16: no Freshmen/Recovery presets, CPU trains through meets + per-runner mileage + 5% base dev, 85+ elite parity across conferences, stability/philosophy-fit/pro-pipeline motivations, honors-driven reputation (title weight, 95+ taper, legacy floor), 75+ rep heads never assistants, job security pills in coach History
+node tests/test-prestige-tiers.js # Version 15.17: no Import Save File on the title screen, blue-blood 85 floor, DII 85 / DIII 75 caps (worldgen, yearly update, generational bump), old saves clamped on load
 ```
 
 Each script prints `PASS` or `FAIL` with details and exits non-zero on failure.

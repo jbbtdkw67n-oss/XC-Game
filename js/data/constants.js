@@ -48,6 +48,34 @@
   };
 
   /*
+   * Prestige floors and ceilings (Prestige Tiers update).
+   *   - Blue bloods: the sport's true powers never fall below
+   *     BLUE_BLOOD_PRESTIGE_FLOOR. A bad era still costs them standing, but
+   *     they stay near the top of the sport.
+   *   - Division ceilings: Division II and Division III programs can't climb
+   *     past their division's cap, so the divisions stay apart. Division I
+   *     has no ceiling below the normal 99.
+   * Every write to school.prestige goes through D.clampPrestige.
+   */
+  D.BLUE_BLOOD_PRESTIGE_FLOOR = 85;
+  D.BLUE_BLOOD_PROGRAMS = [
+    'Northern Arizona', 'BYU', 'Oklahoma State', 'Stanford', 'Oregon',
+    'Arkansas', 'Colorado', 'Wisconsin'
+  ];
+  D.DIVISION_PRESTIGE_CAP = { DI: 99, DII: 85, DIII: 75 };
+  D.prestigeBounds = function (school) {
+    const division = (school && school.division) || 'DI';
+    const max = D.DIVISION_PRESTIGE_CAP[division] || 99;
+    const floor = division === 'DI' && school && D.BLUE_BLOOD_PROGRAMS.includes(school.name)
+      ? D.BLUE_BLOOD_PRESTIGE_FLOOR : 5;
+    return [Math.min(floor, max), max];
+  };
+  D.clampPrestige = function (school, value) {
+    const [lo, hi] = D.prestigeBounds(school);
+    return Math.max(lo, Math.min(hi, Math.round(value)));
+  };
+
+  /*
    * Real-world program heritage (Update 4, Part 8). Historically successful
    * cross country programs start with elevated prestige AND a `heritage`
    * value that gives resilience: a blue blood must have several poor seasons

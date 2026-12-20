@@ -64,6 +64,9 @@
       prestige = Utils.clamp(seed + rng.int(-3, 3), pMin, 99);
       heritage = seed;
     }
+    // Blue-blood floor and division ceiling (no RNG draw, so worlds stay
+    // deterministic).
+    prestige = D.clampPrestige({ name, division }, prestige);
     const divRules = D.divisionFor(division);
 
     // Consume the same RNG draws as before (world determinism is preserved),
