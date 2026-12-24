@@ -376,6 +376,11 @@
    * fitness, recovery state (fatigue), and injury history, so an elite,
    * durable woman comfortably out-absorbs a fragile man.
    */
+  // Athlete Career tendencies (js/data/athletecareer.js) carried by a runner.
+  function tend(athlete, key) {
+    return !!(athlete && athlete.tendencies && athlete.tendencies.includes(key));
+  }
+
   function safeMileage(athlete) {
     const men = athlete.gender !== 'W';
     const base = men ? 64 : 52;              // gendered baseline tolerance
@@ -389,6 +394,8 @@
     // permanently shave what the legs can handle.
     if ((athlete.recentInjuryWeeks || 0) > 0) safe -= 8;
     safe -= majorInjuryCount(athlete) * 3;
+    // High-Mileage Runner tendency: the body absorbs 12% more.
+    if (tend(athlete, 'mileage')) safe *= 1.12;
     return Math.round(Utils.clamp(safe, D.MILEAGE.MIN + 5, cap));
   }
 
@@ -868,6 +875,13 @@
     if (w.stamina) w.stamina *= aeroBias;
     // Threshold is a slow-arriving adaptation — develop it at ~half rate.
     if (w.lactateThreshold) w.lactateThreshold *= 0.5;
+    // Athlete Career tendencies: Aerobic Monsters build the engine faster,
+    // Speed-Based runners the foot speed.
+    if (tend(athlete, 'aerobic')) {
+      if (w.vo2Max) w.vo2Max *= 1.2;
+      if (w.stamina) w.stamina *= 1.2;
+    }
+    if (tend(athlete, 'speed') && w.speed) w.speed *= 1.2;
     return w;
   }
 
@@ -1262,6 +1276,11 @@
     // per-week chance — only lightly softened by durability and the weight
     // room, never to zero — keeps every season genuinely unpredictable and
     // means a good program still loses runners to bad luck now and then.
+    // Athlete Career tendencies: Injury-Prone bodies break down 35% more;
+    // High-Mileage runners carry heavy weeks with 20% less risk.
+    if (tend(athlete, 'fragile')) chance *= 1.35;
+    if (tend(athlete, 'mileage') && (loadWeeks > 0 || (mMeta && excess > -10))) chance *= 0.8;
+
     const freak = 0.0062 * (1.25 - athlete.injuryResistance / 200)
       * (1.1 - school.facilities.weightRoom / 500);
     chance += Math.max(0.0018, freak);
@@ -1863,7 +1882,7 @@
 
     // Hills adaptation: builds with hill work, slowly fades without it.
     if (planMeta.hillsDays > 0) {
-      athlete.hillAdaptation = Utils.clamp((athlete.hillAdaptation || 40) + 1.2 * planMeta.hillsDays * (philo.hillMult ?? 1), 0, 95);
+      athlete.hillAdaptation = Utils.clamp((athlete.hillAdaptation || 40) + 1.2 * planMeta.hillsDays * (philo.hillMult ?? 1) * (tend(athlete, 'hills') ? 1.5 : 1), 0, 95);
     } else {
       // ...back down to the runner's natural hill strength, never below it.
       const hillBase = naturalLevel(athlete, 'hills', 36, 12, 12, 70);

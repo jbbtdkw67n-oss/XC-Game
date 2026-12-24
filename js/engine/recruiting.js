@@ -664,6 +664,32 @@
     });
   }
 
+  /*
+   * Athlete Career: prep credentials for a recruit added after the class was
+   * built (the player's own runner). They get a 5K PB, and they take their
+   * state's championship if they now rate as the best senior in the state.
+   */
+  function assignHsCredentialsFor(rec, pool, rng) {
+    const Legacy = window.XCD.engine.Legacy;
+    rec.hsPB = generateHsPB(rng, rec);
+    const st = rec.hometownState;
+    if (rec.source !== 'HS' || !st || st === 'INT') return;
+    const champ = pool.find((r) => r.hsStateChampion && r.hometownState === st && r.gender === rec.gender && r.id !== rec.id);
+    if (champ && recruitComposite(champ) >= recruitComposite(rec)) return;
+    if (champ) {
+      champ.hsStateChampion = false;
+      if (champ.honorYears) delete champ.honorYears.hsStateChamp;
+      champ.accolades = (champ.accolades || []).filter((x) => x.type !== 'hsStateChamp');
+    }
+    rec.hsStateChampion = true;
+    rec.honorYears = rec.honorYears || {};
+    rec.honorYears.hsStateChamp = [rec.gradYear];
+    Legacy.recordAccolade(rec, {
+      year: rec.gradYear, division: null, conference: null,
+      type: 'hsStateChamp', label: `${st} HS State Champion`
+    });
+  }
+
   /* ================================================================ *
    * Appeal model — how attractive is `school` to `recruit`?
    * ================================================================ */
@@ -938,6 +964,8 @@
   }
 
   function weeklyPoints(gameState) {
+    // Athlete Career mode: no player program, no player recruiting budget.
+    if (!gameState.getPlayerSchool() || !gameState.getPlayerCoach()) return 0;
     let pts = schoolWeeklyPoints(gameState, gameState.getPlayerSchool(), gameState.getPlayerCoach());
     // As an assistant, recruiting is the player's entire remit — a focused
     // coordinator works the board harder than a head coach juggling everything.
@@ -1920,6 +1948,10 @@
         }
       }
 
+      // Athlete Career: the player's own runner commits, flips and decommits
+      // only by the player's choice, never by the CPU's roll.
+      if (rec.isPlayerAthlete) continue;
+
       if (!rec.committedTo) {
         if (week < D.RECRUITING.EARLY_COMMIT_WEEK || week < rec.decisionWeek || offers.length === 0) continue;
 
@@ -2004,6 +2036,8 @@
     const classes = {}; // schoolId -> [recruit]
     for (const rec of Object.values(gameState.world.recruits)) {
       if (rec.signed) continue;
+      // The player's runner signs only where the player committed.
+      if (rec.isPlayerAthlete && !rec.committedTo) continue;
 
       if (!rec.committedTo) {
         // Signing-day rule (Update X, Part 7): a recruit holding at least one
@@ -2126,8 +2160,8 @@
     const playerEntry = ranking.find((e) => e.schoolId === gameState.playerSchoolId);
     // Judge the player against their own division's recruiting race (Part 11).
     const playerRank = playerEntry ? playerEntry.divisionRank - 1 : -1; // 0-indexed within division
-    const playerDiv = (gameState.getPlayerSchool().division) || 'DI';
-    const divLabel = window.XCD.data.divisionFor(gameState.getPlayerSchool()).label;
+    const playerDiv = ((gameState.getPlayerSchool() || {}).division) || 'DI';
+    const divLabel = window.XCD.data.divisionFor(gameState.getPlayerSchool() || { division: playerDiv }).label;
     const playerClass = classes[gameState.playerSchoolId] || [];
     if (playerClass.length) {
       gameState.logNews(`Your ${playerClass.length}-runner class signs — ranked #${playerRank + 1} in ${divLabel} (#${playerEntry.rank} nationally).`);
@@ -2240,7 +2274,7 @@
 
   function resetForNewYear(gameState, rng) {
     const school = gameState.getPlayerSchool();
-    gameState.recruiting.budgetLeft = school.budget.recruiting;
+    gameState.recruiting.budgetLeft = school ? school.budget.recruiting : 0;
     gameState.recruiting.aiBoards = {};
     gameState.recruiting.aiBudgets = {}; // every CPU program's budget refills
     gameState.recruiting.board = { M: [], W: [] };
@@ -2295,6 +2329,8 @@
     offerCap,
     enrollSignees,
     projectedFreshmanOverall,
-    generateHsPB
+    generateHsPB,
+    rerankPool: rankPool,
+    assignHsCredentialsFor
   };
 })();

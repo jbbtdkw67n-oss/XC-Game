@@ -129,6 +129,10 @@
     while (weeks < maxWeeks) {
       if (!first && reachedNow()) return { weeks, reason: 'target', events: seen };
       first = false;
+      // Athlete Career: a decision only the runner can make holds the sim.
+      const AC = window.XCD.engine.AthleteCareer;
+      const hold = AC && AC.blockingDecision && AC.blockingDecision(game);
+      if (hold) return { weeks, reason: 'athleteDecision', hold, events: seen };
       if (o.beforeWeek) o.beforeWeek(game);
       const mark = window.XCD.engine.Events.mark(game);
       const yearBefore = game.year;

@@ -144,7 +144,7 @@
         addHonor(gameState, champ.athleteId, 'natChamp');
         addHonor(gameState, champ.athleteId, 'Runner of the Year');
         creditStaffHonor(gameState, champ.schoolId, 'indivNatChamp'); // Update 16
-        if (division === (gameState.getPlayerSchool().division || 'DI')) {
+        if (division === ((gameState.getPlayerSchool() || gameState.focusSchool() || {}).division || 'DI')) {
           gameState.logNews(`🏅 ${champ.name} (${yearAwards[gender].runnerOfYear.school}) is the ${label} ${divLabel} ${window.XCD.data.awardLabel('runnerOfYear', 'Runner of the Year')}.`);
         }
       }

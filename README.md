@@ -14,6 +14,55 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.0 — Athlete Career, Phase 1: Create Your Runner
+
+A new way to play: start as a high-school senior, run five college seasons,
+and (in later phases) move into coaching in the same dynasty. Phase 1 builds
+the foundation and the runner creator.
+
+- **New Athlete Career** on the main menu. The CPU runs every program,
+  including yours; you control one runner.
+- **An eight-step creator.**
+  - **Identity:** name, dynasty name, men's or women's team, a real
+    hometown, and a major. Majors are rated by workload, and harder ones will
+    need more study hours.
+  - **Look:** the avatar builder, wearing a team jersey.
+  - **Talent:** a 1★–5★ starting level, a potential ceiling, and a
+    development type (Steady Climber, Early Riser, Late Bloomer or Phenom).
+    A **Generational Talent** option forces 5★, 99 potential and Phenom.
+  - **Running and personality tendencies.** There are no slot limits.
+    Strengths cost points, flaws refund them, and opposites can't be combined.
+  - **Fine-tune ratings:** move points between physical and mental ratings
+    (±12 each, and every group must balance).
+  - **Recruiting preferences:** ten things a school can offer, each with an
+    importance slider, plus whether you want to stay near home or get away.
+    Priorities of 70 or more become your recruiting motivations.
+  - **Summary:** a points breakdown and a final check.
+- **Creation budget with Sandbox.** Every pick from Talent on costs points
+  from a 65-point budget, shown in a live bar. Sandbox removes the limit.
+- **A real recruit.** Your runner joins the current recruiting class with the
+  star rating you chose. Their ratings are fitted to that star band in the
+  real class, keeping the shape you built. They get a national and state
+  rank, a high-school 5K PB, and a state title if they beat that state's best
+  runner.
+- **Running tendencies change the races:**
+  - **Kicker:** 30% stronger finishing kick.
+  - **Hill Specialist:** handles climbs better and gains more from hill work.
+  - **Consistent / Inconsistent:** narrower or wider race-day swings.
+  - **Big-Meet Runner:** a little faster at championship meets.
+  - **High Mileage:** a higher safe weekly load and fewer overuse injuries.
+  - **Injury Prone:** more injuries.
+  - **Aerobic Engine** and **Pure Speed:** shift where training gains land.
+- **My Runner.** A home screen with your profile, ratings, tendencies, talent
+  and development type, priorities, and the schools showing interest. The
+  menu is runner-only: My Runner, Inbox, News, Rankings, History, Course
+  Records, World, Settings and Save/Load.
+- **Signing Day hold.** In this phase the week and the sim pause at Signing
+  Day. Offers, visits, your top ten, NXN and committing come in Phase 2.
+- **Under the hood.** Every screen and engine path that assumed a player
+  school is now safe without one. Saves carry the Athlete role and the career
+  state.
+
 ## Version 15.17 — Prestige Tiers
 
 - **Blue bloods stay near the top.** Northern Arizona, BYU, Oklahoma State,

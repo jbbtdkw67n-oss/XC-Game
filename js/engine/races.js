@@ -629,7 +629,21 @@
   // How well an athlete handles hilly courses (hidden hill adaptation from
   // Hills training + economy + strength-speed).
   function hillAbility(a) {
-    return (a.hillAdaptation ?? 40) * 0.45 + a.runningEconomy * 0.35 + a.speed * 0.20;
+    // Hill Specialist (Athlete Career tendency): loses far less on climbs.
+    const spec = a.tendencies && a.tendencies.includes('hills') ? 12 : 0;
+    return (a.hillAdaptation ?? 40) * 0.45 + a.runningEconomy * 0.35 + a.speed * 0.20 + spec;
+  }
+
+  // Kicker (Athlete Career tendency): a 30% stronger finish (positive kicks only).
+  function kickPowerMult(a) {
+    return a.tendencies && a.tendencies.includes('kicker') ? 1.3 : 1;
+  }
+
+  // Athlete Career tendencies that widen or narrow race-day swings.
+  function swingMult(a) {
+    const t = a.tendencies;
+    if (!t || !t.length) return 1;
+    return t.includes('consistent') ? 0.7 : t.includes('inconsistent') ? 1.45 : 1;
   }
 
   function conditionsMultiplier(gameState, a, meet, gender) {
@@ -835,7 +849,10 @@
       // Day form: consistent runners have narrower swings. Even-pace and
       // pack-running staffs damp the swing further (steadier team scoring).
       const evennessDamp = tactic.evenness ? 0.72 : tactic.teamPack ? 0.82 : 1;
-      total *= 1 + rng.gaussian(0, 0.015 * (1.45 - a.consistency / 100) * evennessDamp * dayFormSpread);
+      total *= 1 + rng.gaussian(0, 0.015 * (1.45 - a.consistency / 100) * evennessDamp * dayFormSpread * swingMult(a));
+      // Big-Meet Performer (Athlete Career tendency): ~0.8% faster when the
+      // stakes are highest.
+      if (isChampMeet && a.tendencies && a.tendencies.includes('bigmeet')) total *= 0.992;
 
       // The energy tank: Stamina + current fitness + freshness. A 12-segment
       // race costs ~66-78 depending on Lactate Threshold, so tired or
@@ -996,10 +1013,11 @@
           // The final 800-1000m: Speed + Running Economy + whatever's left.
           // Sit-and-kick philosophies unleash a bigger finish; aggressive
           // front-runners have less left to give.
-          const kickPower = Utils.clamp(
+          let kickPower = Utils.clamp(
             (((a.speed * 0.50 + a.runningEconomy * 0.30 + a.confidence * 0.20) / 100 - 0.40) * 0.095 +
             Utils.clamp((r.reserve - 10) / 300, 0, 0.018)) * (tac.kick || 1),
             -0.015, 0.07) * (s === SEGMENTS - 1 ? 1 : 0.5);
+          if (kickPower > 0) kickPower *= kickPowerMult(a);
           t *= 1 - kickPower;
           cost += 2.5;
           if (s === SEGMENTS - 1) {
@@ -1024,7 +1042,7 @@
         }
 
         // Segment-level noise: races breathe.
-        t *= 1 + rng.gaussian(0, 0.008 * (1.45 - a.consistency / 100));
+        t *= 1 + rng.gaussian(0, 0.008 * (1.45 - a.consistency / 100) * swingMult(a));
 
         r.segTimes.push(t);
       });
@@ -1583,7 +1601,7 @@
 
     if (champId === gameState.playerSchoolId) {
       gameState.logNews(`:trophy-conference: CONFERENCE CHAMPIONS! Your ${gender === 'M' ? 'men' : 'women'} win the ${meet.conference} title!`);
-    } else if (meet.conference === gameState.getPlayerSchool().conference) {
+    } else if (meet.conference === ((gameState.getPlayerSchool() || gameState.focusSchool() || {}).conference)) {
       gameState.logNews(`${school.name} wins the ${meet.conference} ${gender === 'M' ? "men's" : "women's"} title.`);
     }
   }
@@ -2271,6 +2289,8 @@
     CONFERENCE_WEEK,
     REGIONAL_WEEK,
     NATIONAL_WEEK,
-    SEGMENTS
+    SEGMENTS,
+    // Athlete Career tendency multipliers (exposed for tests and the UI).
+    tendencyMods: { hillAbility, kickPowerMult, swingMult }
   };
 })();

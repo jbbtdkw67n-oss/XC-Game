@@ -42,7 +42,7 @@
   // A school's name with its kit colors — used by every view.
   const schoolCell = (school, game, sub) => school ? `
     <span class="school-cell">${UI.kitSwatch(school, 18)}
-      <span><span class="sc-name">${Utils.escapeHtml(school.name)}</span>${school.id === game.playerSchoolId ? ' <span style="color:var(--accent);">★</span>' : ''}${sub ? `<div class="sc-sub">${sub}</div>` : ''}</span>
+      <span><span class="sc-name">${Utils.escapeHtml(school.name)}</span>${school.id === UI.homeId(game) ? ' <span style="color:var(--accent);">★</span>' : ''}${sub ? `<div class="sc-sub">${sub}</div>` : ''}</span>
     </span>` : '<span style="color:var(--text-faint);">—</span>';
 
   const rankTitle = (row, label) => row
@@ -86,13 +86,13 @@
       defaultSort: 'division',
       defaultDir: 'asc',
       searchKeys: ['name', 'mascot', 'conference', 'state', 'coachName'],
-      rowClass: (r) => (r.school.id === game.playerSchoolId ? 'mine' : ''),
+      rowClass: (r) => (r.school.id === UI.homeId(game) ? 'mine' : ''),
       onRowClick: (row) => UI.showSchoolCard(row.school, game),
       emptyMessage: 'No schools match these filters.',
       mobileCard: (r) => `
         <div class="m-head">
           ${UI.kitSwatch(r.school, 26)}
-          <div class="m-title">${Utils.escapeHtml(r.name)}${r.school.id === game.playerSchoolId ? ' <span style="color:var(--accent);">★</span>' : ''}
+          <div class="m-title">${Utils.escapeHtml(r.name)}${r.school.id === UI.homeId(game) ? ' <span style="color:var(--accent);">★</span>' : ''}
             <div class="m-sub">${r.division} • ${Utils.escapeHtml(r.conference)} • ${r.state}</div>
           </div>
           <div class="m-badge">${UI.ratingBadge(r.prestige)}<div class="m-sub">Prestige</div></div>
@@ -152,7 +152,7 @@
       defaultSort: 'currentOverall',
       defaultDir: 'desc',
       searchKeys: ['fullName', 'schoolName', 'conference', 'hometown'],
-      rowClass: (r) => (r.school.id === game.playerSchoolId ? 'mine' : ''),
+      rowClass: (r) => (r.school.id === UI.homeId(game) ? 'mine' : ''),
       onRowClick: (r) => UI.showPlayerCard(r.a, game),
       emptyMessage: 'No athletes match — try another name, school, or filter.',
       mobileCard: (r) => `
@@ -229,7 +229,7 @@
       defaultSort: 'reputation',
       defaultDir: 'desc',
       searchKeys: ['fullName', 'schoolName', 'conference', 'archetype', 'role'],
-      rowClass: (r) => (r.school && r.school.id === game.playerSchoolId ? 'mine' : ''),
+      rowClass: (r) => (r.school && r.school.id === UI.homeId(game) ? 'mine' : ''),
       onRowClick: (r) => UI.showCoachCard(r.c, game),
       emptyMessage: 'No coaches match — try another name, school, or filter.',
       mobileCard: (r) => `

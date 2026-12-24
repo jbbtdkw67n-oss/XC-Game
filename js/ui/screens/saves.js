@@ -36,7 +36,7 @@
         const tile = (label, value, sub) => `<div class="stat-tile"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
         return `
         <div class="grid cols-4" style="margin-bottom:16px;">
-          ${tile('This Dynasty', `<span class="tile-text">${Utils.escapeHtml((game && game.dynastyName) || (mine && mine.dynastyName) || '—')}</span>`, game ? Utils.escapeHtml(game.getPlayerSchool().name) : 'no dynasty loaded')}
+          ${tile('This Dynasty', `<span class="tile-text">${Utils.escapeHtml((game && game.dynastyName) || (mine && mine.dynastyName) || '—')}</span>`, game ? Utils.escapeHtml((game.getPlayerSchool() || game.focusSchool() || { name: game.isAthlete && game.isAthlete() ? 'Athlete Career' : '' }).name) : 'no dynasty loaded')}
           ${tile('Now', game ? `Wk ${game.week}, ${game.year}` : '—', game ? Utils.escapeHtml(game.seasonPhase || '') : '')}
           ${tile('Last Saved', mine ? `<span class="tile-text">${when(mine.savedAt)}</span>` : 'Never', mine ? `${mine.isAuto ? 'autosave' : 'manual save'} · Wk ${mine.week}, ${mine.year}${behind ? ' · behind the game' : ''}` : 'press Save Game to keep it')}
           ${tile('Dynasties', slots.length, 'saved on this device')}

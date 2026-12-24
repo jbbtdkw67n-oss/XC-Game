@@ -119,7 +119,7 @@
     const all = Events().since(game, mark);
     const rolledOver = game.year > startYear;
     if (raced) UI.state.currentScreen = 'racecenter';
-    if (rolledOver) UI.state.currentScreen = 'dashboard'; // new seasons start at home
+    if (rolledOver) UI.state.currentScreen = game.isAthlete && game.isAthlete() ? 'athlete' : 'dashboard'; // new seasons start at home
     UI.renderShell();
 
     const jobsNow = UI.offerJobsAfter ? UI.offerJobsAfter(game, raced) : false;
@@ -148,6 +148,9 @@
     }
     if (result.reason === 'event') {
       return { tone: 'warn', icon: '✋', title: 'Stopped early — something needs you', body: `The sim paused before ${t.label}. Handle it, then sim again.` };
+    }
+    if (result.reason === 'athleteDecision' && result.hold) {
+      return { tone: 'warn', icon: '✋', title: result.hold.title, body: result.hold.body };
     }
     if (result.reason === 'seasonSetup') {
       return { tone: 'accent', icon: '📅', title: `A new season: ${game.year}`, body: 'The sim never skips Week 1 — complete the season-setup checklist on the Dashboard.' };

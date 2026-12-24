@@ -1,0 +1,340 @@
+/*
+ * Athlete Career mode: the creation catalog (Phase 1).
+ *
+ * Everything a player picks when they create their own runner: star rating,
+ * potential, development type, the generational designation, running and
+ * personality tendencies, recruiting preferences and a major. Each option
+ * carries a plain explanation for the creator screens and a creation-point
+ * cost; negative traits refund points. The creation budget keeps a
+ * five-star generational phenom possible, but only with real flaws attached.
+ * Sandbox mode ignores the budget.
+ *
+ * Engine effects live in js/engine/athletecareer.js (creation) and at the
+ * hook points in training.js and races.js (running tendencies).
+ */
+(function () {
+  const D = window.XCD.data;
+
+  const AC = {};
+
+  /* ---------------- The creation budget ---------------- */
+  AC.BUDGET = 65;
+
+  /* ---------------- Star ratings ----------------
+   * `ovr` is the typical starting overall for that star band, measured from
+   * generated classes (a real class sorts by composite and hands out 5 stars
+   * to the top 1%, 4 to the next 5%, 3 to the next 20%, 2 to the next 40%).
+   * `pot` is the typical ceiling scouts see at that level.
+   */
+  AC.STARS = [
+    { stars: 1, cost: 0, ovr: 26, pot: 42, label: 'Unranked prospect', desc: 'A raw high-school runner few programs have heard of. Walk-on and small-school territory, with a long climb ahead.' },
+    { stars: 2, cost: 4, ovr: 39, pot: 57, label: 'Solid prospect', desc: 'A good high-school runner. DII and DIII programs call; most DI staffs see a depth piece.' },
+    { stars: 3, cost: 10, ovr: 51, pot: 68, label: 'Strong prospect', desc: 'A state-meet contender. Mid-level DI programs and the best DII/DIII teams recruit you hard.' },
+    { stars: 4, cost: 18, ovr: 62, pot: 79, label: 'National recruit', desc: 'One of the top 6% in the country. Power programs want you, and some make you an early priority.' },
+    { stars: 5, cost: 28, ovr: 74, pot: 84, label: 'Elite recruit', desc: 'Top 1% nationally. Blue bloods fight over you, and you can score for a contender as a freshman.' }
+  ];
+  AC.starInfo = (stars) => AC.STARS.find((s) => s.stars === stars) || AC.STARS[2];
+
+  /* ---------------- Potential ----------------
+   * The player sets their own ceiling. Whether they reach it is up to their
+   * choices: training, health, coaching, grades and how they live. Each
+   * point above 50 costs half a creation point.
+   */
+  AC.POTENTIAL_MIN = 30;
+  AC.POTENTIAL_MAX = 99;
+  AC.potentialCost = (pot) => Math.max(0, pot - 50) * 0.5;
+  AC.POTENTIAL_TIERS = [
+    { min: 95, label: 'Legend ceiling', desc: 'Room to become one of the greatest runners the sport has seen.' },
+    { min: 88, label: 'Elite ceiling', desc: 'National title contender if everything goes right.' },
+    { min: 80, label: 'All-American ceiling', desc: 'Room to become one of the best 40 runners in your division.' },
+    { min: 70, label: 'Varsity star ceiling', desc: 'A top runner on a good team and a conference contender.' },
+    { min: 55, label: 'Varsity ceiling', desc: 'A dependable scorer for most programs.' },
+    { min: 0, label: 'Limited ceiling', desc: 'Not much room to grow. Your value comes from who you are, not how fast you become.' }
+  ];
+  AC.potentialTier = (pot) => AC.POTENTIAL_TIERS.find((t) => pot >= t.min) || AC.POTENTIAL_TIERS[AC.POTENTIAL_TIERS.length - 1];
+  AC.POTENTIAL_NOTE = 'Potential is how good you COULD become, not a promise. Training, injuries, coaching, grades and life choices decide how much of it you reach.';
+
+  /* ---------------- Development types ----------------
+   * Each maps to one of the engine's development curves (training.js
+   * DEV_CURVES): how much of the ceiling is open each year, and how fast
+   * the runner grows toward it.
+   */
+  AC.DEV_TYPES = [
+    {
+      key: 'normal', profile: 'normal', cost: 0, icon: '📈', label: 'Steady Climber',
+      desc: 'Improves at a steady pace every season. No early fireworks, no late surprises.',
+      detail: 'Your full ceiling is open from day one and you grow at a normal rate all five years, slowing a little in your last two.'
+    },
+    {
+      key: 'early', profile: 'early', cost: 3, icon: '🚀', label: 'Early Riser',
+      desc: 'Improves fast in your first two seasons, then levels off.',
+      detail: 'Your growth runs about twice as fast as a freshman and well above normal as a sophomore, then slows to half speed by your senior year. You are ready to contribute early but have less left to find late.'
+    },
+    {
+      key: 'late', profile: 'late', cost: 2, icon: '🌱', label: 'Late Bloomer',
+      desc: 'Develops slowly at first, then makes big jumps as a junior and senior.',
+      detail: 'Only part of your ceiling is open in your first two seasons. From your junior year it all opens and you grow more than twice as fast. Patience pays, but you may be buried on the depth chart early.'
+    },
+    {
+      key: 'phenom', profile: 'legend', cost: 14, icon: '⚡', label: 'Phenom',
+      desc: 'Develops exceptionally quickly every single year.',
+      detail: 'Your growth runs almost twice as fast as normal in all five seasons. It is the rarest development type in the sport: about 1 in 700 runners has it.'
+    }
+  ];
+  AC.devType = (key) => AC.DEV_TYPES.find((d) => d.key === key) || AC.DEV_TYPES[0];
+  AC.DEV_NOTE = 'Your development type sets the SHAPE of your growth. How much you actually grow each week still depends on training, rest, coaching, health and your grades.';
+
+  /* ---------------- Generational talent ---------------- */
+  AC.GENERATIONAL = {
+    cost: 12,
+    stars: 5,
+    potential: 99,
+    devType: 'phenom',
+    label: 'Generational Talent',
+    desc: 'A once-in-a-decade prospect with the potential to become one of the best runners in the history of your dynasty.',
+    bullets: [
+      'Forces 5 stars, a 99 potential and the Phenom development type.',
+      'You start among the best runners in the country, able to contend for an NCAA title as a freshman.',
+      'Every elite program pursues you, and the national media follow your recruitment.',
+      'Expectations are enormous: anything short of greatness is a story, and pressure follows you all career.',
+      'It is not a guarantee. Injuries, bad training habits, poor grades and broken relationships can still keep you from your ceiling.'
+    ]
+  };
+
+  /* ---------------- Running tendencies ----------------
+   * `build` shifts the starting physical ratings at creation; `effects` is
+   * the plain-language list shown in the creator. The engine reads the
+   * athlete's `tendencies` array at the hook points named in each comment.
+   */
+  AC.RUNNING_TENDENCIES = [
+    {
+      key: 'kicker', icon: '🏹', label: 'Kicker', cost: 4,
+      desc: 'A strong finishing kick. You win the last 800 meters.',
+      effects: ['Kick in the final 800-1000m is 30% stronger', 'Starts with extra Speed and Running Economy', 'Coaches who teach Speed Development value you more'],
+      build: { speed: 6, runningEconomy: 3, stamina: -3 }
+    },
+    {
+      key: 'aerobic', icon: '🫁', label: 'Aerobic Monster', cost: 4,
+      desc: 'An exceptional aerobic engine. You can hold a hard pace forever.',
+      effects: ['VO2 Max and Stamina develop 20% faster', 'Starts with extra VO2 Max and Stamina', 'High-mileage programs value you more'],
+      build: { vo2Max: 6, stamina: 4, speed: -4 }
+    },
+    {
+      key: 'speed', icon: '⚡', label: 'Speed-Based Runner', cost: 4,
+      desc: 'Natural foot speed. Short races and fast courses suit you.',
+      effects: ['Speed develops 20% faster', 'Starts with extra Speed', 'Speed programs value you more; you prefer 5K-8K racing'],
+      build: { speed: 7, lactateThreshold: -3, stamina: -2 }
+    },
+    {
+      key: 'hills', icon: '⛰️', label: 'Hill Specialist', cost: 3,
+      desc: 'You get stronger when the course turns ugly.',
+      effects: ['Hill strength starts high and builds 50% faster', 'Loses far less time on hilly courses', 'Strength Endurance programs value you more'],
+      build: { hillAdaptation: 22, stamina: 2 }
+    },
+    {
+      key: 'mileage', icon: '🛣️', label: 'High-Mileage Runner', cost: 4,
+      desc: 'Your body absorbs big training loads that break other runners.',
+      effects: ['Safe weekly mileage is 12% higher', 'Injury risk from heavy weeks is 20% lower', 'High-mileage programs value you more'],
+      build: { stamina: 3, injuryResistance: 6 },
+      conflicts: ['fragile']
+    },
+    {
+      key: 'fragile', icon: '🩹', label: 'Injury-Prone', cost: -8,
+      desc: 'Your body breaks down more easily than most. Refunds creation points.',
+      effects: ['Injury risk is 35% higher', 'Starts with low Injury Resistance', 'Recovering from heavy weeks matters even more'],
+      build: { injuryResistance: -18 },
+      conflicts: ['mileage']
+    },
+    {
+      key: 'consistent', icon: '📏', label: 'Consistent Performer', cost: 5,
+      desc: 'You run close to your ability every single time.',
+      effects: ['Race-day swings are 30% smaller', 'Starts with high Consistency', 'Rarely has a disaster day, rarely has a miracle'],
+      mental: { consistency: 14 },
+      conflicts: ['inconsistent']
+    },
+    {
+      key: 'bigmeet', icon: '🏆', label: 'Big-Meet Performer', cost: 6,
+      desc: 'The bigger the stage, the better you run.',
+      effects: ['About 0.8% faster at conference, regionals and nationals', 'Starts with extra Mental Toughness', 'Pressure moments in your career go your way more often'],
+      mental: { mentalToughness: 6 }
+    },
+    {
+      key: 'inconsistent', icon: '🎲', label: 'Inconsistent', cost: -6,
+      desc: 'Higher highs and lower lows. Refunds creation points.',
+      effects: ['Race-day swings are 45% larger, both ways', 'Starts with low Consistency', 'You can upset anyone, or have a nightmare on any day'],
+      mental: { consistency: -16 },
+      conflicts: ['consistent']
+    }
+  ];
+
+  /* ---------------- Personality tendencies ----------------
+   * These shape how situations play out: which dilemmas and coach
+   * conversations come up, which answers you can give, and how they land.
+   * At creation each also nudges the mental ratings and sets the engine's
+   * personality label (used today by the portal, recruiting and followers).
+   */
+  AC.PERSONALITY_TENDENCIES = [
+    {
+      key: 'hardworking', icon: '💪', label: 'Hardworking', cost: 4,
+      desc: 'You outwork everyone, in practice and in class.',
+      effects: ['Starts with high Work Ethic', 'Extra training hours pay off more', 'Unlocks "put in the work" answers in dilemmas'],
+      mental: { workEthic: 14 }, personality: 'Grinder', conflicts: ['laidback']
+    },
+    {
+      key: 'laidback', icon: '😎', label: 'Laid-Back', cost: -3,
+      desc: 'Nothing rattles you, but nothing lights a fire either. Refunds creation points.',
+      effects: ['Starts with lower Work Ethic but steadier morale', 'Stress builds more slowly', 'Coaches may question your drive'],
+      mental: { workEthic: -10, confidence: 4 }, personality: 'Laid Back', conflicts: ['hardworking']
+    },
+    {
+      key: 'competitive', icon: '🔥', label: 'Competitive', cost: 2,
+      desc: 'You hate losing more than you love winning.',
+      effects: ['Starts with extra Mental Toughness and Confidence', 'Rivalries and team conflicts come up more often', 'Losses sting harder'],
+      mental: { mentalToughness: 5, confidence: 4 }, personality: 'Fiery Competitor'
+    },
+    {
+      key: 'social', icon: '🎉', label: 'Social', cost: 0,
+      desc: 'You love being around people, and people love being around you.',
+      effects: ['Social time builds relationships faster', 'More invitations and social dilemmas', 'Easier to make friends after a transfer'],
+      mental: { leadership: 3 }, personality: 'Free Spirit', conflicts: ['introverted']
+    },
+    {
+      key: 'introverted', icon: '🎧', label: 'Introverted', cost: 0,
+      desc: 'You recharge alone and keep a small circle.',
+      effects: ['Solo study and recovery time is more efficient', 'Big social events drain you', 'Team chemistry takes longer to build'],
+      mental: { consistency: 3 }, personality: 'Cerebral', conflicts: ['social']
+    },
+    {
+      key: 'disciplined', icon: '🧭', label: 'Disciplined', cost: 4,
+      desc: 'Routines, sleep, nutrition: you do the small things right.',
+      effects: ['Starts with extra Consistency and Work Ethic', 'Recovery time is more effective', 'Temptations are easier to turn down'],
+      mental: { consistency: 6, workEthic: 5 }, personality: 'Perfectionist', conflicts: ['rebellious']
+    },
+    {
+      key: 'rebellious', icon: '🤘', label: 'Rebellious', cost: -4,
+      desc: 'Rules feel like suggestions. Refunds creation points.',
+      effects: ['Unlocks defiant answers in dilemmas and coach meetings', 'Coach relationships are harder to build', 'Sometimes the rule-breaking works'],
+      mental: { confidence: 5, consistency: -5 }, personality: 'Individualist', conflicts: ['disciplined', 'coachable']
+    },
+    {
+      key: 'coachable', icon: '🤝', label: 'Coachable', cost: 3,
+      desc: 'You listen, adjust and trust the process.',
+      effects: ['Coach relationship grows faster', 'Coach confrontations are softer', 'Following the plan builds more development'],
+      mental: { raceIQ: 4 }, personality: 'Team-First', conflicts: ['rebellious', 'independent']
+    },
+    {
+      key: 'independent', icon: '🧠', label: 'Independent', cost: 0,
+      desc: 'You trust your own judgment, even over your coach\'s.',
+      effects: ['Doing your own training hurts the coach relationship less', 'Unlocks "I know my body" answers', 'You get less guidance when you struggle'],
+      mental: { confidence: 4 }, personality: 'Individualist', conflicts: ['coachable']
+    },
+    {
+      key: 'academic', icon: '📚', label: 'Academically Motivated', cost: 3,
+      desc: 'Grades matter to you as much as times do.',
+      effects: ['Starts with high Academics', 'Study hours raise your GPA more', 'Schools with strong academics appeal to you more'],
+      mental: { academics: 14 }, personality: 'Cerebral'
+    },
+    {
+      key: 'risktaker', icon: '🎯', label: 'Risk-Taking', cost: -2,
+      desc: 'You go for it, on the course and off it. Refunds creation points.',
+      effects: ['Bold choices pay off bigger, and backfire bigger', 'Aggressive race tactics suit you', 'Unlocks risky options in dilemmas'],
+      mental: { confidence: 6, consistency: -4 }, personality: 'Fiery Competitor'
+    },
+    {
+      key: 'leader', icon: '📣', label: 'Leadership-Oriented', cost: 2,
+      desc: 'Teammates look to you, even as a freshman.',
+      effects: ['Starts with high Leadership', 'Captaincy and mentoring chances come sooner', 'Team conflicts land on your desk'],
+      mental: { leadership: 16 }, personality: 'Team-First'
+    }
+  ];
+
+  /* ---------------- Recruiting preferences ----------------
+   * Each has an importance from 0 (doesn't care) to 100 (deal-breaker).
+   * They feed the recruit's `importance` sliders and hidden motivations,
+   * which the recruiting engine already uses to judge schools; Phase 2's
+   * offer screen reads them directly to rank your interest.
+   */
+  AC.RECRUITING_PREFS = [
+    { key: 'prestige', icon: '👑', label: 'Program Prestige', desc: 'You want a big name on your jersey.', importance: 'prestige', motivation: 'spotlight', def: 50 },
+    { key: 'nil', icon: '💰', label: 'NIL Opportunities', desc: 'You want the school with the biggest NIL fund and the best deal.', importance: 'nil', motivation: 'nil-money', def: 30 },
+    { key: 'playingTime', icon: '🏃', label: 'Playing Time', desc: 'You want to score for the varsity right away.', importance: 'playingTime', motivation: 'impact', def: 50 },
+    { key: 'development', icon: '📈', label: 'Development', desc: 'You want coaches who turn runners into stars.', importance: 'development', motivation: 'project', def: 55 },
+    { key: 'stability', icon: '🧱', label: 'Coaching Stability', desc: 'You want a staff that will still be there in five years.', motivation: 'stability', def: 40 },
+    { key: 'location', icon: '📍', label: 'Distance From Home', desc: 'How much location matters, and which way (see below).', importance: 'location', def: 50 },
+    { key: 'culture', icon: '🤗', label: 'Team Culture', desc: 'You want a close team and a healthy locker room.', def: 45 },
+    { key: 'facilities', icon: '🏟️', label: 'Facilities', desc: 'You want the best tracks, weight rooms and recovery tools.', importance: 'facilities', motivation: 'facilities-hound', def: 50 },
+    { key: 'championships', icon: '🏅', label: 'Championship Chances', desc: 'You want to compete for national titles.', motivation: 'title-chaser', def: 50 },
+    { key: 'academics', icon: '🎓', label: 'Academics', desc: 'You want a school with strong academics.', importance: 'academics', motivation: 'scholar', def: 45 }
+  ];
+  // Location direction for the Distance From Home preference.
+  AC.LOCATION_DIRECTIONS = [
+    { key: 'near', label: 'Stay close to home', desc: 'Schools near your hometown appeal more.' },
+    { key: 'far', label: 'Somewhere new', desc: 'You want to leave home. Faraway schools appeal more.' },
+    { key: 'any', label: 'No preference', desc: 'Distance does not matter to you.' }
+  ];
+  // Importance at or above this marks the preference as a hidden motivation.
+  AC.MOTIVATION_THRESHOLD = 70;
+
+  /* ---------------- Majors ----------------
+   * Difficulty 1 (lightest load) to 5 (heaviest). Harder majors need more
+   * study hours each week to hold the same GPA (Phase 3), and some schools
+   * value strong students more.
+   */
+  AC.MAJORS = [
+    { key: 'Undecided', difficulty: 2 },
+    { key: 'Communications', difficulty: 2 },
+    { key: 'Sports Management', difficulty: 2 },
+    { key: 'Education', difficulty: 2 },
+    { key: 'Marketing', difficulty: 2 },
+    { key: 'Kinesiology', difficulty: 3 },
+    { key: 'Exercise Science', difficulty: 3 },
+    { key: 'Business', difficulty: 3 },
+    { key: 'Psychology', difficulty: 3 },
+    { key: 'Political Science', difficulty: 3 },
+    { key: 'Public Health', difficulty: 3 },
+    { key: 'Economics', difficulty: 4 },
+    { key: 'Biology', difficulty: 4 },
+    { key: 'Nursing', difficulty: 4 },
+    { key: 'Computer Science', difficulty: 5 },
+    { key: 'Engineering', difficulty: 5 }
+  ];
+  AC.majorInfo = (key) => AC.MAJORS.find((m) => m.key === key) || AC.MAJORS[0];
+  AC.DIFFICULTY_LABELS = ['', 'Light', 'Manageable', 'Moderate', 'Demanding', 'Brutal'];
+
+  /* ---------------- Ratings the player can fine-tune ----------------
+   * After the star rating and tendencies set a base, the player shifts
+   * points between ratings (zero-sum, each within ±SHIFT_MAX of its base).
+   * Physical ratings are recalibrated to the star band when the game starts.
+   */
+  AC.PHYSICAL_RATINGS = [
+    { key: 'vo2Max', label: 'VO2 Max', desc: 'Your aerobic engine: how much oxygen you can use.' },
+    { key: 'lactateThreshold', label: 'Lactate Threshold', desc: 'How fast you can run before you start to tie up.' },
+    { key: 'runningEconomy', label: 'Running Economy', desc: 'How efficiently you move at pace.' },
+    { key: 'stamina', label: 'Stamina', desc: 'How long you can hold it before you fade.' },
+    { key: 'speed', label: 'Speed', desc: 'Raw foot speed and your finishing kick.' },
+    { key: 'injuryResistance', label: 'Durability', desc: 'How well your body holds up to training (Injury Resistance).' },
+    { key: 'hillAdaptation', label: 'Hill Strength', desc: 'How well you handle climbs and hard courses.' }
+  ];
+  AC.MENTAL_RATINGS = [
+    { key: 'confidence', label: 'Confidence', desc: 'Belief in your running. Races freer when high.' },
+    { key: 'consistency', label: 'Consistency', desc: 'How close to your ability you run every day.' },
+    { key: 'mentalToughness', label: 'Mental Toughness', desc: 'Grit and composure when it hurts or the stakes rise.' },
+    { key: 'raceIQ', label: 'Race IQ', desc: 'Tactical sense: positioning, pacing and when to move.' },
+    { key: 'workEthic', label: 'Work Ethic', desc: 'Drive in practice. Fuels your development.' },
+    { key: 'leadership', label: 'Leadership', desc: 'How much teammates follow you.' },
+    { key: 'academics', label: 'Academics', desc: 'Your ability in the classroom.' }
+  ];
+  AC.SHIFT_MAX = 12;
+  // Typical high-school mental ratings by star (from generated classes).
+  AC.mentalBase = (stars) => {
+    const s = AC.starInfo(stars);
+    return {
+      confidence: 57, consistency: 56, mentalToughness: Math.round(s.ovr * 0.65 + 12),
+      raceIQ: Math.round((s.ovr - 8) * 0.45 + 14), workEthic: 62, leadership: 57, academics: 62
+    };
+  };
+
+  AC.byKey = (list, key) => list.find((x) => x.key === key) || null;
+
+  D.ATHLETE_CAREER = AC;
+})();

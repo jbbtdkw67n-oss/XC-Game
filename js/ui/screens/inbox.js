@@ -45,7 +45,14 @@
   // 'jobs' for the Available Jobs picker.
   function decisions(game) {
     const out = [];
-    const school = game.getPlayerSchool();
+    // Athlete Career: a runner has no program decisions; the only live
+    // decision is one that holds the week.
+    if (game.isAthlete && game.isAthlete()) {
+      const hold = window.XCD.engine.AthleteCareer.blockingDecision(game);
+      if (hold) out.push({ key: 'athlete-' + hold.key, icon: '✋', title: hold.title, body: hold.body, go: 'athlete', cta: 'My Runner' });
+      return out;
+    }
+    const school = UI.homeSchool(game);
     const f = game.weeklyFlow || {};
     if (game.week === 1 && game.week1Complete && !game.week1Complete()) {
       out.push({ key: 'week1', icon: '📋', title: 'Finish the Week 1 season setup', body: 'Week 2 stays locked until the checklist on the Dashboard is complete.', go: 'dashboard', cta: 'Checklist' });
