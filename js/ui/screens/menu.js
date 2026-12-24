@@ -1,5 +1,5 @@
 /*
- * Main menu: new dynasty (with school picker), load dynasty, import save.
+ * Main menu: new dynasty (with school picker), load dynasty, custom league.
  */
 (function () {
   const UI = window.XCD.ui;
@@ -22,11 +22,9 @@
           <div class="menu-buttons">
             <button class="btn primary" id="btn-new">New Dynasty</button>
             <button class="btn" id="btn-load">Load Dynasty</button>
-            <button class="btn" id="btn-import">Import Save File</button>
             <button class="btn" id="btn-custom">Custom League${customLeagueSpec ? ' <span style="color:var(--success);">•</span>' : ''}</button>
           </div>
           ${customLeagueSpec ? `<div class="hero-note">Custom league ready — ${(customLeagueSpec.teams || []).length} custom team${(customLeagueSpec.teams || []).length === 1 ? '' : 's'}. Your next New Dynasty uses it.</div>` : ''}
-          <input type="file" id="import-file" accept=".json,application/json" style="display:none">
           <div class="hero-footer">XC Dynasty · v${window.XCD.VERSION}</div>
         </div>
       </div>`;
@@ -34,22 +32,6 @@
     root.querySelector('#btn-new').addEventListener('click', () => renderNewGame(root));
     root.querySelector('#btn-load').addEventListener('click', () => renderLoadMenu(root));
     root.querySelector('#btn-custom').addEventListener('click', () => renderCustomLeague(root));
-
-    const fileInput = root.querySelector('#import-file');
-    root.querySelector('#btn-import').addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', async () => {
-      const file = fileInput.files[0];
-      if (!file) return;
-      try {
-        const game = await window.XCD.engine.SaveManager.importFromFile(file);
-        UI.state.game = game;
-        UI.state.currentScreen = 'dashboard';
-        UI.renderShell();
-        UI.toast('Save imported successfully.', 'success');
-      } catch (err) {
-        UI.toast('Import failed: ' + err.message, 'error');
-      }
-    });
   }
 
   /*

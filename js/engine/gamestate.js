@@ -952,6 +952,9 @@
       // Revive plain objects back into class instances so methods/getters work.
       const schools = {};
       Object.values(obj.world.schools).forEach((s) => { schools[s.id] = new M.School(s); });
+      // Blue-blood floors and division ceilings apply to saves from before
+      // they existed (idempotent).
+      Object.values(schools).forEach((s) => { s.prestige = D.clampPrestige(s, s.prestige); });
       const coaches = {};
       Object.values(obj.world.coaches).forEach((c) => { coaches[c.id] = new M.Coach(c); });
       const athletes = {};

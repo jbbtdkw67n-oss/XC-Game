@@ -8,11 +8,34 @@
  * can climb into the blue-blood tier over a decade of results; sleeping
  * giants that stop winning slowly fall back to the pack.
  *
- * Deltas are small (±3/year hard cap) so rises and falls read as eras,
- * not lottery tickets.
+ * Deltas are small (±4/year hard cap) so rises and falls read as eras,
+ * not lottery tickets. Blue bloods have a prestige floor, DII/DIII have a
+ * ceiling, and a rank-based "summit squeeze" keeps the 90+ club small.
  */
 (function () {
   const Utils = window.XCD.core.Utils;
+  const D = window.XCD.data;
+
+  /*
+   * Summit squeeze (Prestige Tiers update). Without it, the yearly evidence
+   * keeps adding up: within a decade two dozen Division I programs sat at
+   * 85+ and the top eight were all stuck at 99, and the best DII/DIII
+   * programs climbed past most of Division I. Prestige is now partly
+   * relative: each program has a ceiling set by its prestige rank within
+   * its division. The top 5 can reach the division's cap; below them the
+   * ceiling falls off by about 10 points each time the rank doubles (in
+   * Division I, rank 12 is about 90, rank 20 about 85, rank 40 about 78).
+   * A program above its ceiling gains little and is pulled back toward it,
+   * so the summit stays a small club and still rotates on results. Ties
+   * are broken by this season's best national finish.
+   */
+  const SQUEEZE_TOP = 5;
+  const SQUEEZE_SLOPE = 10;
+  function rankCeiling(division, rank) {
+    const cap = D.DIVISION_PRESTIGE_CAP[division] || 99;
+    if (rank <= SQUEEZE_TOP) return cap;
+    return cap - SQUEEZE_SLOPE * Math.log(rank / SQUEEZE_TOP);
+  }
 
   function yearlyUpdate(gameState, rng) {
     const year = gameState.year - 1; // the season that just ended
@@ -28,6 +51,18 @@
     const classes = (gameState.history.recruitingClasses || {})[year] || [];
     const classRank = {};
     classes.forEach((c) => { classRank[c.schoolId] = c.rank; });
+
+    // Prestige rank within each division, as the season ends.
+    const bestFinish = (s) => Math.min(rankIndex.M[s.id] || 9999, rankIndex.W[s.id] || 9999);
+    const prestigeRank = {};
+    const byDivision = {};
+    Object.values(gameState.world.schools).forEach((s) => {
+      (byDivision[s.division || 'DI'] = byDivision[s.division || 'DI'] || []).push(s);
+    });
+    Object.values(byDivision).forEach((list) => {
+      list.sort((a, b) => b.prestige - a.prestige || bestFinish(a) - bestFinish(b))
+        .forEach((s, i) => { prestigeRank[s.id] = i + 1; });
+    });
 
     Object.values(gameState.world.schools).forEach((school) => {
       const division = school.division || 'DI';
@@ -148,6 +183,20 @@
       const floor = heritage * 0.65;
       if (school.prestige < floor && score > -0.8) delta += (floor - school.prestige) * 0.05;
 
+      // Summit squeeze: above the rank ceiling, gains shrink and the program
+      // is pulled back toward the ceiling.
+      const ceiling = rankCeiling(division, prestigeRank[school.id] || 9999);
+      if (school.prestige > ceiling) {
+        if (delta > 0) delta *= 0.25;
+        delta -= (school.prestige - ceiling) * 0.5;
+      }
+      // DII/DIII: gains slow over the last 10 points before the division
+      // cap, so only a true powerhouse reaches it.
+      const cap = D.DIVISION_PRESTIGE_CAP[division] || 99;
+      if (division !== 'DI' && delta > 0 && cap - school.prestige < 10) {
+        delta *= Math.max(0.15, (cap - school.prestige) / 10);
+      }
+
       // Heritage itself is dynamic: sustained excellence builds a new blue
       // blood; a drought erodes an old one's standing (now after 4 poor
       // seasons; Version 15.16 puts it back at 5).
@@ -160,7 +209,8 @@
       const vol = window.XCD.engine.Settings ? window.XCD.engine.Settings.mult(gameState, 'prestigeVolatility') : 1;
       delta = Utils.clamp(delta * vol, -4 * vol, 4 * vol);
       const before = school.prestige;
-      school.prestige = Utils.clamp(Math.round(school.prestige + delta), 5, 99);
+      // Blue-blood floor and division ceiling (D.clampPrestige).
+      school.prestige = D.clampPrestige(school, school.prestige + delta);
 
       // Trajectory ledger (drives job-offer pitches + program page charts).
       school.prestigeHistory = school.prestigeHistory || [];

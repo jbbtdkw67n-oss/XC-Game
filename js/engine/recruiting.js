@@ -1946,7 +1946,7 @@
           if (rec.generational) {
             // A national event: the commitment changes the program (Part 12.5).
             gameState.logNews(`⭐⭐ BLOCKBUSTER: ${rec.fullName}, the generational prospect, commits to ${school.name}${choice.sid === player ? ' — YOUR program!' : '!'} The recruiting world is stunned.`);
-            school.prestige = Utils.clamp(school.prestige + 2, 5, 99);
+            school.prestige = D.clampPrestige(school, school.prestige + 2);
             school.prestigeMomentum = Utils.clamp((school.prestigeMomentum || 0) + 1, -3, 3);
             gameState.getRoster(school.id, rec.gender).forEach((a) => {
               a.morale = Utils.clamp(a.morale + 3, 0, 100); // the buzz is real
