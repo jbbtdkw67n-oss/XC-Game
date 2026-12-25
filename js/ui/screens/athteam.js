@@ -479,14 +479,16 @@
   const basePopups = UI.athletePopups;
   UI.athletePopups = function (game) {
     if (!(game && game.isAthlete && game.isAthlete())) return basePopups ? basePopups(game) : false;
-    // Never over a race broadcast still running: they open at the final.
-    if (UI.state.currentScreen === 'racecenter' && !UI.state.raceFinalShown) return false;
+    // Never over a race broadcast still running: they open at the final
+    // (or on the next screen, if you leave before it).
+    if (UI.state.currentScreen === 'racecenter' && !UI.state.raceFinalShown) { UI.state.popupsDeferred = true; return false; }
+    UI.state.popupsDeferred = false;
     if (document.getElementById('active-modal') || document.getElementById('tutorial-overlay')) return false;
     if (basePopups && basePopups(game)) return true;
     return showMilestone(game);
   };
 
-  // Closing one pop-up opens the next waiting one.
+  // Accomplishments come one after another: closing one opens the next.
   let chainTimer = null;
   function chainPopups() {
     const game = UI.state.game;
@@ -498,8 +500,10 @@
   }
   const baseClose = UI.closeModal;
   UI.closeModal = function () {
+    const m = document.getElementById('active-modal');
+    const wasMilestone = !!(m && m.querySelector('.ms-popup'));
     const r = baseClose.apply(this, arguments);
-    chainPopups();
+    if (wasMilestone) chainPopups();
     return r;
   };
 
@@ -589,7 +593,7 @@
     const game = UI.state.game;
     if (!game || !game.isAthlete || !game.isAthlete()) return;
     // Anything that waited out a race broadcast opens on the next screen.
-    if (UI.state.currentScreen !== 'racecenter') chainPopups();
+    if (UI.state.popupsDeferred && UI.state.currentScreen !== 'racecenter') chainPopups();
     const tag = document.querySelector('#sidebar .school-tag');
     if (tag && UI.athleteSideCard) {
       tag.insertAdjacentHTML('afterend', UI.athleteSideCard(game));
