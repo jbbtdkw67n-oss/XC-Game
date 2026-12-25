@@ -14,6 +14,72 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.3 — Athlete Career, Phase 4: Life Off the Course
+
+Your runner now has a life outside practice: decisions every couple of
+weeks, a real bank account, fame and followers, and storylines that play out
+over weeks.
+
+### Decisions
+
+- **50 situations.** 40 one-off dilemmas (parties before meets, exam weeks,
+  spring break, sponsored posts, a sketchy supplement, captain elections,
+  car trouble, and more) and **10 multi-week storylines**. A few are for
+  high school (homecoming, prom, senior skip day); the rest come in college.
+  Some only appear once you're famous enough to get the offer.
+- **How they arrive.** About one decision every two to three weeks. It opens
+  as a pop-up after the week advances and waits on My Runner as a decision
+  card. **Decide later** keeps it open for the week; if the week advances
+  with no answer, the dilemma's default choice is taken for you (shown on
+  the card). If a decision arrives during a race broadcast, the next
+  **Advance Week** opens it instead of skipping past it.
+- **Real effects.** Choices move morale, confidence, fatigue, team bonds,
+  your coach's read on your buy-in, fame and money. They can also change
+  your grades or development for a few weeks, raise or lower injury risk,
+  adjust ratings (Leadership, Mental Toughness, Academics, and others),
+  sideline you with an injury, or **suspend you from competition**, which
+  keeps you out of every race until it ends. Some choices are gambles with
+  more than one possible outcome; a choice that costs money can't be picked
+  without the money.
+- **Storylines.** Each one runs once per career, in stages a few weeks
+  apart, and what you choose decides the next stage:
+  - **Romance:** a study partner, a first date, making it official, a
+    birthday on race weekend, and summer plans.
+  - **The roommate**, **the nagging pain** (tell the trainer, or hide it
+    and risk a stress fracture), **the answer key** (an honor-code
+    hearing), and **going viral** (a big brand deal, then the backlash).
+  - **Trouble at home**, **the teammate rivalry**, **the booster** (cash in
+    an envelope, then an NCAA inquiry), **race-day nerves**, and **the party
+    crew** (then the coach's crackdown).
+- **Decisions reach the Inbox**, and Life & NIL keeps a log of every choice
+  and each storyline's steps.
+
+### NIL is real money
+
+- **A bank account.** The NIL in your signing contract is paid weekly once
+  you're on campus. Deals from dilemmas pay real dollars and grow with your
+  fame. Once you reach 35 fame, brand deals pay every week. Spending,
+  investments, jobs and gifts move the balance too.
+- **Fame and followers.** Fame (0–100) starts from your star rating. It grows
+  with wins and podiums (more at championships), a big NXN or NCAA run, a
+  social week, and viral moments, and it fades slowly. Higher fame means
+  bigger deals and more followers.
+- **Spend it** on the new **Life & NIL** screen (in the menu, and **Life** on
+  the phone bar):
+  - **Carbon racing spikes:** about 0.3% faster on race day, through
+    nationals.
+  - **Private tutor:** better grades for eight weeks.
+  - **Physio and massage:** less injury risk and fresher legs.
+  - **Nutrition plan:** better recovery every week through nationals.
+  - **Sports psychologist:** more confidence and mental toughness, once a
+    year.
+  - **Summer altitude camp:** more summer development; offseason only.
+  - An apartment upgrade, a laptop (+Academics), a car, sending money home,
+    a watch, or new uniforms for your old high school team.
+- The screen also shows your balance, this season's income and spending,
+  the ledger, what's active, your storylines and past decisions. My Runner
+  shows your bank, fame, followers and weekly NIL at a glance.
+
 ## Version 16.2 — Athlete Career, Phase 3: Your Week, and Lineups for Every Mode
 
 ### Everyone races; the Top 7 earn the championships (all modes)

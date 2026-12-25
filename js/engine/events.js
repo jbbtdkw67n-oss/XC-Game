@@ -228,6 +228,16 @@
       body: p.ineligible ? 'You are academically ineligible for the championships.' : p.injured ? 'You are injured for the championships.'
         : p.made ? `You're #${p.rank} on the season board. Conference, regionals and nationals are next.` : `You're #${p.rank} on the season board. Only the top seven race the championships.`
     }),
+    'athlete:dilemma': (p) => ({
+      priority: 2, screen: 'athlete', icon: '🤔',
+      title: p.story ? `${p.story}: ${p.title}` : p.title,
+      body: 'A decision is waiting on My Runner. Answer it before you advance, or the week will decide for you.'
+    }),
+    'athlete:suspended': (p) => ({
+      priority: 3, screen: 'athlete', icon: '⛔',
+      title: `Suspended ${p.weeks} week${p.weeks === 1 ? '' : 's'}`,
+      body: `You can't race for ${p.weeks} week${p.weeks === 1 ? '' : 's'}: ${p.reason}.`
+    }),
     'athlete:burnout': () => ({
       priority: 2, screen: 'athlete', icon: '🥵',
       title: 'Burning out',

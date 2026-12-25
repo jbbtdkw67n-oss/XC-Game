@@ -226,6 +226,12 @@ async function run() {
     AR.commit(g, AR.liveOffers(g)[0]);
     while (g.athleteCareer.phase !== 'college') g.advanceWeek();
     while (g.week < 8) g.advanceWeek();
+    // Settle any off-course decision (Phase 4) so no pop-up covers the hub.
+    const Life = X.engine.AthleteLife;
+    const pd = Life && Life.pendingView(g);
+    if (pd) Life.resolve(g, pd.choices.findIndex((c) => c.affordable));
+    if (g.athleteCareer.recruiting.nxn) g.athleteCareer.recruiting.nxn.seen = true;
+    if (g.athleteCareer.recruiting.signed) g.athleteCareer.recruiting.signed.seen = true;
     X.ui.renderShell();
   });
   ok(await page.$('.ac-slider') && await page.$('[data-train]') && await page.$('[data-strategy]'), 'This Week shows the budget, plan and race cards');

@@ -158,7 +158,15 @@ async function run() {
   await page.click('#ac-tab-week');
 
   // Advance through the UI a few weeks.
-  for (let i = 0; i < 3; i++) { await page.click('#btn-advance-week'); await page.waitForTimeout(150); }
+  // (A decision pop-up can open after a week: "Decide later" closes it.)
+  const closeModals = async () => {
+    for (let k = 0; k < 3 && await page.$('#active-modal'); k++) {
+      await page.click('#active-modal [data-modal-close]').catch(() => page.evaluate(() => window.XCD.ui.closeModal()));
+      await page.waitForTimeout(60);
+    }
+  };
+  for (let i = 0; i < 3; i++) { await closeModals(); await page.click('#btn-advance-week'); await page.waitForTimeout(150); }
+  await closeModals();
   ok(await page.evaluate(() => window.XCD.ui.state.game.week) === 4, 'advance week works for an athlete');
 
   // ---- 4) Save round-trip ----
@@ -187,6 +195,7 @@ async function run() {
   });
   ok(hold.week === hold.sign && hold.reason === 'athleteDecision', 'sim must hold at Signing Day: ' + JSON.stringify(hold));
   await page.evaluate(() => window.XCD.ui.renderShell());
+  await closeModals();
   await page.click('#btn-advance-week');
   await page.waitForTimeout(150);
   ok(await page.evaluate(() => window.XCD.ui.state.game.week) === hold.sign, 'advance button holds at Signing Day too');

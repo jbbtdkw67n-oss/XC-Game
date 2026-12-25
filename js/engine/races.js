@@ -593,6 +593,8 @@
   // ineligible sits out every race.
   function eligibleToRace(gameState, a) {
     const AW = window.XCD.engine.AthleteWeek;
+    const Life = window.XCD.engine.AthleteLife;
+    if (Life && a && a.id === gameState.playerAthleteId && Life.isSuspended(gameState, a)) return false;
     return !(AW && AW.isIneligible && AW.isIneligible(gameState, a));
   }
 
@@ -920,6 +922,8 @@
       if (teamDay[schoolId] && !individual) total *= 1 + teamDay[schoolId];
       const chem = gameState.getSchool(schoolId)?.chemistry?.[gender];
       if (chem !== undefined) total *= 1 + (55 - chem) * 0.0002;
+      // Athlete mode: gear bought with NIL money (Phase 4).
+      if (a.id === gameState.playerAthleteId && window.XCD.engine.AthleteLife) total *= window.XCD.engine.AthleteLife.raceMult(gameState, a);
       // A strong captain steadies the team on race day — a small edge that
       // grows at championships (up to ~0.3%, ~0.45% in the postseason).
       const capLead = gameState.getSchool(schoolId)?.captainLeadership?.[gender];

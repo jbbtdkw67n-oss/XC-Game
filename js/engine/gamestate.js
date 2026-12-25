@@ -699,6 +699,8 @@
       window.XCD.engine.Training.processWeek(this, rng);
       // Athlete Career: the runner's week (time budget, grades, social life).
       if (this.isAthlete() && window.XCD.engine.AthleteWeek) window.XCD.engine.AthleteWeek.processWeek(this, rng);
+      // Athlete Career: life off the course (dilemmas, NIL money, fame).
+      if (this.isAthlete() && window.XCD.engine.AthleteLife) window.XCD.engine.AthleteLife.processWeek(this, rng);
 
       this.week += 1;
       if (this.week > WEEKS_PER_YEAR) {

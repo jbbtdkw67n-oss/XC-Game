@@ -235,6 +235,10 @@ async function run() {
   await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
     while (g.week < window.XCD.data.RECRUITING.SIGNING_WEEK) g.advanceWeek();
+    // Settle any off-course decision (Phase 4) so Advance goes to signing.
+    const L = window.XCD.engine.AthleteLife;
+    const p = L && L.pendingView(g);
+    if (p) L.resolve(g, p.choices.findIndex((c) => c.affordable));
     window.XCD.ui.navigate('athrecruit');
   });
   ok(await page.$('.ac-hold'), 'Signing Day shows the hold card');

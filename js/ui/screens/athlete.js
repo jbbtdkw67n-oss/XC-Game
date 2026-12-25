@@ -335,8 +335,14 @@
         ${tile('GPA', gpaTxt(s.current ?? s.cumulative), inel ? '⛔ ineligible' : s.level === 'hs' ? 'high school' : 'eligible')}
         ${tile('Morale · Fatigue', `${Math.round(a.morale)} · ${Math.round(a.fatigue || 0)}`, L.burnout >= 3 ? '🥵 burning out' : 'how you feel')}
       </div>`;
+    const life = window.XCD.engine.AthleteLife;
+    const decision = UI.athleteDecisionCard ? UI.athleteDecisionCard(game) : '';
+    const strip = UI.athleteLifeStrip ? UI.athleteLifeStrip(game) : '';
+    const sus = life && life.isSuspended(game, a) ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ Suspended</h2></div><div>${esc(life.summary(game).suspension.reason)}: you can't race for ${life.summary(game).suspension.weeks} more week${life.summary(game).suspension.weeks === 1 ? '' : 's'}.</div></div>` : '';
     return `
+      ${sus}${decision}
       ${tiles}
+      ${strip}
       <div class="grid cols-2">
         <div>${budgetCard(game)}${academicsCard(game, a)}</div>
         <div>${a.isRecruit ? recruitmentCard(game) : ''}${trainingCard(game, a)}${raceCard(game, a)}${boardCard(game, spot)}${resultsCard(game, a)}</div>
@@ -378,6 +384,8 @@
     on('[data-train]', 'click', (b) => { AW().setTraining(game, b.dataset.train); save(game); rerender(container); });
     on('[data-focus]', 'click', (b) => { AW().setTraining(game, 'own', b.dataset.focus); save(game); rerender(container); });
     on('[data-strategy]', 'click', (b) => { AW().setRaceStrategy(game, b.dataset.strategy); save(game); rerender(container); });
+    on('[data-decide]', 'click', () => UI.athleteDecision(game));
+    if (tab === 'week' && UI.athleteDecisionCatchUp) UI.athleteDecisionCatchUp(game);
   }
 
   UI.screens.athlete = { render, reset: () => { tab = 'week'; } };

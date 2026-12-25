@@ -50,6 +50,7 @@ node tests/test-prestige-tiers.js # Version 15.17: no Import Save File on the ti
 node tests/test-athlete-phase1.js  # Athlete Career Phase 1: the runner creator, point budget, athlete shell and nav, My Runner, Signing Day hold
 node tests/test-athlete-phase2.js  # Athlete Career Phase 2: offers across divisions, offer details, Top 5 + announce, official visits, commit/flip/decommit, NXN, Signing Day, enrollment
 node tests/test-athlete-phase3.js  # Athlete Career Phase 3: season-performance Top 7 and whole-squad invitationals (all modes), time budget, GPA and eligibility, coach's plan choices, race strategy, My Runner hub
+node tests/test-athlete-phase4.js  # Athlete Career Phase 4: 40 dilemmas and 10 storylines (romance included), NIL wallet and shop, fame, suspensions, decision pop-up and Life & NIL screen
 ```
 
 Each script prints `PASS` or `FAIL` with details and exits non-zero on failure.

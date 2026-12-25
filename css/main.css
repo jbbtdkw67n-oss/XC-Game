@@ -2821,3 +2821,37 @@ tr.ac-pulled td, .ac-offer-box.ac-pulled { opacity: 0.5; }
 .ac-board-rank { color: var(--text-faint); }
 .ac-gpa-tiles { margin: 6px 0 8px; }
 .ac-bad { color: var(--danger); }
+
+/* ---------- Athlete Career, Phase 4: life off the course ---------- */
+.ac-decision { border-color: var(--accent); background: var(--accent-soft); margin-bottom: 14px; }
+.ac-story-tag { text-align: center; font-size: 11.5px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; }
+.ac-decision .ac-story-tag { text-align: left; }
+.ac-dtext { line-height: 1.5; margin: 6px 0 12px; }
+.ac-dresult { text-align: center; font-size: 15px; }
+.ac-dchoices { display: flex; flex-direction: column; gap: 8px; }
+.ac-dchoice { text-align: left; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-inset); color: var(--text); cursor: pointer; font: inherit; min-height: var(--tap); }
+.ac-dchoice:hover:not([disabled]) { border-color: var(--accent); }
+.ac-dchoice .ac-note { flex-basis: 100%; }
+.ac-dchoice.disabled { opacity: 0.5; cursor: not-allowed; }
+.ac-cost { font-size: 12px; font-weight: 650; color: var(--warning); margin-left: auto; font-variant-numeric: tabular-nums; }
+.ac-life-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 22px; padding: 10px 14px; margin-bottom: 14px; }
+.ac-life-strip > div { display: flex; flex-direction: column; }
+.ac-life-strip b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.ac-life-strip .btn { margin-left: auto; }
+.ac-shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.ac-shop-item { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-inset); }
+.ac-shop-item.owned { border-color: var(--success); }
+.ac-shop-head { display: flex; align-items: center; gap: 6px; }
+.ac-shop-icon { font-size: 18px; }
+.ac-shop-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 4px; }
+.ac-perk { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.ac-perk:last-child { border-bottom: 0; }
+.ac-story, .ac-hist { padding: 7px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.ac-story:last-child, .ac-hist:last-child { border-bottom: 0; }
+.ac-story-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+td.num.pos { color: var(--success); }
+td.num.neg { color: var(--danger); }
+@media (max-width: 760px) {
+  .ac-life-strip { gap: 8px 16px; }
+  .ac-life-strip .btn { margin-left: 0; width: 100%; }
+}

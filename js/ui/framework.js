@@ -738,9 +738,10 @@
   const ATHLETE_NAV_ITEMS = [
     { id: 'athlete', label: 'My Runner', icon: '🏃', group: 'week', mobile: true, short: 'Me' },
     { id: 'athrecruit', label: 'Recruitment', icon: '🎯', group: 'week', mobile: true, short: 'Offers' },
+    { id: 'athlife', label: 'Life & NIL', icon: '💸', group: 'week', mobile: true, short: 'Life' },
     { id: 'inbox', label: 'Inbox', icon: '📥', group: 'week' },
     { id: 'news', label: 'News', icon: '📰', group: 'league', mobile: true, short: 'News' },
-    { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league', mobile: true, short: 'Polls' },
+    { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league', short: 'Polls' },
     { id: 'history', label: 'History', icon: '🏛', group: 'league' },
     { id: 'courses', label: 'Course Records', icon: '🏁', group: 'league' },
     { id: 'world', label: 'World', icon: '🌎', group: 'league' },
@@ -974,6 +975,13 @@
       if (hold) {
         UI.toast(`${hold.title}: ${hold.body}`, 'error', 5200);
         UI.navigate(hold.screen || 'athlete');
+        return;
+      }
+      // A new off-course decision you haven't seen yet (it may have arrived
+      // during a race broadcast) opens first. Once seen, "Decide later"
+      // lets the week settle it.
+      if (athleteMode && UI.athleteDecisionUnseen && UI.athleteDecisionUnseen(game)) {
+        UI.athleteDecision(game);
         return;
       }
       if (!flow.trainingConfirmed) {

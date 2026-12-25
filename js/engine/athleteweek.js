@@ -199,6 +199,9 @@
     if (own && tend(a, 'independent')) dev *= 1.08;
     if (choice.key === 'push' && tend(a, 'hardworking')) inj *= 0.9;
     if (choice.key === 'push' && tend(a, 'laidback')) dev *= 0.95;
+    // Off-course life (Phase 4): dilemmas and NIL purchases.
+    const Life = window.XCD.engine.AthleteLife;
+    if (Life) { dev *= Life.devMod(gs); inj *= Life.injMod(gs); }
     m.devMult = (m.devMult ?? 1) * dev;
     m.fatigue = (m.fatigue || 0) + fat;
     m.injuryMult = (m.injuryMult ?? 1) * inj;
@@ -215,7 +218,8 @@
     const life = state(gs);
     if (!life || !isPlayer(gs, a)) return 1;
     const avg = life.springRun.n ? life.springRun.sum / life.springRun.n : life.budget.running;
-    return 0.7 + avg * 0.0085;
+    const Life = window.XCD.engine.AthleteLife;
+    return (0.7 + avg * 0.0085) * (Life ? Life.summerMod(gs) : 1);
   }
 
   /* ---------------- race hooks ---------------- */
@@ -260,6 +264,8 @@
     if (tend(a, 'academic')) g += 0.15;
     if (tend(a, 'laidback')) g -= 0.08;
     if ((a.fatigue || 0) > 70) g -= 0.25;
+    const Life = window.XCD.engine.AthleteLife;
+    if (Life && gs.athleteCareer.social) g += Life.gradeMod(gs);
     if (life(gs).burnout >= 3) g -= 0.2;
     return Utils.clamp(g, 0, 4);
   }
