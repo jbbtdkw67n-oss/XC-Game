@@ -273,8 +273,10 @@ async function run() {
     if (p) L.resolve(g, p.choices.findIndex((c) => c.affordable));
     window.XCD.ui.navigate('athrecruit');
   });
+  await dismiss();
   ok(await page.$('.ac-hold'), 'Signing Day shows the hold card');
   await page.click('#btn-advance-week');
+  await dismiss();
   ok(await page.evaluate(() => window.XCD.ui.state.game.week) === 19, 'advance is held at Signing Day');
   await page.evaluate(() => window.XCD.ui.navigate('athrecruit'));
   await page.click('[data-commit]');
