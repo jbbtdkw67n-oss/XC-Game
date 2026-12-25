@@ -24,7 +24,7 @@
     allAmerican: '🇺🇸', freshmanOfYear: '🌱', regChamp: ':trophy-regional:', confChamp: '🥇',
     confRunnerOfYear: '🏅', confFreshmanOfYear: '🌱',
     allConference: '🏅', academicAllAmerican: '📚', nxnChampion: '👟', nxnAllAmerican: '🎽',
-    courseRecord: '🏁', hsStateChampion: '🏆', hsAllState: '🎖️', hsStateTeamChamp: '🏆', nxrChampion: '👟'
+    courseRecord: '🏁', hsStateChamp: '🥇', hsStateChampion: '🥇', hsAllState: '🎖️', hsStateTeamChamp: '🏆', nxrChampion: '👟'
   };
 
   // Accolades grouped logically (Update 13, Phase 5): National, Regional,
@@ -37,7 +37,7 @@
     { label: 'Conference', types: ['confChamp', 'confRunnerOfYear', 'confFreshmanOfYear', 'allConference'] },
     { label: 'Academic', types: ['academicAllAmerican'] },
     { label: 'Course Records', types: ['courseRecord'] },
-    { label: 'High School', types: ['nxnChampion', 'nxnAllAmerican', 'nxrChampion', 'hsStateChampion', 'hsStateTeamChamp', 'hsAllState'] }
+    { label: 'High School', types: ['nxnChampion', 'nxnAllAmerican', 'nxrChampion', 'hsStateChamp', 'hsStateChampion', 'hsStateTeamChamp', 'hsAllState'] }
   ];
 
   /*

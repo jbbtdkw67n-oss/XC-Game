@@ -95,6 +95,8 @@
     const st = Portal().canEnter(game);
     const ac = game.athleteCareer;
     const past = (ac.transfers || []).map((t) => `<div class="ac-note">${t.y}: ${esc(t.from)}${t.to ? ` → ${esc(t.to)}` : ''} · ${esc(t.reason)} · ${esc(t.outcome)}</div>`).join('');
+    // The option disappears while the portal is closed (only your history stays).
+    if (!st.ok && st.closed) return past ? `<div class="card"><div class="card-title"><h2>🔁 Portal History</h2></div>${past}</div>` : '';
     return `<div class="card"><div class="card-title"><h2>🔁 Transfer Portal</h2><span class="soft-chip">${st.ok ? 'Open' : 'Closed'}</span></div>
       <div>Programs from every division can make you an offer: DI, DII or DIII. ${st.ok ? (st.window === 'summer' ? 'Commit in the summer window and you move right away.' : 'Commit after nationals and you move at the start of next season.') : ''}</div>
       ${st.ok ? `<button class="btn" data-penter style="margin-top:10px;">Enter the transfer portal</button>` : `<div class="ac-note" style="margin-top:6px;">${esc(st.reason)}</div>`}

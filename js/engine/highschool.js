@@ -523,7 +523,7 @@
       const me = r.id === gs.playerAthleteId;
       const running = me && life ? life.budget.running : 40;
       const mods = {
-        dev: me ? (0.75 + running * 0.00625) * (Life && Life.devMod ? Life.devMod(gs) : 1) : 1,
+        dev: me ? Utils.clamp((0.75 + running * 0.00625) * (Life && Life.devMod ? Life.devMod(gs) : 1), 0.55, 1.2) : 1,
         inj: me ? (running > 55 ? 1 + (running - 55) * 0.02 : 1) * (Life && Life.injMod ? Life.injMod(gs) : 1) : 1,
         load: (running - 35) * 0.25
       };
@@ -875,15 +875,24 @@
     const Legacy = window.XCD.engine.Legacy;
     const recs = res.finishers.filter((f) => gs.world.recruits[f.athleteId]);
     const champ = recs[0] || null;
+    // The title goes to the race winner: whoever held it on ratings alone
+    // (the class generator's pick) gives it up, accolade and all.
+    const gradYear = (gs.world.recruits[(champ || {}).athleteId] || {}).gradYear || h.year + 1;
     Object.values(gs.world.recruits).forEach((r) => {
-      if (r.hsStateChampion && r.gender === G && meetState(r.hometownState) === S && (!champ || r.id !== champ.athleteId)) r.hsStateChampion = false;
+      if (r.gender !== G || meetState(r.hometownState) !== S || (champ && r.id === champ.athleteId)) return;
+      if (r.hsStateChampion) r.hsStateChampion = false;
+      if (r.honorYears && r.honorYears.hsStateChamp) delete r.honorYears.hsStateChamp;
+      if (r.accolades && r.accolades.length) r.accolades = r.accolades.filter((x) => x.type !== 'hsStateChamp' && x.type !== 'hsStateChampion');
     });
-    const acc = (r, type, label) => { if (Legacy && Legacy.recordAccolade) Legacy.recordAccolade(r, { year: h.year, division: null, conference: null, type, label, schoolId: null }); };
+    const acc = (r, type, label, year) => { if (Legacy && Legacy.recordAccolade) Legacy.recordAccolade(r, { year: year || h.year, division: null, conference: null, type, label, schoolId: null }); };
     if (champ) {
       const cr = gs.world.recruits[champ.athleteId];
       cr.hsStateChampion = true;
       cr.hsStateTitle = h.year;
-      acc(cr, 'hsStateChampion', `${stateName(S)} State Champion`);
+      cr.honorYears = cr.honorYears || {};
+      cr.honorYears.hsStateChamp = [cr.gradYear || gradYear];
+      // Same accolade CPU recruits carry ("XX HS State Champion").
+      if (!(cr.accolades || []).some((x) => x.type === 'hsStateChamp')) acc(cr, 'hsStateChamp', `${S} HS State Champion`, cr.gradYear || gradYear);
     }
     res.finishers.slice(0, 10).forEach((f) => {
       const r = gs.world.recruits[f.athleteId];
@@ -953,7 +962,9 @@
     if (ars.nxn && ars.nxn.decided) return;
     ars.nxn = { decided: gs.week, invited, place: null, seen: !invited, inviteSeen: false, real: true };
     if (invited) gs.logNews(`👟 ${(player(gs) || {}).fullName} qualifies for Nike Cross Nationals at Nike Cross Regionals.`);
-    if (Events()) Events().emit(gs, 'athlete:nxnInvite', { invited });
+    // Where the run ended: at State (never reached Nike Cross Regionals) or at NXR.
+    const outAt = invited ? null : (st(gs).status && st(gs).status.nxr === 'out') || !(st(gs).status && st(gs).status.nxr) ? 'state' : 'nxr';
+    if (Events()) Events().emit(gs, 'athlete:nxnInvite', { invited, outAt });
   }
 
   function milestoneQual(gs, stage, inField, how, m) {

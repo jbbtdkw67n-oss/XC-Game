@@ -149,7 +149,19 @@
         <td style="white-space:nowrap;">${res && res.splits ? `<button class="btn small primary" data-mwatch="${esc(m.id)}">📺 Watch</button>` : ''}</td>
       </tr>`;
     }).join('');
-    return `<div class="card"><div class="table-wrap"><table class="data sched-table">
+    // The same tiles as the high-school season.
+    const log = (a.raceLog || []).filter((r) => r.y === game.year);
+    const wins = log.filter((r) => r.p === 1).length;
+    const best = log.filter((r) => !r.dnf && r.t).sort((x, y) => x.t - y.t)[0];
+    const conf = log.find((r) => r.w === window.XCD.data.CALENDAR.CONFERENCE_WEEK);
+    const tile = (label, value, sub) => `<div class="stat-tile"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+    const tiles = `<div class="grid cols-4" style="margin-bottom:14px;">
+        ${tile('Races', log.length, wins ? `${wins} win${wins === 1 ? '' : 's'}` : 'no wins yet')}
+        ${tile('Season Best', best ? ft(best.t) : '—', best ? `${esc(best.d || '')} · ${esc(best.m)}` : 'no races yet')}
+        ${tile('Conference', conf && !conf.dnf ? Utils.ordinal(conf.p) : '—', 'championship finish')}
+        ${tile('Health', a.injury ? '🩹' : '✅', a.injury ? `${esc(a.injury.type)} · ${a.injury.weeksRemaining} wk` : 'healthy')}
+      </div>`;
+    return `${tiles}${UI.sectionLabel(`${game.year} season`)}<div class="card"><div class="table-wrap"><table class="data sched-table">
       <thead><tr><th class="num">Wk</th><th class="col-grow">Meet</th><th>Course</th><th>Result</th><th></th></tr></thead>
       <tbody>${rows || '<tr><td colspan="5" style="color:var(--text-dim);">No meets scheduled.</td></tr>'}</tbody></table></div>
       <div class="foot-note">Your coach sets the schedule. Everyone healthy races the regular-season invitationals; the championships race the Top 7.</div></div>`;
@@ -278,7 +290,20 @@
       const school = game.getSchool(hsid);
       sub = `${esc(school ? school.name : 'Your high school')} · senior season`;
       const rows = HS().roster(game, hsid);
-      body = `<div class="card"><div id="ath-roster-table"></div>
+      const tile = (label, value, s2) => `<div class="stat-tile"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${s2}</div></div>`;
+      const ranked = rows.slice().sort((x, y) => y.currentOverall - x.currentOverall);
+      const myIdx = ranked.findIndex((r) => r.id === game.playerAthleteId);
+      const inj = HS().injury(game);
+      const recs = rows.filter((r) => !r.filler).length;
+      const last = HS().lastResult ? HS().lastResult(game) : null;
+      body = `<div class="grid cols-4" style="margin-bottom:16px;">
+          ${tile('Squad', rows.length, `${recs} in the recruiting class`)}
+          ${tile('Your Spot', myIdx >= 0 ? `#${myIdx + 1}` : '—', 'by overall on the varsity')}
+          ${tile('Available', rows.length - (inj ? 1 : 0), inj ? 'you are injured' : 'everyone healthy')}
+          ${tile('Last Team Finish', last && last.teamPlace ? Utils.ordinal(last.teamPlace) : '—', last ? esc(last.name) : 'no races yet')}
+        </div>
+        ${UI.sectionLabel('Varsity')}
+        <div class="card"><div id="ath-roster-table"></div>
         <div class="foot-note">Your high-school team. Seniors in the recruiting class carry star ratings; underclassmen fill out the varsity seven.${hsNow ? '' : ' (Final senior-season roster.)'}</div></div>`;
       container.innerHTML = `<div class="screen-header">${UI.screenTitle(title, sub)}<div class="actions">${tabs}</div></div>${body}`;
       UI.renderSortableTable(container.querySelector('#ath-roster-table'), {
@@ -443,25 +468,39 @@
         <div class="ms-kicker">${m.tier >= 3 ? 'Career moment' : 'Accomplishment'} · ${m.y}</div>
         <h2 style="text-align:center; margin-top:4px;">${esc(m.title)}</h2>
         <p class="ac-dtext" style="text-align:center;">${esc(m.body)}</p>
-        <button class="btn primary" id="ms-next" style="width:100%; margin-top:10px;">${more ? `Next (${more} more)` : 'Continue'}</button>
-      </div>`, (modal) => {
-      modal.querySelector('#ms-next').addEventListener('click', () => {
-        UI.closeModal();
-        setTimeout(() => { if (!document.getElementById('active-modal')) UI.athletePopups(game); }, 50);
-      });
-    });
+        <button class="btn primary" id="ms-next" data-modal-close style="width:100%; margin-top:10px;">${more ? `Next (${more} more)` : 'Continue'}</button>
+      </div>`);
     return true;
   }
   UI.athleteMilestonePopup = showMilestone;
 
+  // Order: results that change your path (NXN, signing), decisions, coach
+  // and graduation news, then accomplishments one at a time.
   const basePopups = UI.athletePopups;
   UI.athletePopups = function (game) {
-    if (game && game.isAthlete && game.isAthlete()) {
-      // Never over a race broadcast still running: they open at the final.
-      if (UI.state.currentScreen === 'racecenter' && !UI.state.raceFinalShown) return false;
-      if (showMilestone(game)) return true;
-    }
-    return basePopups ? basePopups(game) : false;
+    if (!(game && game.isAthlete && game.isAthlete())) return basePopups ? basePopups(game) : false;
+    // Never over a race broadcast still running: they open at the final.
+    if (UI.state.currentScreen === 'racecenter' && !UI.state.raceFinalShown) return false;
+    if (document.getElementById('active-modal') || document.getElementById('tutorial-overlay')) return false;
+    if (basePopups && basePopups(game)) return true;
+    return showMilestone(game);
+  };
+
+  // Closing one pop-up opens the next waiting one.
+  let chainTimer = null;
+  function chainPopups() {
+    const game = UI.state.game;
+    if (!game || !game.isAthlete || !game.isAthlete() || chainTimer) return;
+    chainTimer = setTimeout(() => {
+      chainTimer = null;
+      if (!document.getElementById('active-modal')) UI.athletePopups(game);
+    }, 80);
+  }
+  const baseClose = UI.closeModal;
+  UI.closeModal = function () {
+    const r = baseClose.apply(this, arguments);
+    chainPopups();
+    return r;
   };
 
   /* ================= Sidebar card ================= */
@@ -549,6 +588,8 @@
     baseShell.apply(this, arguments);
     const game = UI.state.game;
     if (!game || !game.isAthlete || !game.isAthlete()) return;
+    // Anything that waited out a race broadcast opens on the next screen.
+    if (UI.state.currentScreen !== 'racecenter') chainPopups();
     const tag = document.querySelector('#sidebar .school-tag');
     if (tag && UI.athleteSideCard) {
       tag.insertAdjacentHTML('afterend', UI.athleteSideCard(game));

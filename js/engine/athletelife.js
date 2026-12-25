@@ -296,6 +296,189 @@
     return null;
   }
 
+  /* ---------------- pros and cons ---------------- */
+  // Every choice reads as short (+) and (−) labels drawn from what it really
+  // does: no numbers. A choice with no downside names what it passes up (an
+  // opportunity cost), and one with no upside names what it avoids, so no
+  // answer is free.
+  const DIMS = [
+    { k: 'morale', pro: 'Feels good', con: 'Morale hit', w: 1 },
+    { k: 'confidence', pro: 'Confidence', con: 'Shakes confidence', w: 1 },
+    { k: 'fatigue', pro: 'Fresher legs', con: 'Tired legs', w: 1, invert: true },
+    { k: 'fame', pro: 'Fame', con: 'Image hit', w: 1 },
+    { k: 'bond', pro: 'Team bond', con: 'Teammates upset', w: 1 },
+    { k: 'buyIn', pro: 'Coach trust', con: 'Coach doubts you', w: 1 },
+    { k: 'rel', pro: 'Coach relationship', con: 'Strains things with coach', w: 1.2 },
+    { k: 'standing', pro: 'Standing on the team', con: 'Standing on the team', w: 1 },
+    { k: 'money', pro: 'Money', con: 'Costs money', w: 1 },
+    { k: 'nil', pro: 'NIL money', con: null, w: 1.2 },
+    { k: 'gpa', pro: 'Grades', con: 'Grades slip', w: 1, arr: true },
+    { k: 'dev', pro: 'Development', con: 'Slower development', w: 1.2, arr: true, mult: true },
+    { k: 'inj', pro: 'Lower injury risk', con: 'Injury risk', w: 1.2, arr: true, mult: true, invert: true },
+    { k: 'injure', pro: null, con: 'Injury', w: 2 },
+    { k: 'suspend', pro: null, con: 'Suspension', w: 2.5, arr: true }
+  ];
+  const RATING_WORD = { mentalToughness: 'Toughness', leadership: 'Leadership', raceIQ: 'Race IQ', consistency: 'Consistency', academics: 'Academics', confidence: 'Confidence', workEthic: 'Work ethic' };
+
+  // The signed effects of one fx block: [{ k, sign, w }].
+  function fxDims(fx, cost) {
+    const out = [];
+    if (fx) {
+      DIMS.forEach((d) => {
+        let v = fx[d.k];
+        if (v == null || v === 0) return;
+        if (d.arr) v = Array.isArray(v) ? (d.mult ? v[0] - 1 : v[0]) : v;
+        if (d.k === 'suspend' || d.k === 'injure') v = -1;
+        if (!v) return;
+        let sign = v > 0 ? 1 : -1;
+        if (d.invert) sign = -sign;
+        out.push({ k: d.k, sign, w: d.w });
+      });
+      if (fx.ratings) Object.entries(fx.ratings).forEach(([k, v]) => { if (v) out.push({ k: 'r:' + k, sign: v > 0 ? 1 : -1, w: 1 }); });
+      if (fx.flag) out.push({ k: 'flag', sign: 0, w: 0 });
+    }
+    if (cost) out.push({ k: 'money', sign: -1, w: 1 });
+    return out;
+  }
+  function dimLabel(k, sign) {
+    if (k.startsWith('r:')) { const w = RATING_WORD[k.slice(2)] || k.slice(2); return sign > 0 ? `Builds ${w.toLowerCase()}` : `Costs ${w.toLowerCase()}`; }
+    const d = DIMS.find((x) => x.k === k);
+    return d ? (sign > 0 ? d.pro : d.con) : k;
+  }
+  // Words for "Passes on ___" (a pro elsewhere) and "Avoids ___" (a con elsewhere).
+  const PASS_WORD = { morale: 'the fun', confidence: 'a confidence boost', fatigue: 'the rest', fame: 'the attention', bond: 'time with the team', buyIn: "the coach's trust", rel: 'a better coach relationship', standing: 'standing on the team', money: 'the money', nil: 'the money', gpa: 'better grades', dev: 'extra development', inj: 'staying healthy' };
+  const AVOID_WORD = { morale: 'a morale hit', confidence: 'a confidence hit', fatigue: 'tired legs', fame: 'bad press', bond: 'team drama', buyIn: "the coach's doubts", rel: 'coach friction', standing: 'losing standing', money: 'spending money', gpa: 'grades slipping', dev: 'slower development', inj: 'injury risk', injure: 'injury', suspend: 'suspension risk' };
+  function dimWord(k, mode) {
+    if (k.startsWith('r:')) return (RATING_WORD[k.slice(2)] || k.slice(2)).toLowerCase();
+    const map = mode === 'avoid' ? AVOID_WORD : PASS_WORD;
+    if (map[k]) return map[k];
+    const d = DIMS.find((x) => x.k === k);
+    return d ? (d.pro || d.con || k).toLowerCase() : k;
+  }
+
+  // Season goals: the payoff and the catch.
+  const GOAL_PC = {
+    allamerican: ['Big payoff if you hit it', 'Hardest to reach'],
+    top7: ['A clear, reachable target', 'Must beat teammates for it'],
+    develop: ['Rewards steady work', 'Needs real progress'],
+    grades: ['Takes pressure off racing', 'Coach expects the grades']
+  };
+
+  function choiceDims(c) {
+    const sure = fxDims(c.fx, c.cost);
+    const outs = (c.outcomes || []).map((o) => ({ p: o.p, dims: fxDims(o.fx) }));
+    return { sure, outs };
+  }
+
+  function prosCons(gs, def, idx) {
+    const all = def.choices.map(choiceDims);
+    const mine = all[idx];
+    const pros = [], cons = [];
+    const seen = {};
+    const add = (list, text) => { if (text && !seen[text] && list.length < 3) { seen[text] = 1; list.push(text); } };
+    const goal = def.choices[idx].fx && typeof def.choices[idx].fx.coach === 'string' && def.choices[idx].fx.coach.startsWith('goal:') ? GOAL_PC[def.choices[idx].fx.coach.slice(5)] : null;
+    if (goal) { add(pros, goal[0]); add(cons, goal[1]); }
+    mine.sure.forEach((d) => { if (d.sign > 0) add(pros, dimLabel(d.k, 1)); else if (d.sign < 0) add(cons, dimLabel(d.k, -1)); });
+    let risky = false;
+    if (mine.outs.length > 1) {
+      const val = mine.outs.map((o) => o.dims.reduce((t, d) => t + d.sign * d.w, 0));
+      risky = val.some((v) => v > 0) && val.some((v) => v < 0);
+      mine.outs.forEach((o, i) => o.dims.forEach((d) => {
+        if (d.sign > 0) add(pros, (risky && val[i] <= 0 ? '' : risky ? 'Chance of ' : '') + dimLabel(d.k, 1).replace(/^./, (m) => (risky ? m.toLowerCase() : m)));
+        else if (d.sign < 0) add(cons, (risky ? 'Risk: ' : '') + dimLabel(d.k, -1).replace(/^./, (m) => (risky ? m.toLowerCase() : m)));
+      }));
+    }
+    if (def.choices[idx].next) add(pros.length > cons.length ? cons : pros, 'The story continues');
+    if (mine.sure.some((d) => d.k === 'flag') || mine.outs.some((o) => o.dims.some((d) => d.k === 'flag'))) add(cons.length < pros.length ? cons : pros, 'Remembered later');
+    // What the other answers offer that this one doesn't.
+    const others = all.filter((_, i) => i !== idx);
+    const myPos = new Set(mine.sure.filter((d) => d.sign > 0).map((d) => d.k).concat(...mine.outs.map((o) => o.dims.filter((d) => d.sign > 0).map((d) => d.k))));
+    const myNeg = new Set(mine.sure.filter((d) => d.sign < 0).map((d) => d.k).concat(...mine.outs.map((o) => o.dims.filter((d) => d.sign < 0).map((d) => d.k))));
+    if (!cons.length && def.choices.length > 1) {
+      const miss = others.flatMap((o) => o.sure.concat(...o.outs.map((x) => x.dims))).filter((d) => d.sign > 0 && !myPos.has(d.k)).sort((a, b) => b.w - a.w)[0];
+      add(cons, miss ? `Passes on ${dimWord(miss.k, 'pass')}` : 'Nothing gained');
+    }
+    if (!pros.length && def.choices.length > 1) {
+      const dodge = others.flatMap((o) => o.sure.concat(...o.outs.map((x) => x.dims))).filter((d) => d.sign < 0 && !myNeg.has(d.k)).sort((a, b) => b.w - a.w)[0];
+      add(pros, dodge ? `Avoids ${dimWord(dodge.k, 'avoid')}` : 'Plays it safe');
+    }
+    return { pros, cons, risky };
+  }
+
+  /* ---------------- who you are shapes how it goes ---------------- */
+  // Risky answers are tilted by personality, the coach relationship, team
+  // bonds and the reputation earlier choices built. No dice you can't read:
+  // the pop-up names what is helping or hurting.
+  function tiltFor(gs, dims) {
+    const a = runner(gs);
+    const s = state(gs);
+    const L = AW() ? AW().state(gs) : null;
+    const tend = new Set((a && a.tendencies) || []);
+    const rep = s.rep || {};
+    const ks = new Set(dims.map((d) => d.k));
+    let m = ((a && a.mentalToughness) || 60) / 60 - 1; // -1..+0.6 → small
+    m *= 0.15;
+    const why = [];
+    if (ks.has('rel') || ks.has('buyIn') || ks.has('standing')) {
+      const rel = a && a.coachRelationship != null ? a.coachRelationship : 50;
+      m += (rel - 50) / 220;
+      if (rel >= 65) why.push('your bond with the coach'); else if (rel <= 35) why.push('a strained coach relationship');
+      if (tend.has('coachable')) { m += 0.1; why.push('being coachable'); }
+      if (tend.has('rebellious')) { m -= 0.1; why.push('your rebellious streak'); }
+      m += Utils.clamp((rep.coach || 0) * 0.02, -0.1, 0.1);
+    }
+    if (ks.has('bond')) {
+      const b = L && L.bond != null ? L.bond : 50;
+      m += (b - 50) / 250;
+      if (tend.has('social')) { m += 0.08; why.push('your social side'); }
+      if (tend.has('introverted')) m -= 0.05;
+      m += Utils.clamp((rep.team || 0) * 0.02, -0.08, 0.08);
+    }
+    if (ks.has('gpa') && (tend.has('academic') || tend.has('disciplined'))) { m += 0.08; why.push(tend.has('academic') ? 'your study habits' : 'your discipline'); }
+    if (ks.has('suspend') || ks.has('injure')) {
+      if (tend.has('disciplined')) { m += 0.1; why.push('your discipline'); }
+      if (tend.has('rebellious')) { m -= 0.08; why.push('your rebellious streak'); }
+      if (tend.has('risktaker')) m -= 0.05;
+      m -= Utils.clamp((rep.risk || 0) * 0.015, 0, 0.1);
+    }
+    if (ks.has('fame') && tend.has('social')) m += 0.04;
+    return { m: Utils.clamp(m, -0.35, 0.35), why };
+  }
+
+  function choiceTilt(gs, choice) {
+    if (!choice.outcomes || choice.outcomes.length < 2) return null;
+    const dims = choice.outcomes.flatMap((o) => fxDims(o.fx));
+    const t = tiltFor(gs, dims);
+    if (Math.abs(t.m) < 0.06) return null;
+    return { good: t.m > 0, why: t.why.slice(0, 2) };
+  }
+
+  // Reputation: the running tally of the kind of choices you make.
+  function noteReputation(gs, choice, outcome) {
+    const s = state(gs);
+    const rep = s.rep || (s.rep = { coach: 0, team: 0, image: 0, risk: 0, focus: 0 });
+    const dims = fxDims(choice.fx, choice.cost).concat(outcome ? fxDims(outcome.fx) : []);
+    dims.forEach((d) => {
+      if (d.k === 'rel' || d.k === 'buyIn' || d.k === 'standing') rep.coach += d.sign;
+      if (d.k === 'bond') rep.team += d.sign;
+      if (d.k === 'fame' || d.k === 'nil') rep.image += d.sign;
+      if (d.k === 'gpa' || d.k === 'dev') rep.focus += d.sign;
+    });
+    if (choice.outcomes && choice.outcomes.length > 1) rep.risk += 1;
+    Object.keys(rep).forEach((k) => { rep[k] = Utils.clamp(rep[k], -10, 10); });
+  }
+
+  function reputationView(gs) {
+    const rep = state(gs).rep || {};
+    const lab = (v, hi, lo, mid) => (v >= 3 ? hi : v <= -3 ? lo : mid);
+    return [
+      { icon: '🧢', label: 'With the coach', value: lab(rep.coach || 0, 'Trusted', 'On thin ice', 'Neutral') },
+      { icon: '👟', label: 'With teammates', value: lab(rep.team || 0, 'One of the guys', 'Outsider', 'Neutral') },
+      { icon: '📱', label: 'Public image', value: lab(rep.image || 0, 'A brand', 'Low profile', 'Normal') },
+      { icon: '🎲', label: 'Style', value: (rep.risk || 0) >= 4 ? 'Risk-taker' : (rep.focus || 0) >= 3 ? 'Focused' : 'Balanced' }
+    ];
+  }
+
   // Can the runner afford this choice?
   function affordable(gs, choice) {
     return !choice.cost || state(gs).wallet.balance >= choice.cost;
@@ -326,13 +509,20 @@
     const over = applyFx(gs, choice.fx, p.vars, idx, lines, label);
     let text = (choice.fx && choice.fx.text) || over;
     let next = choice.next || null;
+    let picked = null;
     if (choice.outcomes && choice.outcomes.length) {
-      const o = rng.weightedChoice(choice.outcomes, (x) => x.p);
+      // Personality, relationships and reputation tilt the odds toward the
+      // better (or worse) outcomes.
+      const t = tiltFor(gs, choice.outcomes.flatMap((x) => fxDims(x.fx)));
+      const val = (x) => fxDims(x.fx).reduce((tt, d) => tt + d.sign * d.w, 0);
+      const o = rng.weightedChoice(choice.outcomes, (x) => x.p * Utils.clamp(1 + t.m * Math.sign(val(x)) * 1.6, 0.35, 2));
+      picked = o;
       const over2 = applyFx(gs, o.fx, p.vars, idx, lines, label);
       if (o.fx && o.fx.text) text = o.fx.text; else if (over2) text = over2;
       if (o.next) next = o.next;
     }
     text = fill(gs, text || 'Done.', p.vars);
+    noteReputation(gs, choice, picked);
     if (p.kind === 'story') {
       const st = s.stories[p.key] || (s.stories[p.key] = { started: { y: p.y, w: p.w } });
       st.vars = p.vars;
@@ -654,11 +844,12 @@
       id: p.id, kind: p.kind, key: p.key, stage: p.stage,
       icon: def.icon, story: p.kind === 'story' ? storyDef(p.key).title : p.kind === 'coach' ? 'Coach meeting' : null,
       title: fill(gs, def.title, p.vars),
-      text: fill(gs, def.text, p.vars),
+      text: fill(gs, def.text, p.vars).replace(/^\s*[a-z]/, (c) => c.toUpperCase()),
       ignore: def.ignore || 0,
       choices: def.choices.map((c, i) => {
         const vars = Object.assign({}, p.vars, { deal: p.vars.deals && p.vars.deals[i] });
-        return { idx: i, label: fill(gs, c.label, vars), hint: fill(gs, c.hint || '', vars), cost: c.cost || 0, affordable: affordable(gs, c) };
+        const pc = prosCons(gs, def, i);
+        return { idx: i, label: fill(gs, c.label, vars), hint: fill(gs, c.hint || '', vars), cost: c.cost || 0, affordable: affordable(gs, c), pros: pc.pros, cons: pc.cons, risky: pc.risky, tilt: choiceTilt(gs, c), desc: p.kind === 'coach' && c.hint && !/\{|\$/.test(c.hint) ? fill(gs, c.hint, vars) : '', deal: (p.vars.deals && p.vars.deals[i]) || 0 };
       })
     };
   }
@@ -678,7 +869,7 @@
 
   window.XCD.engine.AthleteLife = {
     state, active, processWeek, resolve, affordable, pendingView, storiesView, markShown,
-    buy, shopStatus, summary, addMoney, dealAmount, onRaceResult, onMilestone, followers: followerCount, fameProfile, nilEligible,
+    buy, shopStatus, summary, addMoney, dealAmount, prosCons, reputationView, onRaceResult, onMilestone, followers: followerCount, fameProfile, nilEligible,
     gradeMod, devMod, injMod, raceMult, summerMod, isSuspended,
     _present: present, _applyFx: applyFx, _fill: fill
   };

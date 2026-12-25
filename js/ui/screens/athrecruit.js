@@ -156,7 +156,7 @@
       const pulled = !!s.pulled;
       const canV = AR().canVisit(game, sid);
       return `<tr class="${pulled ? 'ac-pulled' : ''}">
-        <td class="col-grow clickable" data-pitch="${sid}">${schoolCell(school)}${st.committedTo === sid ? ' <span class="soft-chip">🤝</span>' : ''}${pulled ? `<div class="ac-note">Pulled Week ${s.pulled.week}: ${esc(s.pulled.reason)}</div>` : ''}</td>
+        <td class="col-grow clickable" data-pitch="${sid}">${schoolCell(school)}${st.committedTo === sid ? ' <span class="soft-chip">🤝</span>' : rxTag(s)}${pulled ? `<div class="ac-note">Pulled Week ${s.pulled.week}: ${esc(s.pulled.reason)}</div>` : ''}</td>
         <td>${divShort(o.division)}</td>
         <td>${esc(o.scholarship.label)}</td>
         <td class="num">${money(o.nil)}</td>
@@ -254,13 +254,38 @@
     });
     const ann = container.querySelector('#t5-announce');
     if (ann) ann.addEventListener('click', () => {
-      if (AR().announceTop5(game)) { UI.toast('Your top 5 is public. The schools on it are fired up.', 'success'); save(game); rerender(); }
+      if (AR().announceTop5(game)) {
+        save(game); rerender();
+        const lr = AR().state(game).lastReactions;
+        if (lr && lr.list.length) { lr.seen = true; reactionsModal(game, { icon: '📣', text: 'Your Top 5 is public' }, lr.list); }
+        else UI.toast('Your top 5 is public.', 'success');
+      }
     });
     q('[data-pitch]').forEach((el) => el.addEventListener('click', () => UI.openSchoolPitch(game, el.dataset.pitch)));
     q('[data-visit]').forEach((b) => b.addEventListener('click', () => UI.openOfficialVisit(game, b.dataset.visit)));
     q('[data-commit]').forEach((b) => b.addEventListener('click', () => confirmCommit(game, b.dataset.commit)));
     const nx = container.querySelector('#nxn-results');
     if (nx) nx.addEventListener('click', () => showNxn(game, AR().state(game).nxn));
+  }
+
+  /* ---------------- recruiting battles ---------------- */
+  const RX_TONE = { raise: 'good', offer: 'good', push: 'good', fight: 'good', pursue: 'good', steady: '', hold: '', wait: 'warn', reduce: 'warn', pull: 'bad', withdraw: 'bad' };
+  const RX_LABEL = { raise: 'Raised offer', offer: 'New offer', push: 'Pushing hard', steady: 'Steady', fight: 'Fighting back', wait: 'Waiting', reduce: 'Cut offer', pull: 'Pulled out', withdraw: 'Withdrew', hold: 'Holding offer', pursue: 'Still recruiting' };
+  function reactionsModal(game, title, list) {
+    if (!list || !list.length) return;
+    const icon = AR().RX_ICON || {};
+    UI.showModal(`
+      <div class="ac-popup-hero">${title.icon}</div>
+      <h2 style="text-align:center;">${esc(title.text)}</h2>
+      <p class="ac-note" style="text-align:center;">Each program weighed its prestige, how badly it needs you, the relationship you've built and what it can spend.</p>
+      <div class="rx-list">${list.map((r) => `<div class="rx-row t-${RX_TONE[r.type] || ''}"><span class="rx-ico">${icon[r.type] || '•'}</span><span>${esc(r.text)}</span></div>`).join('')}</div>
+      <button class="btn primary" data-modal-close style="width:100%; margin-top:12px;">Continue</button>`);
+  }
+  UI.athleteReactionsModal = reactionsModal;
+  function rxTag(s) {
+    const r = s && s.reaction;
+    if (!r) return '';
+    return ` <span class="rx-tag t-${RX_TONE[r.type] || ''}" title="Week ${r.week}: reacted to your ${r.ctx === 'commit' ? 'commitment' : 'Top 5'}">${esc(RX_LABEL[r.type] || r.type)}</span>`;
   }
 
   /* ---------------- commit / decommit ---------------- */
@@ -289,6 +314,10 @@
         if (r.ok) UI.toast(`You're committed to ${school.name}!`, 'success', 3000);
         else UI.toast(r.why, 'error');
         save(game); rerender();
+        if (r.ok && r.reactions && r.reactions.length) {
+          AR().state(game).lastReactions.seen = true;
+          setTimeout(() => reactionsModal(game, { icon: '🤝', text: `You're committed to ${school.name}` }, r.reactions), 250);
+        }
       });
     });
   }

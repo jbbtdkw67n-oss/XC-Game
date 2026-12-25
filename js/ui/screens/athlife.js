@@ -31,10 +31,13 @@
 
   /* ---------------- the decision pop-up ---------------- */
   function choiceBtn(c) {
-    const cost = c.cost ? `<span class="ac-cost">${money(c.cost)}</span>` : '';
+    const cost = c.cost ? `<span class="ac-cost">${money(c.cost)}</span>` : c.deal ? `<span class="ac-cost ac-gain">+${money(c.deal)}</span>` : '';
+    const pc = (c.pros || []).map((t) => `<span class="pc pro">+ ${esc(t)}</span>`).join('') + (c.cons || []).map((t) => `<span class="pc con">− ${esc(t)}</span>`).join('');
+    const tilt = c.tilt ? `<span class="pc-tilt ${c.tilt.good ? 'good' : 'bad'}">${c.tilt.good ? '🍀' : '⚠️'} ${c.tilt.why.length ? `${esc(c.tilt.why.join(' and '))} ${c.tilt.good ? 'helps' : 'works against you'} here` : c.tilt.good ? 'Odds lean your way' : 'Odds lean against you'}</span>` : '';
     return `<button class="ac-dchoice${c.affordable ? '' : ' disabled'}" data-dchoice="${c.idx}" ${c.affordable ? '' : 'disabled'}>
-      <b>${esc(c.label)}</b>${cost}
-      ${c.hint ? `<span class="ac-note">${esc(c.hint)}${c.affordable ? '' : ' · not enough money'}</span>` : ''}
+      <b>${esc(c.label)}${c.risky ? ' <span class="pc-risk">🎲 risky</span>' : ''}</b>${cost}
+      ${c.desc ? `<span class="ac-note pc-desc">${esc(c.desc)}</span>` : ''}${pc ? `<span class="pc-row">${pc}</span>` : ''}${tilt}
+      ${c.affordable ? '' : '<span class="ac-note">Not enough money</span>'}
     </button>`;
   }
 
@@ -181,7 +184,10 @@
 
   function historyCard(game) {
     const h = Life().state(game).history.slice(0, 20);
+    const rep = Life().reputationView ? Life().reputationView(game) : [];
     return `<div class="card"><div class="card-title"><h2>🗒️ Your Decisions</h2></div>
+      ${rep.length ? `<div class="ac-rep">${rep.map((r) => `<div><span class="ac-note">${r.icon} ${esc(r.label)}</span><b>${esc(r.value)}</b></div>`).join('')}</div>
+      <div class="ac-note" style="margin-bottom:6px;">Your choices add up: coaches, teammates and fans remember, and it tilts how risky calls turn out later.</div>` : ''}
       ${h.length ? h.map((d) => `<div class="ac-hist">
         <div><b>${d.icon || '•'} ${esc(d.title)}</b> <span class="ac-note">${d.y} · Wk ${d.w}</span></div>
         <div class="ac-note">${d.auto ? '🤷 Let it ride: ' : '→ '}${esc(d.choice)}. ${esc(d.text)}</div>

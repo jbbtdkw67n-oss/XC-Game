@@ -195,7 +195,12 @@
     'athlete:nxnInvite': (p) => ({
       priority: 2, screen: 'athlete', icon: '👟',
       title: p.invited ? 'You qualified for Nike Cross Nationals' : 'No NXN this year',
-      body: p.invited ? 'You race the best high-school runners in the country in Nationals week.' : 'You came up short at NXN regionals. College coaches still saw your fall.'
+      body: p.invited ? 'You race the best high-school runners in the country in Nationals week.' : p.outAt === 'state' ? 'Your season ended before Nike Cross Regionals. College coaches still saw your fall.' : 'You came up short at Nike Cross Regionals. College coaches still saw your fall.'
+    }),
+    'athlete:recruitReactions': (p) => ({
+      priority: 2, screen: 'athrecruit', icon: p.ctx === 'commit' ? '🤝' : '📋',
+      title: p.ctx === 'commit' ? 'How the other schools took your commitment' : 'Schools react to your Top 5',
+      body: (p.lines || []).slice(0, 6).join(' ') || 'Quiet so far.'
     }),
     'athlete:flipPitch': (p) => ({
       priority: 1, screen: 'athrecruit', icon: '📞',

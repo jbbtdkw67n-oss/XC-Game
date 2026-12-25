@@ -312,7 +312,7 @@
         </div>
         <span class="count-note">${entries.length} ${activeGender === 'M' ? 'men' : 'women'} in the portal</span>
       </div>
-      <div class="card"><div id="portal-table"></div></div>
+      <div class="card portal-table-card"><div id="portal-table"></div></div>
       <div class="foot-note">${eligible && pp ? 'Tap a runner to slide points onto them: enough points locks the commit at 100%, or divide the budget across several targets. ' : ''}A transfer costs a year of eligibility, so Elig is the seasons a runner would give your program. Matching a runner's preferences makes them cheaper to land.</div>`;
 
     // Eligibility a transfer will actually give the new program. Transferring
@@ -381,9 +381,10 @@
             </div>
           </div>
           <div class="m-actions">${statusHtml(r)}</div>`,
+      // Seven roomy columns (class rides under the name, the reason under the
+      // school, and your odds on the Status button) so nothing is clipped.
       columns: [
-        { key: 'name', label: 'Runner', grow: true, sortValue: (r) => `${r.lastName} ${r.firstName}`, render: (r) => `<span class="name-cell">${UI.avatar(r.a, { size: 24 })} <strong>${Utils.escapeHtml(r.name)}</strong></span>` },
-        { key: 'classYear', label: 'Class' },
+        { key: 'name', label: 'Runner', grow: true, sortValue: (r) => `${r.lastName} ${r.firstName}`, render: (r) => `<span class="name-cell">${UI.avatar(r.a, { size: 28 })} <span><strong>${Utils.escapeHtml(r.name)}</strong><span class="cell-sub">${r.classYear}</span></span></span>` },
         {
           key: 'eligLeft', label: 'Elig', numeric: true,
           title: 'Seasons of eligibility the athlete will give your program (transferring uses one year — they move up a class)',
@@ -393,16 +394,9 @@
         },
         { key: 'overall', label: 'OVR', numeric: true, render: (r) => UI.ratingBadge(r.overall) },
         { key: 'potential', label: 'POT', numeric: true, render: (r) => UI.ratingBadge(r.potential) },
-        { key: 'from', label: 'From' },
-        { key: 'reason', label: 'Why' },
+        { key: 'from', label: 'From · Why', render: (r) => `<span class="cell-stack">${Utils.escapeHtml(r.from)}<span class="cell-sub">${Utils.escapeHtml(r.reason)}</span></span>` },
         { key: 'offers', label: 'Schools', numeric: true },
-        {
-          key: 'myPct', label: 'Your %', numeric: true,
-          render: (r) => r.myPct >= 0
-            ? `<span style="font-weight:700; color:${r.myPct >= 100 ? 'var(--success)' : 'var(--text)'};">${r.myPct}%</span>`
-            : '<span style="color:var(--text-faint);">—</span>'
-        },
-        { key: 'status', label: 'Status', render: statusHtml }
+        { key: 'status', label: 'Status', sortValue: (r) => r.status * 1000 + r.myPct, render: statusHtml }
       ]
     });
 

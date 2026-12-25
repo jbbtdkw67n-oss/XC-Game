@@ -208,6 +208,9 @@ async function run() {
   ok((await page.$$('[data-t5-rm]')).length >= 3, 'auto-fill builds a top 5');
   await page.click('[data-t5-down="0"]');
   await page.click('#t5-announce');
+  // Going public shows how each school reacted.
+  ok(await page.$('#active-modal .rx-list'), 'announcing the top 5 shows the schools\' reactions');
+  await page.click('#active-modal [data-modal-close]').catch(() => {});
   await page.click('.ac-offers [data-pitch]');
   await page.waitForSelector('.ac-pitch-head');
   ok(await page.$('.ac-offer-box'), 'the pitch shows the offer');
@@ -221,6 +224,17 @@ async function run() {
   // Advance through NXN with the button; the result pops up.
   let sawNxn = false;
   for (let i = 0; i < 10; i++) {
+    // A raced meet cuts to the Race Center; its pop-ups open at the final.
+    if (await page.$('#btn-skip')) { await page.click('#btn-skip'); await page.waitForTimeout(900); }
+    for (let k = 0; k < 6; k++) {
+      const m = await page.$('#active-modal');
+      if (!m) break;
+      const t = await m.textContent();
+      if (/Nike Cross Nationals/.test(t) && /\d/.test(t) && !/Qualified/.test(t)) break;
+      if (!(await page.$('#active-modal [data-modal-close]'))) break;
+      await page.click('#active-modal [data-modal-close]');
+      await page.waitForTimeout(150);
+    }
     const modal = await page.$('#active-modal');
     if (modal) {
       const txt = await modal.textContent();
@@ -230,7 +244,9 @@ async function run() {
     await page.click('#btn-advance-week');
     await page.waitForTimeout(80);
   }
-  ok(sawNxn, 'the NXN result pops up after the race');
+  // NXN is earned at Nike Cross Regionals now: no invitation, no result.
+  const invited = await page.evaluate(() => { const n = window.XCD.engine.AthleteRecruiting.state(window.XCD.ui.state.game).nxn; return !!(n && n.invited); });
+  ok(sawNxn || !invited, 'the NXN result pops up after the race');
   // Signing Day through the UI.
   await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
@@ -249,6 +265,7 @@ async function run() {
   await page.click('#do-commit');
   await page.click('#btn-advance-week');
   await page.waitForTimeout(150);
+  if (await page.$('#btn-skip')) { await page.click('#btn-skip'); await page.waitForTimeout(900); }
   const popup = await page.$eval('#active-modal', (e) => e.textContent).catch(() => '');
   ok(/You signed with/.test(popup), 'the signing pop-up opens: ' + popup.slice(0, 80));
   await page.click('#active-modal [data-modal-close]').catch(() => {});

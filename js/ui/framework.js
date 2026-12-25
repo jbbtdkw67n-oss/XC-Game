@@ -739,8 +739,10 @@
     { id: 'settings', label: 'Settings', icon: '⚙️', group: 'game' },
     { id: 'saves', label: 'Save / Load', icon: '💾', group: 'game' }
   ];
-  // Athlete Career mode: a runner's menu. No program screens (roster,
-  // training, recruiting board, staff, schedule): the CPU runs your team.
+  // Athlete Career mode: a runner's menu, laid out like the coach's (same
+  // sections, same order, same shared screens). Program screens a runner
+  // can't run (training, the recruiting board, the shop) are replaced by the
+  // runner's own: My Runner, Recruitment, Life & NIL, Coach.
   const ATHLETE_NAV_ITEMS = [
     { id: 'athlete', label: 'My Runner', icon: '🏃', group: 'week', mobile: true, short: 'Me' },
     { id: 'inbox', label: 'Inbox', icon: '📥', group: 'week' },
@@ -753,8 +755,8 @@
     { id: 'athcoach', label: 'Coach', icon: '🧢', group: 'team' },
     { id: 'athpoints', label: 'Dynasty Points', icon: '⭐', group: 'program' },
     { id: 'athgrad', label: 'Graduation', icon: '🎓', group: 'program' },
-    { id: 'news', label: 'News', icon: '📰', group: 'league' },
     { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league', short: 'Polls' },
+    { id: 'news', label: 'News', icon: '📰', group: 'league' },
     { id: 'history', label: 'History', icon: '🏛', group: 'league' },
     { id: 'courses', label: 'Course Records', icon: '🏁', group: 'league' },
     { id: 'world', label: 'World', icon: '🌎', group: 'league' },

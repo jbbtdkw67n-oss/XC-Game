@@ -79,7 +79,7 @@
           <div class="ac-hero-sub">${esc(a.hometownCity)}, ${esc(a.hometownState)} · ${esc(major.key)} (${AC.DIFFICULTY_LABELS[major.difficulty]} workload)</div>
           <div class="chip-row" style="margin-top:6px;">
             ${a.hsPB !== undefined ? `<span class="soft-chip">HS 5K PB ${Races.formatTime(a.hsPB)}</span>` : ''}
-            ${a.hsStateChampion ? `<span class="soft-chip">🥇 ${esc(a.hometownState)} State Champion</span>` : ''}
+            ${a.hsStateChampion ? `<span class="soft-chip">🥇 ${esc(a.hometownState)} State Champion${a.hsStateTitle ? ` ${a.hsStateTitle}` : ''}</span>` : ''}
             ${a.nxn && a.nxn.finish ? `<span class="soft-chip">👟 NXN #${a.nxn.finish}</span>` : ''}
             ${ac.sandbox ? '<span class="soft-chip">Sandbox</span>' : ''}
           </div>
@@ -114,6 +114,12 @@
       </div>
 
       ${a.isRecruit ? recruitmentCard(game) : ''}
+
+      ${UI._accoladesCard ? UI._accoladesCard(a.accolades || []) : ''}
+      <div class="card ac-profile-link">
+        <div class="card-title"><h2>🪪 Player Card</h2><button class="btn small primary" data-my-card>Open ▸</button></div>
+        <div class="ac-note">Your profile exactly as coaches and the rest of the world see it: the same card every runner has, with ratings, results, honors and history.</div>
+      </div>
 
       <div class="card">
         <div class="card-title"><h2>🎓 What You Want in a School</h2></div>
@@ -434,6 +440,7 @@
     on('[data-focus]', 'click', (b) => { AW().setTraining(game, 'own', b.dataset.focus); save(game); rerender(container); });
     on('[data-strategy]', 'click', (b) => { AW().setRaceStrategy(game, b.dataset.strategy); save(game); rerender(container); });
     on('[data-decide]', 'click', () => UI.athleteDecision(game));
+    on('[data-my-card]', 'click', () => UI.openAthlete(game, game.playerAthleteId));
     on('[data-last-race]', 'click', (el) => { if (el.dataset.lastRace) UI.state.raceMeetId = el.dataset.lastRace; UI.navigate('racecenter'); });
     if (tab === 'week' && UI.athleteDecisionCatchUp) UI.athleteDecisionCatchUp(game);
   }

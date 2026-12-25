@@ -177,6 +177,10 @@
   // Called by Training for the player's runner each in-season week with the
   // squad's plan meta and the runner's planned miles. Returns the adjusted
   // { meta, miles } (meta is a copy; the squad's stays untouched).
+  // How far the player's own choices can move development (both ways).
+  const DEV_CAP = 1.2;
+  const DEV_FLOOR = 0.55;
+
   function trainingMods(gs, a, meta, miles, days) {
     const life = state(gs);
     if (!life || !isPlayer(gs, a)) return { meta, miles };
@@ -205,6 +209,11 @@
     // Your coach (Phase 5): trust shapes the plan.
     const Coach = window.XCD.engine.AthleteCoach;
     if (Coach) dev *= Coach.devMult(gs, a);
+    // Parity with CPU runners: choices trade development against fatigue,
+    // injuries, grades and the coach, but they never stack into an edge no
+    // CPU runner could have. The player's runner develops on the same
+    // engine, within the range CPU training produces.
+    dev = Utils.clamp(dev, DEV_FLOOR, DEV_CAP);
     m.devMult = (m.devMult ?? 1) * dev;
     m.fatigue = (m.fatigue || 0) + fat;
     m.injuryMult = (m.injuryMult ?? 1) * inj;
@@ -223,7 +232,7 @@
     if (!life || !isPlayer(gs, a)) return 1;
     const avg = life.springRun.n ? life.springRun.sum / life.springRun.n : life.budget.running;
     const Life = window.XCD.engine.AthleteLife;
-    return (0.7 + avg * 0.0085) * (Life ? Life.summerMod(gs) : 1);
+    return Utils.clamp((0.7 + avg * 0.0085) * (Life ? Life.summerMod(gs) : 1), DEV_FLOOR, DEV_CAP);
   }
 
   /* ---------------- race hooks ---------------- */
