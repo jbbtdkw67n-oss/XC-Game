@@ -271,7 +271,12 @@
     'athlete:portalClosed': (p) => ({
       priority: 2, screen: 'athcoach', icon: '🔒',
       title: p.why === 'withdrew' ? 'Out of the portal' : 'The portal window closed',
-      body: `You stay at ${p.school}.`
+      body: `You stay at ${p.school}.${p.lost ? ` Your scholarship was cut by ${p.lost}%: that money went to someone else while you were in the portal.` : ''}`
+    }),
+    'athlete:points': (p) => ({
+      priority: 1, screen: 'athpoints', icon: '⭐',
+      title: `+${p.pts} dynasty point${p.pts === 1 ? '' : 's'}`,
+      body: `${p.items.join(' · ')}${p.more ? ` and ${p.more} more` : ''}. Spend them on ratings or save them for your coaching career.`
     }),
     'athlete:scholarship': (p) => ({
       priority: 2, screen: 'athcoach', icon: '🎓',

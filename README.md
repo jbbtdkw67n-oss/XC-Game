@@ -14,6 +14,61 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.5 — Athlete Career, Phase 6: Dynasty Points and the Transfer Portal
+
+Your runner now earns dynasty points for what they accomplish, and can enter
+the transfer portal on their own.
+
+### Athlete dynasty points
+
+- **Earn them** for what you accomplish. Each pays once:
+  - **Honors:** individual national champion (+10), national runner-up
+    (+6), NXN champion (+6), All-American, National Freshman of the Year
+    and a team national title (+4 each), conference and regional titles,
+    Conference Runner of the Year, Academic All-American and NXN
+    All-American (+3 each), All-Conference, Conference Freshman of the
+    Year, a course record (+2 each), and a high school state title (+2).
+  - **Racing:** a regular-season win (+2) or podium (+1), and racing the
+    conference championship in the Top 7 (+1).
+  - **Off the course:** the Dean's List (a 3.5+ term, +1) and a season goal
+    met with your coach (+2).
+  - **Growth:** a breakthrough season (+5 overall in a season, +1) and
+    reaching 60, 70, 80 and 90 overall (+1, +1, +2, +3).
+- **Spend them** on the new **Dynasty Points** screen (in the menu) to raise
+  a rating by one:
+  - **Physical:** VO2 Max, Lactate Threshold, Running Economy, Stamina,
+    Speed, Durability (Injury Resistance) and Strength (Hill Adaptation).
+  - **Mental:** Composure (Mental Toughness), Race IQ, Consistency,
+    Confidence, Work Ethic and Leadership.
+  - The price climbs with the rating: 1 point below 60, then 2, 3, 4 and 6,
+    up to 8 at 90 and above.
+  - **Your potential is the ceiling.** A physical rating can go 8 points
+    past it and a mental rating 12, and points can't lift your overall above
+    it.
+- **Or save them.** Every point you haven't spent becomes one coach dynasty
+  point when you start coaching. The screen shows that value, along with
+  how to earn points and a ledger. New points reach the Inbox, and My Runner
+  shows your balance.
+
+### The transfer portal, on your own
+
+- **When:** after nationals (Weeks 16–19) or in the summer before the
+  season (Weeks 1–2), once per offseason. Not in your first summer at a
+  school, not while academically ineligible, and not without eligibility
+  left to use somewhere else.
+- **Where:** the Coach screen. Programs from **every division** make
+  offers, filterable by division. Each offer shows your projected spot, the
+  aid, NIL, the head coach, and how well the program fits what you said you
+  wanted in recruiting.
+- **The cost:** your coach finds out (−12 relationship) and so do your
+  teammates (team bond −6). Withdraw, or let the window close, and you go
+  back. Your scholarship may be cut while you were gone, more likely if
+  your relationship is weak.
+- **Moving:**
+  - A commit after nationals moves you at the start of next season.
+  - A summer commit moves you right away.
+  - Every trip is recorded in your portal history.
+
 ## Version 16.4 — Athlete Career, Phase 5: Your Coach
 
 Your college coach is now a relationship you manage. How much they trust you

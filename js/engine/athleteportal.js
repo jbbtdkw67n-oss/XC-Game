@@ -72,6 +72,13 @@
       .sort((x, y) => y.interest - x.interest);
   }
 
+  // How well a program matches what you said you want (Phase 2 recruiting
+  // preferences), 0-100.
+  function fitScore(gs, school) {
+    const AR = window.XCD.engine.AthleteRecruiting;
+    try { return AR && AR.fitFor ? AR.fitFor(gs, school, runner(gs), null).score : null; } catch (e) { return null; }
+  }
+
   function makeOffer(gs, c, rng) {
     const s = c.school;
     const coach = gs.getCoach(s.coachId);
@@ -80,6 +87,7 @@
       scholarship: scholarshipFor(s, c.spot, rng), nil: nilFor(s, c.spot, rng),
       spot: c.spot, role: AC().depthRole(c.spot).key,
       coachName: coach ? coach.fullName : 'Open position',
+      fit: fitScore(gs, s),
       trainingPhilosophy: (coach && coach.trainingPhilosophy) || 'balanced',
       racePhilosophy: (coach && coach.racePhilosophy) || 'even',
       y: gs.year, w: gs.week
@@ -102,7 +110,7 @@
   }
 
   /* ---------------- the window ---------------- */
-  function open(gs, reason) {
+  function open(gs, reason, opts) {
     const a = runner(gs);
     const ac = gs.athleteCareer;
     if (!a || !a.schoolId) return { ok: false, message: 'Only a college runner can transfer.' };
@@ -113,7 +121,8 @@
       open: true, reason, y: gs.year, w: gs.week, t: now(gs),
       window: offseason ? 'offseason' : 'summer',
       deadline: gs.year * W() + deadlineWeek,
-      fromSchoolId: a.schoolId, offers: [], waves: 0, committed: null, moved: false
+      fromSchoolId: a.schoolId, offers: [], waves: 0, committed: null, moved: false,
+      voluntary: !!(opts && opts.voluntary)
     };
     const rng = new window.XCD.core.SeededRNG((gs.seed + now(gs) * 17 + 5) >>> 0);
     const first = wave(gs, 4 + rng.int(0, 3), rng);
@@ -150,12 +159,16 @@
     const a = runner(gs);
     const from = gs.getSchool(st.fromSchoolId);
     ac.transfers = ac.transfers || [];
-    ac.transfers.push({ y: st.y, reason: st.reason, outcome: why, from: from ? from.name : '?', to: null, offers: st.offers.length });
+    ac.transfers.push({ y: st.y, reason: st.reason, outcome: why, from: from ? from.name : '?', to: null, offers: st.offers.length, voluntary: !!st.voluntary });
     ac.transfer = null;
+    // Coming back after shopping yourself around: your spot's money may be
+    // gone (Phase 6).
+    let lost = 0;
+    if (st.voluntary) lost = returnPenalty(gs);
     gs.logNews(why === 'withdrew'
       ? `${a.fullName} pulls their name from the portal and stays at ${from ? from.name : 'school'}.`
       : `The portal window closes. ${a.fullName} stays at ${from ? from.name : 'school'}.`);
-    Events().emit(gs, 'athlete:portalClosed', { why, school: from ? from.name : '' });
+    Events().emit(gs, 'athlete:portalClosed', { why, school: from ? from.name : '', lost });
   }
 
   function move(gs) {
@@ -203,6 +216,75 @@
     return true;
   }
 
+  /* ---------------- entering on your own (Phase 6) ---------------- */
+  // The two windows: after nationals (Weeks 16-19, a move at the start of
+  // next season) and the summer before the season (Weeks 1-2, a move right
+  // away). One entry per cycle.
+  function windowNow(gs) {
+    const C = CAL();
+    if (gs.week > C.NATIONAL_WEEK && gs.week < W() - 1) return { key: 'offseason', cycle: gs.year };
+    if (gs.week >= 1 && gs.week < C.REGULAR_SEASON_START - 1) return { key: 'summer', cycle: gs.year - 1 };
+    return null;
+  }
+
+  function consequences(gs) {
+    return [
+      'Your coach finds out: a big hit to your relationship.',
+      'Teammates notice too: your team bond drops.',
+      'Withdraw or find no home, and you go back. Your scholarship money may be gone.'
+    ];
+  }
+
+  function canEnter(gs) {
+    const a = runner(gs);
+    const ac = gs.athleteCareer;
+    if (!a || !a.schoolId || !ac || ac.phase !== 'college') return { ok: false, reason: 'Once you are on a college team.' };
+    if (ac.transfer && (ac.transfer.open || ac.transfer.committed)) return { ok: false, reason: 'You are already in the portal.' };
+    const ch = ac.coach && ac.coach.change;
+    if (ch && !ch.decided) return { ok: false, reason: 'Decide on your coaching change first.' };
+    const win = windowNow(gs);
+    if (!win) return { ok: false, reason: `The portal opens after nationals (Weeks ${CAL().NATIONAL_WEEK + 1}-${W() - 2}) and in the summer (Weeks 1-${CAL().REGULAR_SEASON_START - 2}).` };
+    const stop = (ac.stops || [])[ac.stops.length - 1];
+    if (win.key === 'summer' && stop && stop.startYear === gs.year) return { ok: false, reason: 'You just got here. Run a season first.' };
+    const need = win.key === 'offseason' ? 2 : 1;
+    if ((a.eligibilityRemaining || 0) < need) return { ok: false, reason: 'You have no eligibility left to use somewhere else.' };
+    const AW = window.XCD.engine.AthleteWeek;
+    if (AW && AW.isIneligible && AW.isIneligible(gs, a)) return { ok: false, reason: 'No program will take an academically ineligible runner.' };
+    if ((ac.portalCycles || []).includes(win.cycle)) return { ok: false, reason: 'Once per offseason.' };
+    return { ok: true, window: win.key, consequences: consequences(gs) };
+  }
+
+  function enter(gs) {
+    const st = canEnter(gs);
+    if (!st.ok) return { ok: false, message: st.reason };
+    const ac = gs.athleteCareer;
+    const win = windowNow(gs);
+    ac.portalCycles = (ac.portalCycles || []).concat([win.cycle]);
+    const res = open(gs, 'Your decision', { voluntary: true });
+    if (!res.ok) return res;
+    const lines = [];
+    const Coach = window.XCD.engine.AthleteCoach;
+    if (Coach && Coach.coachFx) Coach.coachFx(gs, { rel: -12, standing: -4 }, {}, lines);
+    const AW = window.XCD.engine.AthleteWeek;
+    const L = AW && AW.state(gs);
+    if (L && L.bond != null) { L.bond = Utils.clamp(L.bond - 6, 0, 100); lines.push('Team bond -6'); }
+    return { ok: true, offers: res.offers, lines, window: win.key };
+  }
+
+  function returnPenalty(gs) {
+    const Coach = window.XCD.engine.AthleteCoach;
+    if (!Coach || !Coach.scholarshipPct) return 0;
+    const pct = Coach.scholarshipPct(gs);
+    if (!pct) return 0;
+    const a = runner(gs);
+    const rel = (a && a.coachRelationship) || 50;
+    const odds = rel < 45 ? 0.65 : rel < 65 ? 0.35 : 0.12;
+    const rng = new window.XCD.core.SeededRNG((gs.seed + now(gs) * 41 + 9) >>> 0);
+    if (!rng.bool(odds)) return 0;
+    const d = Coach.setScholarship(gs, pct - 30, 'portal');
+    return -d;
+  }
+
   function processWeek(gs) {
     const st = state(gs);
     if (!st || !st.open) return;
@@ -236,7 +318,7 @@
     const st = state(gs);
     if (!st) return null;
     return {
-      open: st.open, reason: st.reason, window: st.window, committed: st.committed,
+      open: st.open, reason: st.reason, window: st.window, committed: st.committed, voluntary: !!st.voluntary,
       weeksLeft: Math.max(0, st.deadline - now(gs)),
       offers: st.offers.slice().sort((x, y) => x.spot - y.spot || y.prestige - x.prestige)
     };
@@ -244,6 +326,7 @@
 
   window.XCD.engine.AthletePortal = {
     state, open, commit, withdraw, move, processWeek, onRollover, blockingDecision, view,
+    canEnter, enter, windowNow,
     _projectedSpot: projectedSpot
   };
 })();

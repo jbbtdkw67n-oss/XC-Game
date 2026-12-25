@@ -703,6 +703,8 @@
       if (this.isAthlete() && window.XCD.engine.AthleteLife) window.XCD.engine.AthleteLife.processWeek(this, rng);
       // Athlete Career: your coach (relationship, coaching changes, the portal).
       if (this.isAthlete() && window.XCD.engine.AthleteCoach) window.XCD.engine.AthleteCoach.processWeek(this, rng);
+      // Athlete Career: dynasty points for what you accomplished this week.
+      if (this.isAthlete() && window.XCD.engine.AthletePoints) window.XCD.engine.AthletePoints.processWeek(this);
 
       this.week += 1;
       if (this.week > WEEKS_PER_YEAR) {

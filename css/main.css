@@ -2872,3 +2872,23 @@ td.num.neg { color: var(--danger); }
 .ac-portal-table td { vertical-align: top; white-space: normal; }
 .ac-coach-strip b { font-size: 15px; }
 .ac-portal-table .ac-portal-go { text-align: right; vertical-align: middle; }
+
+/* ---------- Athlete Career, Phase 6: dynasty points, the portal ---------- */
+.ac-pt-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.ac-pt-row:last-child { border-bottom: 0; }
+.ac-pt-name { display: flex; flex-direction: column; min-width: 0; }
+.ac-pt-val { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.ac-pt-val b { font-size: 17px; }
+.ac-pt-buy { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 96px; }
+.ac-pt-buy .ac-why { font-size: 11px; text-align: right; max-width: 130px; }
+.ac-pt-row.locked .ac-pt-val b { color: var(--text-dim); }
+.ac-pt-intro { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.ac-pt-guide > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.ac-pt-guide > div:last-child { border-bottom: 0; }
+.ac-pt-guide b { color: var(--success); font-variant-numeric: tabular-nums; }
+.ac-portal-divs { margin: 4px 0 8px; }
+@media (max-width: 600px) {
+  .ac-pt-row { grid-template-columns: 1fr auto; }
+  .ac-pt-buy { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; min-width: 0; }
+  .ac-pt-buy .ac-why { max-width: none; }
+}

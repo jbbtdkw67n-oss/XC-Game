@@ -90,6 +90,36 @@
   };
 
   /* ---------------- the portal ---------------- */
+  // Enter the portal on your own (Phase 6).
+  function entryCard(game) {
+    const st = Portal().canEnter(game);
+    const ac = game.athleteCareer;
+    const past = (ac.transfers || []).map((t) => `<div class="ac-note">${t.y}: ${esc(t.from)}${t.to ? ` → ${esc(t.to)}` : ''} · ${esc(t.reason)} · ${esc(t.outcome)}</div>`).join('');
+    return `<div class="card"><div class="card-title"><h2>🔁 Transfer Portal</h2><span class="soft-chip">${st.ok ? 'Open' : 'Closed'}</span></div>
+      <div>Programs from every division can make you an offer: DI, DII or DIII. ${st.ok ? (st.window === 'summer' ? 'Commit in the summer window and you move right away.' : 'Commit after nationals and you move at the start of next season.') : ''}</div>
+      ${st.ok ? `<button class="btn" data-penter style="margin-top:10px;">Enter the transfer portal</button>` : `<div class="ac-note" style="margin-top:6px;">${esc(st.reason)}</div>`}
+      ${past ? `<div class="ac-sub-title">Your portal history</div>${past}` : ''}</div>`;
+  }
+
+  function enterPortal(game) {
+    const st = Portal().canEnter(game);
+    if (!st.ok) { UI.toast(st.reason, 'error'); return; }
+    UI.showModal(`
+      <div class="ac-popup-hero">🔁</div>
+      <h2 style="text-align:center;">Enter the transfer portal?</h2>
+      <p class="ac-dtext">Offers come in over the next week or two from programs that have room for you. You can still withdraw, but entering has a cost:</p>
+      <ul class="ac-list">${st.consequences.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
+      <button class="btn primary" id="pe-yes" style="width:100%; margin-top:10px;">Enter the portal</button>
+      <button class="btn" data-modal-close style="width:100%; margin-top:8px;">Stay put</button>`, (modal) => {
+      modal.querySelector('#pe-yes').addEventListener('click', () => {
+        const r = Portal().enter(game);
+        if (!r.ok) { UI.toast(r.message, 'error'); return; }
+        save(game);
+        resultModal('🔁', 'You are in the portal', `${r.offers} program${r.offers === 1 ? '' : 's'} reached out right away.`, r.lines);
+      });
+    });
+  }
+
   function portalCard(game) {
     const v = Portal().view(game);
     if (!v) return '';
@@ -98,12 +128,16 @@
       return `<div class="card ac-portal"><div class="card-title"><h2>🔁 Transfer portal</h2><span class="soft-chip">Committed</span></div>
         <div>You are committed to <b>${esc(v.committed.school)}</b> (${esc(v.committed.division)}). You move at the start of next season.</div></div>`;
     }
-    const rows = v.offers.map((o) => `
+    const div = UI.state.portalDiv || 'all';
+    const shown = v.offers.filter((o) => div === 'all' || o.division === div);
+    const divs = ['all'].concat(['DI', 'DII', 'DIII'].filter((d) => v.offers.some((o) => o.division === d)));
+    const rows = shown.map((o) => `
       <tr>
-        <td><b>${esc(o.school)}</b><div class="ac-note">${esc(o.division)}${o.conference ? ` · ${esc(o.conference)}` : ''} · prestige ${o.prestige}</div><div class="ac-note">Coach: ${esc(o.coachName)}</div><button class="btn small primary" data-pcommit="${o.schoolId}" style="margin-top:6px;">Commit</button></td>
+        <td><b>${esc(o.school)}</b><div class="ac-note">${esc(o.division)}${o.conference ? ` · ${esc(o.conference)}` : ''} · prestige ${o.prestige}</div><div class="ac-note">Coach: ${esc(o.coachName)}</div>${o.fit != null ? `<div class="ac-note">Fit with what you want: <b>${o.fit}</b></div>` : ''}<button class="btn small primary" data-pcommit="${o.schoolId}" style="margin-top:6px;">Commit</button></td>
         <td><b>#${o.spot}</b> <span class="ac-note">${esc(AC_.depthRole(o.spot).label)}</span><div>${esc(o.scholarship.label)}</div><div class="ac-note">${o.nil ? `${money(o.nil)} NIL a year` : 'No NIL'}</div></td>
       </tr>`).join('');
     return `<div class="card ac-portal"><div class="card-title"><h2>🔁 Transfer portal</h2><span class="soft-chip">${v.weeksLeft ? `${v.weeksLeft} wk left` : 'Last week'}</span></div>
+      <div class="chip-row ac-portal-divs">${divs.map((d) => `<button class="btn small ${d === div ? 'primary' : ''}" data-pdiv="${d}">${d === 'all' ? `All (${v.offers.length})` : d}</button>`).join('')}</div>
       <div class="ac-note">Reason: ${esc(v.reason)}. Offers can keep coming in. ${v.window === 'summer' ? 'Commit and you move right away.' : 'Commit and you move at the start of next season.'} If you don't commit, you stay.</div>
       <div class="table-wrap"><table class="data ac-portal-table">
         <thead><tr><th>Program</th><th>Offer</th></tr></thead>
@@ -179,7 +213,7 @@
     const sum = C.summary(game);
     container.innerHTML = `
       <div class="screen-header">${UI.screenTitle('Coach', Utils.formatDate(game.week, game.year))}</div>
-      ${changeCard(game)}${portalCard(game)}
+      ${changeCard(game)}${portalCard(game)}${!Portal().view(game) && Portal().canEnter(game).ok ? entryCard(game) : ''}
       ${UI.athleteDecisionCard ? UI.athleteDecisionCard(game) : ''}
       <div class="grid cols-4" style="margin-bottom:14px;">
         ${tile('Head Coach', sum.coach ? esc(sum.coach.name) : 'Vacant', sum.coach ? `${esc(sum.coach.philosophy || '')} · people skills ${sum.coach.relationships}` : 'the search is on')}
@@ -189,10 +223,12 @@
       </div>
       <div class="grid cols-2">
         <div>${relCard(sum)}${goalCard(sum)}</div>
-        <div>${talksCard(game, sum)}${logCard(game, sum)}</div>
+        <div>${talksCard(game, sum)}${Portal().view(game) || Portal().canEnter(game).ok ? '' : entryCard(game)}${logCard(game, sum)}</div>
       </div>`;
     const on = (sel, fn) => container.querySelectorAll(sel).forEach((el) => el.addEventListener('click', () => fn(el)));
     on('[data-change]', (b) => decide(game, b.dataset.change));
+    on('[data-penter]', () => enterPortal(game));
+    on('[data-pdiv]', (b) => { UI.state.portalDiv = b.dataset.pdiv; render(container); });
     on('[data-talk]', (b) => {
       const def = AC().COACH_TALKS.find((t) => t.key === b.dataset.talk);
       const r = C.talk(game, b.dataset.talk);
