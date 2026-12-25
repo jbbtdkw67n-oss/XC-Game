@@ -448,6 +448,12 @@
    */
   UI.meetHonorInfo = function (meet) {
     if (!meet) return null;
+    // High school: NXN All-Americans (top 15) and All-State (top 10 at State).
+    if (meet.hs) {
+      if (meet.hsKind === 'nxn') return { count: 15, label: 'NXN All-American', icon: '🇺🇸' };
+      if (meet.hsKind === 'state') return { count: 10, label: 'All-State', icon: '🎖️' };
+      return null;
+    }
     const D = window.XCD.data;
     const champ = (D.divisionFor(meet.division || 'DI') || {}).championship;
     if (!champ) return null;
@@ -733,18 +739,24 @@
     { id: 'settings', label: 'Settings', icon: '⚙️', group: 'game' },
     { id: 'saves', label: 'Save / Load', icon: '💾', group: 'game' }
   ];
-  // Athlete Career mode: a runner's menu. No program screens (roster,
-  // training, recruiting board, staff, schedule): the CPU runs your team.
+  // Athlete Career mode: a runner's menu, laid out like the coach's (same
+  // sections, same order, same shared screens). Program screens a runner
+  // can't run (training, the recruiting board, the shop) are replaced by the
+  // runner's own: My Runner, Recruitment, Life & NIL, Coach.
   const ATHLETE_NAV_ITEMS = [
     { id: 'athlete', label: 'My Runner', icon: '🏃', group: 'week', mobile: true, short: 'Me' },
-    { id: 'athrecruit', label: 'Recruitment', icon: '🎯', group: 'week', mobile: true, short: 'Offers' },
-    { id: 'athlife', label: 'Life & NIL', icon: '💸', group: 'week', mobile: true, short: 'Life' },
-    { id: 'athcoach', label: 'Coach', icon: '🧢', group: 'week' },
-    { id: 'athpoints', label: 'Dynasty Points', icon: '⭐', group: 'week' },
-    { id: 'athgrad', label: 'Graduation', icon: '🎓', group: 'week' },
     { id: 'inbox', label: 'Inbox', icon: '📥', group: 'week' },
-    { id: 'news', label: 'News', icon: '📰', group: 'league', mobile: true, short: 'News' },
+    { id: 'athsched', label: 'Schedule', icon: '📅', group: 'week' },
+    { id: 'racecenter', label: 'Race Center', icon: '📺', group: 'week', mobile: true, short: 'Race' },
+    { id: 'athroster', label: 'Roster', icon: '👟', group: 'team', mobile: true, short: 'Team' },
+    { id: 'athrecruit', label: 'Recruitment', icon: '🎯', group: 'team', mobile: true, short: 'Offers' },
+    { id: 'athclass', label: 'Recruit Rankings', icon: '📋', group: 'team', short: 'Ranks' },
+    { id: 'athlife', label: 'Life & NIL', icon: '💸', group: 'team', mobile: true, short: 'Life' },
+    { id: 'athcoach', label: 'Coach', icon: '🧢', group: 'team' },
+    { id: 'athpoints', label: 'Dynasty Points', icon: '⭐', group: 'program' },
+    { id: 'athgrad', label: 'Graduation', icon: '🎓', group: 'program' },
     { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league', short: 'Polls' },
+    { id: 'news', label: 'News', icon: '📰', group: 'league' },
     { id: 'history', label: 'History', icon: '🏛', group: 'league' },
     { id: 'courses', label: 'Course Records', icon: '🏁', group: 'league' },
     { id: 'world', label: 'World', icon: '🌎', group: 'league' },
@@ -762,6 +774,7 @@
     // Graduation appears once coaching offers exist (Phase 7).
     return ATHLETE_NAV_ITEMS.filter((n) =>
       (n.id !== 'athrecruit' || phase === 'recruiting' || phase === 'signed') &&
+      (n.id !== 'athclass' || phase === 'recruiting' || phase === 'signed') &&
       (n.id !== 'athgrad' || !!ac.graduation));
   };
 
@@ -796,6 +809,9 @@
 
   // True when the player's team races this week (a meet, or a nationals bid).
   function racingNowFor(game) {
+    // Athlete Career: the runner's own meets (high school or college).
+    const AR = window.XCD.engine.AthleteRaces;
+    if (AR && game.isAthlete && game.isAthlete()) return AR.racesThisWeek(game);
     const s = game.season;
     return !!(s && (s.playerMeetByWeek[game.week] ||
       (game.week === s.nationalWeek && (s.nationalsFieldIds.M?.includes(game.playerSchoolId) || s.nationalsFieldIds.W?.includes(game.playerSchoolId)))));
@@ -832,6 +848,12 @@
     return UI.maybeShowJobOffers(game);
   }
   UI.offerJobsAfter = offerJobsAfter;
+
+  // Athlete Career: did this meet run for the runner's gender?
+  UI.athleteMeetRan = function (game, meet) {
+    const a = game.getPlayerAthlete && game.getPlayerAthlete();
+    return !!(meet && meet.results && a && meet.results[a.gender]);
+  };
 
   UI.renderShell = function () {
     const game = UI.state.game;
@@ -920,7 +942,7 @@
                 return `<button class="btn inbox-btn ${UI.state.currentScreen === 'inbox' ? 'active' : ''}" id="btn-inbox" title="Inbox${unread ? ` — ${unread} unread` : ''}" aria-label="Inbox${unread ? `, ${unread} unread` : ''}">📥${unread ? `<span class="count-badge">${unread > 99 ? '99+' : unread}</span>` : ''}</button>`;
               })()}
               <div class="sim-group">
-                ${racingNowFor(game) || athleteMode ? '' : `<button class="btn" id="btn-sim-race" title="Simulate weeks until your next race day" aria-label="Sim to race">⏩${mobile ? '' : ' Sim to Race'}</button>`}
+                ${racingNowFor(game) ? '' : `<button class="btn" id="btn-sim-race" title="Simulate weeks until your next race day" aria-label="Sim to race">⏩${mobile ? '' : ' Sim to Race'}</button>`}
                 <button class="btn sim-caret" id="btn-sim-menu" title="Sim to a date — stops when something needs you" aria-haspopup="true" aria-label="Sim to a date">${racingNowFor(game) ? (mobile ? '⏩▾' : '⏩ Sim to… ▾') : '▾'}</button>
               </div>
               <button class="btn primary" id="btn-advance-week">${(() => {
@@ -1009,10 +1031,13 @@
       // locked until the season-setup checklist is complete.
       if (!week1Ready(game)) return;
       const weekBefore = game.week;
+      const AR = window.XCD.engine.AthleteRaces;
+      const myMeet = athleteMode && AR ? AR.meetThisWeek(game) : null;
       game.advanceWeek();
       // If our team just raced, cut straight to the broadcast.
-      const meet = game.lastPlayerMeetId && game.season && game.season.meets[game.lastPlayerMeetId];
-      const cutToRace = !!(meet && meet.week === weekBefore && meet.results.M);
+      const meet = athleteMode ? myMeet : game.lastPlayerMeetId && game.season && game.season.meets[game.lastPlayerMeetId];
+      const cutToRace = !!(meet && meet.week === weekBefore && (athleteMode ? UI.athleteMeetRan(game, meet) : meet.results.M));
+      if (cutToRace && athleteMode) UI.state.raceMeetId = meet.id;
       if (cutToRace) {
         UI.state.currentScreen = 'racecenter';
       }

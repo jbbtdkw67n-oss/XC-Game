@@ -172,8 +172,13 @@
 
   function nilFor(gs, school, rec, want, rng) {
     if (!D.divisionFor(school).nil) return 0;
+    // NIL is for the elite: 5-star and generational recruits, or a runner
+    // whose results have made them famous (they're paid like a 4-star).
+    const Life = window.XCD.engine.AthleteLife;
+    const elite = rec.generational || rec.starRating >= 5;
+    if (!elite && !(Life && Life.nilEligible && Life.nilEligible(gs))) return 0;
     const pool = (school.budget && school.budget.nil) || 0;
-    const band = R().NIL_SHARE[rec.starRating] || [0, 0];
+    const band = rec.generational ? [0.3, 0.5] : R().NIL_SHARE[elite ? rec.starRating : Math.max(4, rec.starRating)] || [0, 0];
     const share = band[0] + (band[1] - band[0]) * Utils.clamp((want - 40) / 55, 0, 1) * (0.8 + rng.next() * 0.4);
     const st = state(gs);
     const wary = st && st.decommits >= 2 ? 0.85 : 1;
@@ -358,8 +363,11 @@
       if (s.pulled) continue;
       const idx = top.indexOf(sid);
       if (committed) {
-        if (sid !== committed && s.want < 75) s.want = Math.max(0, s.want - 4);
-        if (sid !== committed && s.want >= 75 && rng.bool(0.12)) {
+        // How each rival took the commitment shapes the weeks after it.
+        const hold = s.afterCommit === 'hold' || s.afterCommit === 'pursue';
+        if (sid !== committed && s.want < 75 && !hold) s.want = Math.max(0, s.want - 4);
+        if (sid !== committed && s.afterCommit === 'hold') s.want = Math.max(40, s.want - 1);
+        if (sid !== committed && s.want >= 75 && rng.bool(s.afterCommit === 'pursue' ? 0.3 : 0.12)) {
           const school = gs.getSchool(sid);
           Events().emit(gs, 'athlete:flipPitch', { schoolId: sid, school: school ? school.name : '?' });
         }
@@ -404,7 +412,10 @@
       }
     }
 
-    if (week === R().NXN_DECISION_WEEK && !st.nxn) decideNxn(gs, rec, rng);
+    // With a raced senior season, NXN is earned at Nike Cross Regionals
+    // (js/engine/highschool.js); otherwise the old invitation roll.
+    const HSe = window.XCD.engine.HighSchool;
+    if (week === R().NXN_DECISION_WEEK && !st.nxn && !(HSe && HSe.active(gs))) decideNxn(gs, rec, rng);
     if (week === D.RECRUITING.SIGNING_WEEK - 1 || week === D.RECRUITING.SIGNING_WEEK) {
       // Signing-week notice (the hold itself lives in blockingDecision).
     }
@@ -437,15 +448,175 @@
     const rec = runner(gs);
     if (!canAnnounce(gs)) return false;
     st.announced = { week: gs.week, list: st.top5.slice() };
-    for (const [sid, s] of Object.entries(st.schools)) {
-      if (s.pulled) continue;
-      if (st.top5.includes(sid)) s.want = Math.min(99, s.want + 6);
-      else s.want = Math.max(0, s.want - 8);
-    }
+    const rng = new window.XCD.core.SeededRNG((gs.seed + gs.year * 53 + gs.week * 97 + st.history.length * 13) >>> 0);
+    const rx = top5Reactions(gs, rng);
+    st.lastReactions = { ctx: 'top5', week: gs.week, list: rx, seen: false };
     const names = st.top5.map((sid) => (gs.getSchool(sid) || {}).name).filter(Boolean);
     gs.logNews(`📋 ${rec.fullName} (${'★'.repeat(rec.starRating)}) releases a top ${names.length}: ${names.join(', ')}.`);
+    rx.filter((r) => r.type === 'pull' || r.type === 'raise' || r.type === 'fight').slice(0, 3).forEach((r) => gs.logNews(`${RX_ICON[r.type]} ${r.text}`));
     st.history.push({ week: gs.week, type: 'top5' });
+    Events().emit(gs, 'athlete:recruitReactions', { ctx: 'top5', lines: rx.map((r) => `${RX_ICON[r.type] || '•'} ${r.text}`) });
     return true;
+  }
+
+  /* ---------------- recruiting battles ---------------- */
+  // How a program reads a moment in your recruitment: prestige (pride),
+  // roster need (your projected spot), the relationship you've built, and
+  // what it can spend.
+  function rxFactors(gs, sid) {
+    const st = state(gs);
+    const rec = runner(gs);
+    const school = gs.getSchool(sid);
+    const s = st.schools[sid];
+    const spot = projectedSpot(gs, school, rec);
+    const need = Utils.clamp((12 - spot) / 10, 0, 1);
+    const pride = Utils.clamp(((school.prestige || 50) - 35) / 60, 0, 1);
+    const ist = rec.getSchoolState(sid, false);
+    const rel = Utils.clamp((((ist && ist.relationship) || 0) * 0.5 + (s.want || 0) * 0.5 + (s.visit ? 15 : 0)) / 100, 0, 1);
+    const coach = gs.getCoach(school.coachId);
+    const craft = coach ? Utils.clamp(((coach.recruiting || coach.recruitingSkill || 60) - 40) / 50, 0, 1) : 0.5;
+    const b = school.budget || {};
+    const money = Utils.clamp(((b.recruiting || 0) / 110000) * 0.6 + ((b.nil || 0) / 120000) * 0.4, 0, 1);
+    return { school, s, spot, need, pride, rel, craft, money };
+  }
+
+  function bumpOffer(gs, sid, dir, rng) {
+    const st = state(gs);
+    const s = st.schools[sid];
+    const o = s && s.offer;
+    if (!o) return null;
+    const lines = [];
+    const model = D.divisionFor(gs.getSchool(sid)).scholarshipModel;
+    if (o.scholarship && o.scholarship.type === 'scholarship' && model !== 'none') {
+      const old = o.scholarship.pct;
+      const pct = Utils.clamp(old + dir * (rng.bool(0.5) ? 10 : 20), dir < 0 ? 10 : old, 100);
+      if (pct !== old) {
+        o.scholarship = { type: 'scholarship', pct, label: pct >= 100 ? 'Full scholarship' : `${pct}% scholarship` };
+        lines.push(`${old}% → ${pct}% scholarship`);
+      }
+    } else if (dir > 0 && o.scholarship && o.scholarship.type === 'walkon' && model !== 'none') {
+      o.scholarship = { type: 'scholarship', pct: 20, label: '20% scholarship' };
+      lines.push('walk-on → 20% scholarship');
+    }
+    if (o.nil) {
+      const old = o.nil;
+      o.nil = Math.max(0, Math.round(old * (dir > 0 ? 1.12 + rng.next() * 0.15 : 0.7 + rng.next() * 0.15) / 250) * 250);
+      if (o.nil !== old) lines.push(`NIL $${old.toLocaleString()} → $${o.nil.toLocaleString()}`);
+    }
+    return lines.length ? lines.join(', ') : null;
+  }
+
+  function logReaction(gs, ctx, sid, type, text) {
+    const st = state(gs);
+    st.reactions = st.reactions || [];
+    const school = gs.getSchool(sid);
+    const row = { week: gs.week, ctx, sid, school: school ? school.name : '?', type, text };
+    st.reactions.unshift(row);
+    if (st.reactions.length > 60) st.reactions.length = 60;
+    const sch = st.schools[sid];
+    if (sch) sch.reaction = { week: gs.week, ctx, type };
+    return row;
+  }
+
+  const RX_ICON = { raise: '📈', offer: '🎁', push: '🔥', steady: '🤝', fight: '🥊', reduce: '📉', wait: '⏳', pull: '🚫', withdraw: '🚫', hold: '⏳', pursue: '🥊' };
+
+  // Going public with a Top 5: programs on it go all in (or hold their
+  // ground); programs left off fight, wait, cut the offer, or walk away.
+  function top5Reactions(gs, rng) {
+    const st = state(gs);
+    const out = [];
+    for (const [sid, s] of Object.entries(st.schools)) {
+      if (s.pulled || st.committedTo === sid) continue;
+      const f = rxFactors(gs, sid);
+      const name = f.school.name;
+      const idx = st.top5.indexOf(sid);
+      if (idx >= 0) {
+        const raiseW = (f.need * 0.6 + f.money * 0.5 + f.craft * 0.3) * (idx < 2 ? 1.2 : 0.9);
+        const pick = rng.weightedChoice([
+          { t: s.offer ? 'raise' : 'offer', w: s.offer ? raiseW : (s.want >= 50 ? 0.6 + f.need : 0.1) },
+          { t: 'push', w: 0.5 + f.rel * 0.5 },
+          { t: 'steady', w: 0.35 + f.pride * 0.6 }
+        ], (x) => x.w).t;
+        if (pick === 'raise') {
+          const d = bumpOffer(gs, sid, 1, rng);
+          out.push(logReaction(gs, 'top5', sid, d ? 'raise' : 'push', d ? `${name} sweetens the offer: ${d}.` : `${name} turns up the heat: calls every week now.`));
+          s.want = Math.min(99, s.want + 5);
+        } else if (pick === 'offer') {
+          makeOffer(gs, sid, rng, 'top5');
+          out.push(logReaction(gs, 'top5', sid, 'offer', `${name} answers your list with an offer.`));
+        } else if (pick === 'push') {
+          s.want = Math.min(99, s.want + 8);
+          out.push(logReaction(gs, 'top5', sid, 'push', `${name}'s staff is thrilled: handwritten notes, a coach in the stands.`));
+        } else {
+          s.want = Math.min(99, s.want + 3);
+          out.push(logReaction(gs, 'top5', sid, 'steady', `${name} plays it cool. "Our offer speaks for itself."`));
+        }
+      } else if (s.offer || s.want >= 45) {
+        const pick = rng.weightedChoice([
+          { t: 'fight', w: f.need * 0.4 + f.money * 0.2 + f.rel * 0.2 },
+          { t: 'wait', w: 0.45 + f.rel * 0.3 },
+          { t: 'reduce', w: s.offer ? 0.25 + (1 - f.need) * 0.35 : 0 },
+          { t: 'pull', w: s.offer ? f.pride * 0.7 + (1 - f.rel) * 0.3 + (1 - f.need) * 0.3 : 0.4 + f.pride * 0.4 }
+        ], (x) => x.w).t;
+        if (pick === 'fight') {
+          const d = s.offer ? bumpOffer(gs, sid, 1, rng) : null;
+          s.want = Math.min(99, s.want + 4);
+          out.push(logReaction(gs, 'top5', sid, 'fight', d ? `Left off your list, ${name} fights back: ${d}.` : `Left off your list, ${name} isn't giving up.`));
+        } else if (pick === 'wait') {
+          s.want = Math.max(0, s.want - 6);
+          out.push(logReaction(gs, 'top5', sid, 'wait', `${name} keeps ${s.offer ? 'its offer on the table' : 'an eye on you'}, but backs off.`));
+        } else if (pick === 'reduce') {
+          const d = bumpOffer(gs, sid, -1, rng);
+          s.want = Math.max(0, s.want - 8);
+          out.push(logReaction(gs, 'top5', sid, d ? 'reduce' : 'wait', d ? `${name} cools: ${d}.` : `${name} cools off.`));
+        } else {
+          s.want = Math.max(0, s.want - 14);
+          if (s.offer) {
+            pullOffer(gs, sid, 'left off your top 5');
+            out.push(logReaction(gs, 'top5', sid, 'pull', `${name} pulls its offer. They don't chase kids who don't want them.`));
+          } else {
+            if (s.planOffer) s.planOffer = null;
+            out.push(logReaction(gs, 'top5', sid, 'pull', `${name} moves on.`));
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  // After a commitment: rivals withdraw, cut the offer, keep it open in case
+  // you decommit, or keep recruiting you hard.
+  function commitReactions(gs, committedSid, rng) {
+    const st = state(gs);
+    const rec = runner(gs);
+    const out = [];
+    for (const [sid, s] of Object.entries(st.schools)) {
+      if (sid === committedSid || s.pulled || !s.offer) continue;
+      const f = rxFactors(gs, sid);
+      const name = f.school.name;
+      const star = (rec.starRating || 3) >= 4 ? 1 : 0;
+      const pick = rng.weightedChoice([
+        { t: 'withdraw', w: 0.55 + f.pride * 0.4 + (1 - f.need) * 0.6 },
+        { t: 'reduce', w: 0.3 + (1 - f.money) * 0.2 },
+        { t: 'hold', w: 0.25 + f.rel * 0.45 + f.need * 0.15 },
+        { t: 'pursue', w: (f.need * 0.4 + f.money * 0.2 + star * 0.2 + f.craft * 0.15 - f.pride * 0.3) * 0.6 }
+      ], (x) => Math.max(0.02, x.w)).t;
+      s.afterCommit = pick;
+      if (pick === 'withdraw') {
+        pullOffer(gs, sid, 'you committed elsewhere');
+        out.push(logReaction(gs, 'commit', sid, 'withdraw', `${name} withdraws its offer and wishes you well.`));
+      } else if (pick === 'reduce') {
+        const d = bumpOffer(gs, sid, -1, rng);
+        s.want = Math.max(0, s.want - 10);
+        out.push(logReaction(gs, 'commit', sid, d ? 'reduce' : 'hold', d ? `${name} keeps a smaller offer open: ${d}.` : `${name} keeps the door open.`));
+      } else if (pick === 'hold') {
+        out.push(logReaction(gs, 'commit', sid, 'hold', `${name} keeps its offer on the table, just in case.`));
+      } else {
+        s.want = Math.max(s.want, 78);
+        out.push(logReaction(gs, 'commit', sid, 'pursue', `${name} keeps recruiting you hard. They think they can flip you.`));
+      }
+    }
+    return out;
   }
 
   /* ---------------- commit / decommit ---------------- */
@@ -479,7 +650,11 @@
       ? `🔄 FLIP: ${rec.fullName} (${'★'.repeat(rec.starRating)}) flips from ${(gs.getSchool(flipFrom) || {}).name} to ${school.name}!`
       : `✍️ ${rec.fullName} (${'★'.repeat(rec.starRating)}, ${rec.hometownState}) commits to ${school.name}!`);
     Events().emit(gs, 'athlete:committed', { schoolId: sid, school: school.name, flip: !!flipFrom });
-    return { ok: true };
+    const rng = new window.XCD.core.SeededRNG((gs.seed + gs.year * 59 + gs.week * 101 + st.history.length * 17) >>> 0);
+    const rx = commitReactions(gs, sid, rng);
+    st.lastReactions = { ctx: 'commit', week: gs.week, list: rx, seen: false };
+    if (rx.length) Events().emit(gs, 'athlete:recruitReactions', { ctx: 'commit', lines: rx.map((r) => `${RX_ICON[r.type] || '•'} ${r.text}`) });
+    return { ok: true, reactions: rx };
   }
 
   function decommit(gs, opts) {
@@ -869,7 +1044,7 @@
     state, runner, active, processWeek, liveOffers,
     projectedSpot, wantFor, interestLabel, prefScores, fitFor, pitch, offers, contacts,
     setTop5, canAnnounce, announceTop5,
-    canCommit, commit, decommit,
+    canCommit, commit, decommit, top5Reactions, commitReactions, RX_ICON,
     canVisit, visit,
     onNXN, blockingDecision,
     // exposed for tests

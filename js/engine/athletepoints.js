@@ -85,7 +85,7 @@
     const L = AW && gs.athleteCareer.life ? AW.state(gs) : null;
     if (L && L.academics) {
       L.academics.history.forEach((t) => {
-        if (t.gpa >= P.DEANS_LIST.gpa) pay(gs, `dean:${t.y}:${t.term}`, P.DEANS_LIST.pts, '📚', `Dean's List (${t.gpa.toFixed(2)} GPA)`, found);
+        if (t.level !== 'hs' && t.gpa >= P.DEANS_LIST.gpa) pay(gs, `dean:${t.y}:${t.term}`, P.DEANS_LIST.pts, '📚', `Dean's List (${t.gpa.toFixed(2)} GPA)`, found);
       });
     }
     // A season goal met with the coach.
@@ -139,7 +139,9 @@
     const cost = costOf(v);
     const cap = capOf(a, def);
     if (v >= cap) return { ok: false, cost, cap, reason: `At your ceiling (${cap}).` };
-    if (OVR_KEYS.includes(key) && overallWith(a, key, v + 1) > Math.max(a.currentOverall, a.potential)) {
+    // At potential, ratings that make up the overall are closed: a point adds
+    // under one overall, so rounding alone would let them creep past it.
+    if (OVR_KEYS.includes(key) && (a.currentOverall >= a.potential || overallWith(a, key, v + 1) > Math.max(a.currentOverall, a.potential))) {
       return { ok: false, cost, cap, reason: 'Your overall is at your potential.' };
     }
     if (state(gs).balance < cost) return { ok: false, cost, cap, reason: `Needs ${cost} point${cost === 1 ? '' : 's'}.` };

@@ -866,13 +866,18 @@
 
     // Field: each team's squad for this meet (everyone at invitationals,
     // the Top 7 at championships), plus individually-qualified athletes.
-    const entries = [];
-    meet.schoolIds.forEach((schoolId) => {
+    // High-school meets (Athlete Career senior season) bring their own field
+    // of prep runners and high-school teams (js/engine/highschool.js); the
+    // race itself is the same simulation as every college race.
+    const hs = !!meet.hs;
+    const HS = hs ? window.XCD.engine.HighSchool : null;
+    const entries = hs ? HS.entriesFor(gameState, meet, gender) : [];
+    if (!hs) meet.schoolIds.forEach((schoolId) => {
       const school = gameState.getSchool(schoolId);
       if (!school) return;
       raceSquad(gameState, school, gender, distanceM, meet).forEach((a) => entries.push({ athlete: a, schoolId }));
     });
-    (meet.individualEntries && meet.individualEntries[gender] || []).forEach((athId) => {
+    if (!hs) (meet.individualEntries && meet.individualEntries[gender] || []).forEach((athId) => {
       const a = gameState.world.athletes[athId];
       if (a && a.injury && a.schoolId === gameState.playerSchoolId) {
         // Never silent: a qualifier scratched by injury makes the news.
@@ -890,15 +895,15 @@
     // over/under-performance applied to every runner on the team, so a
     // confident squad can collectively beat its projection (and a fractured
     // one fall short) — amplified at championships, never overriding talent.
-    const isChampMeet = meet.type === 'conference' || meet.type === 'regional' || meet.type === 'national';
-    const Morale = window.XCD.engine.Morale;
+    const isChampMeet = meet.type === 'conference' || meet.type === 'regional' || meet.type === 'national' || !!meet.championship;
+    const Morale = hs ? null : window.XCD.engine.Morale;
     const teamForm = {};
     const teamTactic = {}; // per-school race philosophy (Update 4, Part 3)
     (meet.schoolIds || []).forEach((sid) => {
       teamForm[sid] = Morale ? Morale.teamForm(gameState, sid, isChampMeet, rng) : 0;
-      const s = gameState.getSchool(sid);
+      const s = hs ? null : gameState.getSchool(sid);
       const c = s && gameState.getCoach(s.coachId);
-      teamTactic[sid] = D.racePhilosophy(c ? c.racePhilosophy : 'even').tactic;
+      teamTactic[sid] = D.racePhilosophy(c ? c.racePhilosophy : (hs ? HS.teamTactic(gameState, sid) : 'even')).tactic;
     });
     const defaultTactic = D.racePhilosophy('even').tactic;
     const tacticFor = (sid) => teamTactic[sid] || defaultTactic;
@@ -912,6 +917,12 @@
     const teamDay = {};
     if (isChampMeet) {
       (meet.schoolIds || []).forEach((sid) => {
+        if (hs) return; // set below, from the HS teams in the field
+        teamDay[sid] = Utils.clamp(rng.gaussian(0, CHAMP_TEAM_DAY_SD), -2.5 * CHAMP_TEAM_DAY_SD, 2.5 * CHAMP_TEAM_DAY_SD);
+      });
+    }
+    if (isChampMeet && hs) {
+      new Set(entries.filter((e) => !e.individual).map((e) => e.schoolId)).forEach((sid) => {
         teamDay[sid] = Utils.clamp(rng.gaussian(0, CHAMP_TEAM_DAY_SD), -2.5 * CHAMP_TEAM_DAY_SD, 2.5 * CHAMP_TEAM_DAY_SD);
       });
     }
@@ -920,16 +931,16 @@
     // --- Per-runner race state -----------------------------------------
     const runners = entries.map(({ athlete: a, schoolId, individual }) => {
       const rating = raceRating(a, distanceM);
-      let total = baseTime(rating, gender, distanceM) * conditionsMultiplier(gameState, a, meet, gender);
+      let total = (hs ? HS.baseTime(gameState, rating, gender, distanceM) : baseTime(rating, gender, distanceM)) * conditionsMultiplier(gameState, a, meet, gender);
       if (teamForm[schoolId]) total *= 1 + teamForm[schoolId];
       if (teamDay[schoolId] && !individual) total *= 1 + teamDay[schoolId];
-      const chem = gameState.getSchool(schoolId)?.chemistry?.[gender];
+      const chem = hs ? undefined : gameState.getSchool(schoolId)?.chemistry?.[gender];
       if (chem !== undefined) total *= 1 + (55 - chem) * 0.0002;
       // Athlete mode: gear bought with NIL money (Phase 4).
       if (a.id === gameState.playerAthleteId && window.XCD.engine.AthleteLife) total *= window.XCD.engine.AthleteLife.raceMult(gameState, a);
       // A strong captain steadies the team on race day — a small edge that
       // grows at championships (up to ~0.3%, ~0.45% in the postseason).
-      const capLead = gameState.getSchool(schoolId)?.captainLeadership?.[gender];
+      const capLead = hs ? 0 : gameState.getSchool(schoolId)?.captainLeadership?.[gender];
       if (capLead > 70 && !individual) total *= 1 - Math.min(25, capLead - 70) * 0.00012 * (isChampMeet ? 1.5 : 1);
       let tactic = tacticFor(schoolId);
       // Athlete Career: the player's runner can run their own race plan.
@@ -1218,6 +1229,9 @@
       result.events = events.slice(0, 60);
     }
 
+    // High school: the senior-season module books its own results (PBs,
+    // records, the runner's log, fame) — college ledgers stay untouched.
+    if (hs) return result;
     // Post-race bookkeeping: stats, PRs, records, fatigue, morale — then the
     // DNF fallout (fatigue, a morale/confidence hit, an injury risk, a marked
     // race-log entry).
@@ -2227,7 +2241,9 @@
            season.nationalsFieldIds.W?.includes(gameState.playerSchoolId) ||
            ['M', 'W'].some((g) => (season.individualQualifiers?.[g] || [])
              .some((id) => gameState.world.athletes[id]?.schoolId === gameState.playerSchoolId))));
-      const detailed = isPlayerMeet || meet.type === 'national';
+      // Athlete Career: the runner's own team gets the full broadcast too.
+      const focusId = gameState.isAthlete && gameState.isAthlete() ? gameState.focusSchoolId() : null;
+      const detailed = isPlayerMeet || meet.type === 'national' || !!(focusId && meet.schoolIds.includes(focusId));
 
       ['M', 'W'].forEach((gender) => {
         if (meet.type === 'national') {
@@ -2371,6 +2387,8 @@
     LINEUP_SIZE,
     isTopSevenMeet, topSeven, seasonBoard, recordSeasonPerformance, REST_FATIGUE,
     conditionsMultiplier,
+    raceDayWeather,
+    baseTime,
     formatTime,
     kmSplits,
     distKey,

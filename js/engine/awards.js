@@ -786,23 +786,30 @@
         score: (r.currentOverall * 0.6 + r.potential * 0.4) + rng.gaussian(0, 6) +
                ((r.mentalToughness || 60) - 60) * 0.05
       })).sort((a, b) => b.score - a.score);
-      // Athlete Career: the player's runner races only if they qualified.
-      const AR = window.XCD.engine.AthleteRecruiting;
-      if (AR && gameState.isAthlete && gameState.isAthlete()) scored = AR.onNXN(gameState, gender, scored, rng);
+      // Athlete Career: when the senior season was raced, NXN is the real
+      // race (js/engine/highschool.js) and its finish order stands.
+      const HS = window.XCD.engine.HighSchool;
+      const real = HS && gameState.isAthlete && gameState.isAthlete() ? HS.nxnOrder(gameState, gender) : null;
+      if (real && real.length >= 10) scored = real.map((x) => ({ r: x.r, score: 0, place: x.place }));
+      else {
+        // The player's runner races only if they qualified.
+        const AR = window.XCD.engine.AthleteRecruiting;
+        if (AR && gameState.isAthlete && gameState.isAthlete()) scored = AR.onNXN(gameState, gender, scored, rng);
+      }
 
       const top = scored.slice(0, 30);
       top.forEach((entry, i) => {
-        result[gender].push({ recruitId: entry.r.id, name: entry.r.fullName, place: i + 1, state: entry.r.hometownState });
+        result[gender].push({ recruitId: entry.r.id, name: entry.r.fullName, place: entry.place || i + 1, state: entry.r.hometownState });
         // The finish lives on the athlete forever (Section 16): part of the
         // permanent high-school history that follows them through college.
         entry.r.nxn = entry.r.nxn || {};
-        entry.r.nxn.finish = i + 1;
+        entry.r.nxn.finish = entry.place || i + 1;
         entry.r.nxn.year = year;
       });
 
-      top.slice(0, AA_PER_GENDER).forEach((entry, i) => {
+      top.map((entry, i) => Object.assign(entry, { place: entry.place || i + 1 })).filter((entry) => entry.place <= AA_PER_GENDER).forEach((entry) => {
         const rec = entry.r;
-        const isChamp = i === 0;
+        const isChamp = entry.place === 1;
         const key = isChamp ? 'nxnChampion' : 'nxnAllAmerican';
         Legacy.athleteHonor(gameState, rec, key);
         Legacy.recordAccolade(rec, {

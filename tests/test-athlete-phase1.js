@@ -37,9 +37,11 @@ async function run() {
   await page.fill('#ac-first', 'Maya');
   await page.fill('#ac-last', 'Okafor');
   await page.click('#ac-gender [data-g="W"]');
-  await page.selectOption('#ac-state', 'CO');
-  const town = await page.$eval('#ac-town', (s) => s.value);
-  ok(!!town, 'a hometown must be picked from the state list');
+  await page.fill('#ac-town-search', 'boul');
+  await page.waitForSelector('#ac-town-results [data-town]');
+  await page.click('#ac-town-results [data-town="Boulder"][data-st="CO"]');
+  const town = await page.$eval('#ac-town-picked', (s) => s.textContent);
+  ok(/Boulder/.test(town) && /Colorado/.test(town), 'a hometown must be picked from the search results: ' + town);
   await page.selectOption('#ac-major', 'Engineering');
   await page.click('#btn-next');
   await page.waitForSelector('#ac-avatar-preview');
@@ -147,7 +149,8 @@ async function run() {
   const nav = await page.$$eval('#sidebar [data-nav]', (els) => els.map((e) => e.dataset.nav));
   ok(nav.includes('athlete') && !nav.includes('roster') && !nav.includes('training') && !nav.includes('recruiting') && !nav.includes('dashboard'),
     'athlete nav is runner-only: ' + nav);
-  ok(!(await page.$('#btn-sim-race')), 'no Sim to Race for an athlete');
+  // Sim to Race works for athletes too (it stops at your next race).
+  ok(!!(await page.$('#btn-sim-race')), 'Sim to Race is offered to an athlete');
   const tag = await page.$eval('.school-tag', (e) => e.textContent);
   ok(/Maya Okafor/.test(tag), 'sidebar shows the runner: ' + tag);
   for (const id of nav) {

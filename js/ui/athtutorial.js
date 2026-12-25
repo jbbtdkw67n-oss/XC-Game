@@ -159,6 +159,33 @@
     });
   }
 
+  // The story of the runner's career, from the record: where they ran and
+  // what they won.
+  function careerStory(game, r) {
+    const ac = game.athleteCareer;
+    const schools = (r.stops || []).map((x) => x.school).filter(Boolean);
+    const where = schools.length > 1 ? `${schools.slice(0, -1).join(', ')} and ${schools[schools.length - 1]}` : schools[0] || r.lastSchool || 'college';
+    const h = r.honors || {};
+    const acc = r.accolades || [];
+    const count = (t) => acc.filter((x) => x.type === t).length;
+    const wins = [];
+    if (h.natChamp) wins.push(h.natChamp > 1 ? `${h.natChamp} national titles` : 'a national title');
+    if (h.allAmerican) wins.push(h.allAmerican > 1 ? `${h.allAmerican} All-American honors` : 'All-American honors');
+    if (h.confChamp) wins.push(h.confChamp > 1 ? `${h.confChamp} conference titles` : 'a conference title');
+    else if (h.allConference) wins.push('All-Conference honors');
+    const hsState = count('hsStateChamp') + count('hsStateChampion');
+    const AR = window.XCD.engine.AthleteRecruiting;
+    let nxn = null;
+    try { const n = AR && AR.state(game) && AR.state(game).nxn; nxn = n && n.place; } catch (e) { nxn = null; }
+    if (!nxn) nxn = count('nxnAllAmerican') + count('nxnChampion') || null;
+    const hsLine = hsState ? ' A state champion in high school' + (nxn ? ` who raced at Nike Cross Nationals` : '') + ', ' : nxn ? ' A Nike Cross Nationals qualifier in high school, ' : ' ';
+    const excelled = h.natChamp || h.allAmerican ? 'excelling' : h.confChamp || h.allConference ? 'starring' : 'competing';
+    const list = wins.length ? `, collecting ${wins.length > 1 ? `${wins.slice(0, -1).join(', ')} and ${wins[wins.length - 1]}` : wins[0]}` : '';
+    const name = r.first || (r.name || 'you').split(' ')[0];
+    return `After ${excelled} as a runner at ${esc(where)}${esc(list)}, ${esc(name)} hangs up the spikes.${esc(hsLine)}${hsLine.trim() ? 'you' : 'You'} know this sport from the start line. Now the same world meets you as a coach: recruit, train, and lead your way to becoming a legendary college coach.`;
+  }
+  UI.athleteCareerStory = careerStory;
+
   function showCoachIntro(game) {
     const ac = game.athleteCareer;
     const r = (ac.graduation || {}).runner || {};
@@ -172,7 +199,8 @@
       <div class="tutorial-story">
         <div class="tutorial-emblem">🎓</div>
         <h2>A New Chapter</h2>
-        <p class="tutorial-story-text">The spikes are hung up. ${esc(r.name || 'You')} ran ${r.stops && r.stops.length ? `for ${esc(r.stops.map((s) => s.school).join(' and '))}` : 'five seasons'}, and now the same world gets to know you as a coach.</p>
+        <p class="tutorial-story-text">${careerStory(game, r)}</p>
+        <div class="tutorial-signature">— Coach ${esc(r.last || '')}, ${game.year}</div>
         <button class="btn primary" id="ctut-start" style="width:100%; margin-top:16px;">🧢 Start Coaching</button>
       </div>`, (el) => {
       el.querySelector('#ctut-start').addEventListener('click', () => showStep(game, COACH_STEPS, 0, finish, '🏁 Let’s Coach!'));

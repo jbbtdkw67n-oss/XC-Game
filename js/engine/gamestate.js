@@ -519,6 +519,8 @@
       window.XCD.engine.Races.newSeason(gs, rng);
       window.XCD.engine.Rankings.compute(gs);
       gs.capturePreseasonRanks();
+      // The senior fall: a full high-school season before college.
+      try { window.XCD.engine.HighSchool.build(gs); } catch (e) { gs.athleteCareer.hs = { skipped: true }; }
       gs.weeklyFlow = { trainingConfirmed: true, recruitingDone: true };
       gs.week1 = Object.assign(GameState.freshWeek1(), { progressionReviewed: true, rosterConfirmed: true, scheduleFinalized: true, staffConfirmed: true, setupConfirmed: true });
       gs.tutorial = null;
@@ -535,7 +537,13 @@
       if (this.newsLog.length > 400) this.newsLog.length = 400;
     }
 
-    getSchool(id) { return this.world.schools[id]; }
+    getSchool(id) {
+      const s = this.world.schools[id];
+      if (s || !this.athleteCareer || typeof id !== 'string' || !id.startsWith('hs')) return s;
+      // Athlete Career: the high schools of the senior season.
+      const HS = window.XCD.engine.HighSchool;
+      return HS ? HS.schoolInfo(this, id) : undefined;
+    }
     getCoach(id) { return this.world.coaches[id]; }
     getAthlete(id) { return this.world.athletes[id]; }
     getPlayerSchool() { return this.getSchool(this.playerSchoolId); }
@@ -674,6 +682,8 @@
       // Race day: every meet in the country runs this week's races.
       const meetBefore = this.season && this.season.playerMeetByWeek[this.week];
       window.XCD.engine.Races.processWeek(this, rng);
+      // Athlete Career: the senior high-school season races the same week.
+      if (this.isAthlete() && window.XCD.engine.HighSchool) window.XCD.engine.HighSchool.processWeek(this);
       this.lastPlayerMeetId = meetBefore ||
         (this.season && this.week === this.season.nationalWeek ? this.season.nationalsMeetId : null) ||
         this.lastPlayerMeetId;
@@ -723,6 +733,11 @@
 
       // Post-week: build the nationals field once regionals wrap.
       window.XCD.engine.Races.postWeekHousekeeping(this);
+      // Athlete Career: accomplishment pop-ups from last week's college races
+      // (after housekeeping, so Nationals qualifiers are known).
+      if (this.isAthlete() && window.XCD.engine.AthleteMilestones && this.week > 1) {
+        try { window.XCD.engine.AthleteMilestones.collegeWeek(this, this.week - 1); } catch (e) { /* never block a week */ }
+      }
 
       // Conference honors preview (user request): the week after the
       // conference championships run, surface that season's conference awards
@@ -851,6 +866,7 @@
       const playerClass = enrolled[this.playerSchoolId] || [];
       // Athlete Career: the player's runner arrives on campus.
       if (this.isAthlete()) window.XCD.engine.AthleteCareer.onRollover(this);
+      if (this.isAthlete() && window.XCD.engine.HighSchool) window.XCD.engine.HighSchool.onRollover(this);
       if (playerClass.length) {
         this.logNews(`${playerClass.length} signees arrive on campus: ${playerClass.map((r) => r.fullName).join(', ')}.`);
       }
@@ -1221,6 +1237,9 @@
       gs.playerRole = obj.playerRole === 'Assistant' || obj.playerRole === 'Athlete' ? obj.playerRole : 'Head';
       gs.playerAthleteId = obj.playerAthleteId || null;
       gs.athleteCareer = obj.athleteCareer || null;
+      if (gs.athleteCareer && window.XCD.engine.HighSchool) {
+        try { window.XCD.engine.HighSchool.migrate(gs); } catch (e) { gs.athleteCareer.hs = { skipped: true }; }
+      }
       if (!gs.controlsTraining()) gs.weeklyFlow.trainingConfirmed = true;
       if (gs.week > WEEKS_PER_YEAR) gs.week = WEEKS_PER_YEAR;
       // A season built under a different calendar is rebuilt so every week

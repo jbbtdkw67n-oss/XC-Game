@@ -83,7 +83,7 @@ async function run() {
     const coach = g.getPlayerCoach();
     out.after = {
       athlete: g.isAthlete(), role: g.playerRole, assistant: g.isAssistant(), school: g.playerSchoolId === alma.schoolId,
-      seat: school.assistantId === coach.id, oldGone: !g.world.coaches[out.oldAsst],
+      seat: school.assistantId === coach.id, oldGone: !g.world.coaches[out.oldAsst] || (g.world.coaches[out.oldAsst].schoolId !== alma.schoolId && school.assistantId !== out.oldAsst),
       name: coach.firstName === runner.first && coach.lastName === runner.last, home: coach.hometown === runner.home,
       almaMater: coach.almaMater === school.name, age: coach.age,
       ratings: [coach.recruiting, coach.training, coach.peaking, coach.culture], rep: coach.reputation,

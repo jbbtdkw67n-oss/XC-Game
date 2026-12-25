@@ -31,10 +31,13 @@
 
   /* ---------------- the decision pop-up ---------------- */
   function choiceBtn(c) {
-    const cost = c.cost ? `<span class="ac-cost">${money(c.cost)}</span>` : '';
+    const cost = c.cost ? `<span class="ac-cost">${money(c.cost)}</span>` : c.deal ? `<span class="ac-cost ac-gain">+${money(c.deal)}</span>` : '';
+    const pc = (c.pros || []).map((t) => `<span class="pc pro">+ ${esc(t)}</span>`).join('') + (c.cons || []).map((t) => `<span class="pc con">− ${esc(t)}</span>`).join('');
+    const tilt = c.tilt ? `<span class="pc-tilt ${c.tilt.good ? 'good' : 'bad'}">${c.tilt.good ? '🍀' : '⚠️'} ${c.tilt.why.length ? `${esc(c.tilt.why.join(' and '))} ${c.tilt.good ? 'helps' : 'works against you'} here` : c.tilt.good ? 'Odds lean your way' : 'Odds lean against you'}</span>` : '';
     return `<button class="ac-dchoice${c.affordable ? '' : ' disabled'}" data-dchoice="${c.idx}" ${c.affordable ? '' : 'disabled'}>
-      <b>${esc(c.label)}</b>${cost}
-      ${c.hint ? `<span class="ac-note">${esc(c.hint)}${c.affordable ? '' : ' · not enough money'}</span>` : ''}
+      <b>${esc(c.label)}${c.risky ? ' <span class="pc-risk">🎲 risky</span>' : ''}</b>${cost}
+      ${c.desc ? `<span class="ac-note pc-desc">${esc(c.desc)}</span>` : ''}${pc ? `<span class="pc-row">${pc}</span>` : ''}${tilt}
+      ${c.affordable ? '' : '<span class="ac-note">Not enough money</span>'}
     </button>`;
   }
 
@@ -108,7 +111,7 @@
     return `<div class="card ac-life-strip">
       <div><span class="ac-note">Bank</span><b>${money(m.balance)}</b></div>
       <div><span class="ac-note">Fame</span><b>⭐ ${m.fame}</b></div>
-      <div><span class="ac-note">Followers</span><b>${compact(m.followers)}</b></div>
+      <div><span class="ac-note">Followers</span><b>${compact(m.followers)}${m.weekGain ? ` <span class="ac-trend ${m.weekGain > 0 ? 'up' : 'down'}">${m.weekGain > 0 ? '▲' : '▼'}${compact(Math.abs(m.weekGain))}</span>` : ''}</b></div>
       <div><span class="ac-note">NIL a week</span><b>${money(m.weeklyContract + m.brandWeekly)}</b></div>
       <button class="btn small" data-go="athlife">Life &amp; NIL →</button>
     </div>`;
@@ -135,13 +138,30 @@
       <div class="ac-shop">${items}</div></div>`;
   }
 
+  // The social feed: what moved your following, and why it grows.
+  function socialCard(game, m) {
+    const g = m.growth || {};
+    const mo = m.momentum || 0;
+    const moTxt = mo > 0.35 ? '🔥 Hot streak: growing fast' : mo > 0.1 ? '📈 Trending up' : mo < -0.35 ? '🥶 In a slump: growth stalls' : mo < -0.1 ? '📉 Cooling off' : '➖ Steady';
+    const why = [
+      g.generational ? '⭐ Generational talent: the world watches you grow (+70%)' : null,
+      g.stars >= 5 ? '★★★★★ Five-star buzz (+30%)' : g.stars === 4 ? '★★★★ Four-star buzz (+12%)' : 'Results build your name: wins, records, titles',
+      m.nilEligible ? '💼 Brands can sign you (NIL)' : `💼 NIL deals open up at ${g.stars >= 4 ? 30 : 42} fame${g.stars >= 5 ? '' : ' (or a 5-star rating)'}`
+    ].filter(Boolean);
+    const feed = (m.feed || []).map((f) => `<div class="ac-feed-row"><span class="ac-feed-ico">${f.icon}</span><span class="ac-feed-txt">${esc(f.text)}<span class="ac-note"> · ${f.y} Wk ${f.w}</span></span>${f.delta > 0 ? `<span class="ac-trend up">+${compact(f.delta)}</span>` : ''}</div>`).join('');
+    return `<div class="card"><div class="card-title"><h2>📱 Social</h2><span class="soft-chip">${esc(moTxt)}</span></div>
+      <div class="ac-note">${why.map(esc).join(' · ')}. Injuries, bad races and weeks without racing slow your growth; a quiet name slowly loses followers.</div>
+      <div class="ac-note" style="margin-top:4px;">Peak: ${compact(m.peakFollowers || m.followers)} followers</div>
+      <div class="ac-feed">${feed || '<div class="ac-note">Race well and people will start to notice.</div>'}</div></div>`;
+  }
+
   function moneyCard(game, m) {
     const rec = Object.entries(m.recurring || {}).map(([k, v]) => `<tr><td>${esc(k)} <span class="ac-note">this season</span></td><td class="num">${signed(v)}</td></tr>`).join('');
     const rows = m.tx.map((t) => `<tr><td><span class="ac-note">${t.y} · Wk ${t.w}</span> ${esc(t.label)}</td><td class="num ${t.amount < 0 ? 'neg' : 'pos'}">${signed(t.amount)}</td></tr>`).join('');
     const last = m.lastYear && m.lastYear.year && (m.lastYear.earned || m.lastYear.spent) ? `<div class="ac-note" style="margin-top:6px;">Last season (${m.lastYear.year}): earned ${money(m.lastYear.earned)}, spent ${money(m.lastYear.spent)}.</div>` : '';
     return `<div class="card"><div class="card-title"><h2>💵 Money</h2><span class="soft-chip">${money(m.balance)}</span></div>
       <div class="ac-note">${m.contractNil ? `Your contract pays ${money(m.contractNil)} a year in NIL, about ${money(m.contractNil / 21)} a week while you're on campus.` : 'No NIL in your contract. Deals and brand money still come your way as your fame grows.'}
-      ${m.brandWeekly ? ` Brand deals add ${money(m.brandWeekly)} a week.` : ' Brand deals start paying weekly at 35 fame.'}</div>
+      ${m.brandWeekly ? ` Brand deals add ${money(m.brandWeekly)} a week.` : m.nilEligible ? ' Brand deals start paying weekly at 35 fame.' : ' Brands sign only the elite: five-stars, generational talents, and runners whose results have made them famous.'}</div>
       <table class="data ac-ledger" style="margin-top:8px;"><tbody>${rec}${rows || '<tr><td class="ac-note">Nothing yet.</td><td></td></tr>'}</tbody></table>
       ${last}</div>`;
   }
@@ -164,7 +184,10 @@
 
   function historyCard(game) {
     const h = Life().state(game).history.slice(0, 20);
+    const rep = Life().reputationView ? Life().reputationView(game) : [];
     return `<div class="card"><div class="card-title"><h2>🗒️ Your Decisions</h2></div>
+      ${rep.length ? `<div class="ac-rep">${rep.map((r) => `<div><span class="ac-note">${r.icon} ${esc(r.label)}</span><b>${esc(r.value)}</b></div>`).join('')}</div>
+      <div class="ac-note" style="margin-bottom:6px;">Your choices add up: coaches, teammates and fans remember, and it tilts how risky calls turn out later.</div>` : ''}
       ${h.length ? h.map((d) => `<div class="ac-hist">
         <div><b>${d.icon || '•'} ${esc(d.title)}</b> <span class="ac-note">${d.y} · Wk ${d.w}</span></div>
         <div class="ac-note">${d.auto ? '🤷 Let it ride: ' : '→ '}${esc(d.choice)}. ${esc(d.text)}</div>
@@ -186,12 +209,12 @@
       <div class="grid cols-4" style="margin-bottom:14px;">
         ${tile('Bank', money(m.balance), `earned ${money(m.earnedYear)} · spent ${money(m.spentYear)} this season`)}
         ${tile('Fame', `⭐ ${m.fame}`, `deals pay ${m.dealMult.toFixed(1)}× base`)}
-        ${tile('Followers', compact(m.followers), 'grows with fame')}
+        ${tile('Followers', compact(m.followers), m.weekGain ? `${m.weekGain > 0 ? '+' : '−'}${compact(Math.abs(m.weekGain))} this week` : 'grows with results')}
         ${tile('NIL a week', money(m.weeklyContract + m.brandWeekly), m.contractNil ? `${money(m.contractNil)} a year contract` : 'no contract NIL')}
       </div>
       <div class="grid cols-2">
         <div>${shopCard(game)}${perksCard(m)}</div>
-        <div>${moneyCard(game, m)}${storiesCard(game)}${historyCard(game)}</div>
+        <div>${socialCard(game, m)}${moneyCard(game, m)}${storiesCard(game)}${historyCard(game)}</div>
       </div>`;
     container.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
       const r = Life().buy(game, b.dataset.buy);

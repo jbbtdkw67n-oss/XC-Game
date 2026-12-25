@@ -45,7 +45,7 @@
       const a = runner(gs);
       ac.social = {
         wallet: { balance: 200, earnedYear: 0, spentYear: 0, year: gs.year, tx: [], recurring: {}, last: null },
-        fame: STAR_FAME[(a && a.starRating) || 3] || 8,
+        fame: (STAR_FAME[(a && a.starRating) || 3] || 8) + (a && a.generational ? 12 : 0),
         pending: null,
         history: [],
         seen: {},
@@ -58,7 +58,18 @@
         seq: 0
       };
     }
-    return ac.social;
+    const so = ac.social;
+    if (so.followers == null) {
+      // Followers are a stock that grows with buzz (fame) and fades slowly.
+      so.followers = AC().FAME.followers(so.fame);
+      so.peakFollowers = so.followers;
+      so.momentum = 0;      // -1 (slump) .. +1 (hot streak)
+      so.lastRaceT = null;  // when you last raced
+      so.feed = [];         // the social feed: what moved your following
+      so.recent = [];       // recent race percentiles (form)
+      so.weekGain = 0;
+    }
+    return so;
   }
 
   function active(gs) {
@@ -185,6 +196,7 @@
     if (w.level && w.level !== 'any' && w.level !== lvl) return false;
     if (w.weeks && (gs.week < w.weeks[0] || gs.week > w.weeks[1])) return false;
     if (w.minFame && s.fame < w.minFame) return false;
+    if (w.nil && !nilEligible(gs)) return false; // NIL deals find only the elite
     if (w.flag && !s.flags[w.flag]) return false;
     if (w.noFlag && s.flags[w.noFlag]) return false;
     if (w.raced) {
@@ -284,6 +296,189 @@
     return null;
   }
 
+  /* ---------------- pros and cons ---------------- */
+  // Every choice reads as short (+) and (−) labels drawn from what it really
+  // does: no numbers. A choice with no downside names what it passes up (an
+  // opportunity cost), and one with no upside names what it avoids, so no
+  // answer is free.
+  const DIMS = [
+    { k: 'morale', pro: 'Feels good', con: 'Morale hit', w: 1 },
+    { k: 'confidence', pro: 'Confidence', con: 'Shakes confidence', w: 1 },
+    { k: 'fatigue', pro: 'Fresher legs', con: 'Tired legs', w: 1, invert: true },
+    { k: 'fame', pro: 'Fame', con: 'Image hit', w: 1 },
+    { k: 'bond', pro: 'Team bond', con: 'Teammates upset', w: 1 },
+    { k: 'buyIn', pro: 'Coach trust', con: 'Coach doubts you', w: 1 },
+    { k: 'rel', pro: 'Coach relationship', con: 'Strains things with coach', w: 1.2 },
+    { k: 'standing', pro: 'Standing on the team', con: 'Standing on the team', w: 1 },
+    { k: 'money', pro: 'Money', con: 'Costs money', w: 1 },
+    { k: 'nil', pro: 'NIL money', con: null, w: 1.2 },
+    { k: 'gpa', pro: 'Grades', con: 'Grades slip', w: 1, arr: true },
+    { k: 'dev', pro: 'Development', con: 'Slower development', w: 1.2, arr: true, mult: true },
+    { k: 'inj', pro: 'Lower injury risk', con: 'Injury risk', w: 1.2, arr: true, mult: true, invert: true },
+    { k: 'injure', pro: null, con: 'Injury', w: 2 },
+    { k: 'suspend', pro: null, con: 'Suspension', w: 2.5, arr: true }
+  ];
+  const RATING_WORD = { mentalToughness: 'Toughness', leadership: 'Leadership', raceIQ: 'Race IQ', consistency: 'Consistency', academics: 'Academics', confidence: 'Confidence', workEthic: 'Work ethic' };
+
+  // The signed effects of one fx block: [{ k, sign, w }].
+  function fxDims(fx, cost) {
+    const out = [];
+    if (fx) {
+      DIMS.forEach((d) => {
+        let v = fx[d.k];
+        if (v == null || v === 0) return;
+        if (d.arr) v = Array.isArray(v) ? (d.mult ? v[0] - 1 : v[0]) : v;
+        if (d.k === 'suspend' || d.k === 'injure') v = -1;
+        if (!v) return;
+        let sign = v > 0 ? 1 : -1;
+        if (d.invert) sign = -sign;
+        out.push({ k: d.k, sign, w: d.w });
+      });
+      if (fx.ratings) Object.entries(fx.ratings).forEach(([k, v]) => { if (v) out.push({ k: 'r:' + k, sign: v > 0 ? 1 : -1, w: 1 }); });
+      if (fx.flag) out.push({ k: 'flag', sign: 0, w: 0 });
+    }
+    if (cost) out.push({ k: 'money', sign: -1, w: 1 });
+    return out;
+  }
+  function dimLabel(k, sign) {
+    if (k.startsWith('r:')) { const w = RATING_WORD[k.slice(2)] || k.slice(2); return sign > 0 ? `Builds ${w.toLowerCase()}` : `Costs ${w.toLowerCase()}`; }
+    const d = DIMS.find((x) => x.k === k);
+    return d ? (sign > 0 ? d.pro : d.con) : k;
+  }
+  // Words for "Passes on ___" (a pro elsewhere) and "Avoids ___" (a con elsewhere).
+  const PASS_WORD = { morale: 'the fun', confidence: 'a confidence boost', fatigue: 'the rest', fame: 'the attention', bond: 'time with the team', buyIn: "the coach's trust", rel: 'a better coach relationship', standing: 'standing on the team', money: 'the money', nil: 'the money', gpa: 'better grades', dev: 'extra development', inj: 'staying healthy' };
+  const AVOID_WORD = { morale: 'a morale hit', confidence: 'a confidence hit', fatigue: 'tired legs', fame: 'bad press', bond: 'team drama', buyIn: "the coach's doubts", rel: 'coach friction', standing: 'losing standing', money: 'spending money', gpa: 'grades slipping', dev: 'slower development', inj: 'injury risk', injure: 'injury', suspend: 'suspension risk' };
+  function dimWord(k, mode) {
+    if (k.startsWith('r:')) return (RATING_WORD[k.slice(2)] || k.slice(2)).toLowerCase();
+    const map = mode === 'avoid' ? AVOID_WORD : PASS_WORD;
+    if (map[k]) return map[k];
+    const d = DIMS.find((x) => x.k === k);
+    return d ? (d.pro || d.con || k).toLowerCase() : k;
+  }
+
+  // Season goals: the payoff and the catch.
+  const GOAL_PC = {
+    allamerican: ['Big payoff if you hit it', 'Hardest to reach'],
+    top7: ['A clear, reachable target', 'Must beat teammates for it'],
+    develop: ['Rewards steady work', 'Needs real progress'],
+    grades: ['Takes pressure off racing', 'Coach expects the grades']
+  };
+
+  function choiceDims(c) {
+    const sure = fxDims(c.fx, c.cost);
+    const outs = (c.outcomes || []).map((o) => ({ p: o.p, dims: fxDims(o.fx) }));
+    return { sure, outs };
+  }
+
+  function prosCons(gs, def, idx) {
+    const all = def.choices.map(choiceDims);
+    const mine = all[idx];
+    const pros = [], cons = [];
+    const seen = {};
+    const add = (list, text) => { if (text && !seen[text] && list.length < 3) { seen[text] = 1; list.push(text); } };
+    const goal = def.choices[idx].fx && typeof def.choices[idx].fx.coach === 'string' && def.choices[idx].fx.coach.startsWith('goal:') ? GOAL_PC[def.choices[idx].fx.coach.slice(5)] : null;
+    if (goal) { add(pros, goal[0]); add(cons, goal[1]); }
+    mine.sure.forEach((d) => { if (d.sign > 0) add(pros, dimLabel(d.k, 1)); else if (d.sign < 0) add(cons, dimLabel(d.k, -1)); });
+    let risky = false;
+    if (mine.outs.length > 1) {
+      const val = mine.outs.map((o) => o.dims.reduce((t, d) => t + d.sign * d.w, 0));
+      risky = val.some((v) => v > 0) && val.some((v) => v < 0);
+      mine.outs.forEach((o, i) => o.dims.forEach((d) => {
+        if (d.sign > 0) add(pros, (risky && val[i] <= 0 ? '' : risky ? 'Chance of ' : '') + dimLabel(d.k, 1).replace(/^./, (m) => (risky ? m.toLowerCase() : m)));
+        else if (d.sign < 0) add(cons, (risky ? 'Risk: ' : '') + dimLabel(d.k, -1).replace(/^./, (m) => (risky ? m.toLowerCase() : m)));
+      }));
+    }
+    if (def.choices[idx].next) add(pros.length > cons.length ? cons : pros, 'The story continues');
+    if (mine.sure.some((d) => d.k === 'flag') || mine.outs.some((o) => o.dims.some((d) => d.k === 'flag'))) add(cons.length < pros.length ? cons : pros, 'Remembered later');
+    // What the other answers offer that this one doesn't.
+    const others = all.filter((_, i) => i !== idx);
+    const myPos = new Set(mine.sure.filter((d) => d.sign > 0).map((d) => d.k).concat(...mine.outs.map((o) => o.dims.filter((d) => d.sign > 0).map((d) => d.k))));
+    const myNeg = new Set(mine.sure.filter((d) => d.sign < 0).map((d) => d.k).concat(...mine.outs.map((o) => o.dims.filter((d) => d.sign < 0).map((d) => d.k))));
+    if (!cons.length && def.choices.length > 1) {
+      const miss = others.flatMap((o) => o.sure.concat(...o.outs.map((x) => x.dims))).filter((d) => d.sign > 0 && !myPos.has(d.k)).sort((a, b) => b.w - a.w)[0];
+      add(cons, miss ? `Passes on ${dimWord(miss.k, 'pass')}` : 'Nothing gained');
+    }
+    if (!pros.length && def.choices.length > 1) {
+      const dodge = others.flatMap((o) => o.sure.concat(...o.outs.map((x) => x.dims))).filter((d) => d.sign < 0 && !myNeg.has(d.k)).sort((a, b) => b.w - a.w)[0];
+      add(pros, dodge ? `Avoids ${dimWord(dodge.k, 'avoid')}` : 'Plays it safe');
+    }
+    return { pros, cons, risky };
+  }
+
+  /* ---------------- who you are shapes how it goes ---------------- */
+  // Risky answers are tilted by personality, the coach relationship, team
+  // bonds and the reputation earlier choices built. No dice you can't read:
+  // the pop-up names what is helping or hurting.
+  function tiltFor(gs, dims) {
+    const a = runner(gs);
+    const s = state(gs);
+    const L = AW() ? AW().state(gs) : null;
+    const tend = new Set((a && a.tendencies) || []);
+    const rep = s.rep || {};
+    const ks = new Set(dims.map((d) => d.k));
+    let m = ((a && a.mentalToughness) || 60) / 60 - 1; // -1..+0.6 → small
+    m *= 0.15;
+    const why = [];
+    if (ks.has('rel') || ks.has('buyIn') || ks.has('standing')) {
+      const rel = a && a.coachRelationship != null ? a.coachRelationship : 50;
+      m += (rel - 50) / 220;
+      if (rel >= 65) why.push('your bond with the coach'); else if (rel <= 35) why.push('a strained coach relationship');
+      if (tend.has('coachable')) { m += 0.1; why.push('being coachable'); }
+      if (tend.has('rebellious')) { m -= 0.1; why.push('your rebellious streak'); }
+      m += Utils.clamp((rep.coach || 0) * 0.02, -0.1, 0.1);
+    }
+    if (ks.has('bond')) {
+      const b = L && L.bond != null ? L.bond : 50;
+      m += (b - 50) / 250;
+      if (tend.has('social')) { m += 0.08; why.push('your social side'); }
+      if (tend.has('introverted')) m -= 0.05;
+      m += Utils.clamp((rep.team || 0) * 0.02, -0.08, 0.08);
+    }
+    if (ks.has('gpa') && (tend.has('academic') || tend.has('disciplined'))) { m += 0.08; why.push(tend.has('academic') ? 'your study habits' : 'your discipline'); }
+    if (ks.has('suspend') || ks.has('injure')) {
+      if (tend.has('disciplined')) { m += 0.1; why.push('your discipline'); }
+      if (tend.has('rebellious')) { m -= 0.08; why.push('your rebellious streak'); }
+      if (tend.has('risktaker')) m -= 0.05;
+      m -= Utils.clamp((rep.risk || 0) * 0.015, 0, 0.1);
+    }
+    if (ks.has('fame') && tend.has('social')) m += 0.04;
+    return { m: Utils.clamp(m, -0.35, 0.35), why };
+  }
+
+  function choiceTilt(gs, choice) {
+    if (!choice.outcomes || choice.outcomes.length < 2) return null;
+    const dims = choice.outcomes.flatMap((o) => fxDims(o.fx));
+    const t = tiltFor(gs, dims);
+    if (Math.abs(t.m) < 0.06) return null;
+    return { good: t.m > 0, why: t.why.slice(0, 2) };
+  }
+
+  // Reputation: the running tally of the kind of choices you make.
+  function noteReputation(gs, choice, outcome) {
+    const s = state(gs);
+    const rep = s.rep || (s.rep = { coach: 0, team: 0, image: 0, risk: 0, focus: 0 });
+    const dims = fxDims(choice.fx, choice.cost).concat(outcome ? fxDims(outcome.fx) : []);
+    dims.forEach((d) => {
+      if (d.k === 'rel' || d.k === 'buyIn' || d.k === 'standing') rep.coach += d.sign;
+      if (d.k === 'bond') rep.team += d.sign;
+      if (d.k === 'fame' || d.k === 'nil') rep.image += d.sign;
+      if (d.k === 'gpa' || d.k === 'dev') rep.focus += d.sign;
+    });
+    if (choice.outcomes && choice.outcomes.length > 1) rep.risk += 1;
+    Object.keys(rep).forEach((k) => { rep[k] = Utils.clamp(rep[k], -10, 10); });
+  }
+
+  function reputationView(gs) {
+    const rep = state(gs).rep || {};
+    const lab = (v, hi, lo, mid) => (v >= 3 ? hi : v <= -3 ? lo : mid);
+    return [
+      { icon: '🧢', label: 'With the coach', value: lab(rep.coach || 0, 'Trusted', 'On thin ice', 'Neutral') },
+      { icon: '👟', label: 'With teammates', value: lab(rep.team || 0, 'One of the guys', 'Outsider', 'Neutral') },
+      { icon: '📱', label: 'Public image', value: lab(rep.image || 0, 'A brand', 'Low profile', 'Normal') },
+      { icon: '🎲', label: 'Style', value: (rep.risk || 0) >= 4 ? 'Risk-taker' : (rep.focus || 0) >= 3 ? 'Focused' : 'Balanced' }
+    ];
+  }
+
   // Can the runner afford this choice?
   function affordable(gs, choice) {
     return !choice.cost || state(gs).wallet.balance >= choice.cost;
@@ -314,13 +509,20 @@
     const over = applyFx(gs, choice.fx, p.vars, idx, lines, label);
     let text = (choice.fx && choice.fx.text) || over;
     let next = choice.next || null;
+    let picked = null;
     if (choice.outcomes && choice.outcomes.length) {
-      const o = rng.weightedChoice(choice.outcomes, (x) => x.p);
+      // Personality, relationships and reputation tilt the odds toward the
+      // better (or worse) outcomes.
+      const t = tiltFor(gs, choice.outcomes.flatMap((x) => fxDims(x.fx)));
+      const val = (x) => fxDims(x.fx).reduce((tt, d) => tt + d.sign * d.w, 0);
+      const o = rng.weightedChoice(choice.outcomes, (x) => x.p * Utils.clamp(1 + t.m * Math.sign(val(x)) * 1.6, 0.35, 2));
+      picked = o;
       const over2 = applyFx(gs, o.fx, p.vars, idx, lines, label);
       if (o.fx && o.fx.text) text = o.fx.text; else if (over2) text = over2;
       if (o.next) next = o.next;
     }
     text = fill(gs, text || 'Done.', p.vars);
+    noteReputation(gs, choice, picked);
     if (p.kind === 'story') {
       const st = s.stories[p.key] || (s.stories[p.key] = { started: { y: p.y, w: p.w } });
       st.vars = p.vars;
@@ -353,7 +555,8 @@
     // 2) Money in: contract NIL (college) and brand income.
     const c = gs.athleteCareer.contract;
     if (inCollege(gs) && c && c.nil) addMoney(gs, c.nil / W(), 'NIL contract');
-    const brand = F.weeklyBrand(s.fame);
+    // Brand money only finds the elite (see nilEligible).
+    const brand = nilEligible(gs) ? F.weeklyBrand(s.fame) : 0;
     if (brand) addMoney(gs, brand, 'Brand deals');
 
     // 3) Perks and timed effects.
@@ -371,24 +574,26 @@
     }
 
     // 4) Fame: results, NXN, your social life, and a slow fade.
-    s.fame *= F.decay;
+    const HSe = window.XCD.engine.HighSchool;
+    const hurt = !!a.injury || !!(HSe && HSe.active(gs) && HSe.injury(gs));
+    s.fame *= hurt ? F.decay - 0.012 : F.decay;
     const r = a.raceLog && a.raceLog[0];
-    if (r && r.y === gs.year && r.w === gs.week && !r.dnf) {
+    if (r && r.y === gs.year && r.w === gs.week) {
       const meet = gs.season && Object.values(gs.season.meets).find((m) => m.name === r.m && m.week === r.w);
-      const big = meet && meet.type === 'national' ? 2 : meet && (meet.type === 'regional' || meet.type === 'conference' || meet.preNationals) ? 1.4 : 1;
-      if (r.p === 1) s.fame += 4 * big;
-      else if (r.p <= 5) s.fame += 1.6 * big;
-      else if (r.p <= 25) s.fame += 0.5 * big;
-      if (meet && meet.type === 'national' && r.p <= 40) s.fame += 5;
+      const big = meet && meet.type === 'national' ? 2.4 : meet && meet.preNationals ? 1.5 : meet && (meet.type === 'regional' || meet.type === 'conference') ? 1.4 : 1;
+      const field = meet && meet.results && meet.results[a.gender] ? meet.results[a.gender].finisherCount : 200;
+      onRaceResult(gs, { level: 'college', place: r.dnf ? null : r.p, field, dnf: !!r.dnf, weight: big, meet: r.m, quiet: true });
     }
     const nxn = gs.athleteCareer.recruiting && gs.athleteCareer.recruiting.nxn;
     if (nxn && nxn.place && !s.nxnFame) {
       s.nxnFame = true;
-      s.fame += nxn.place <= 10 ? 10 : nxn.place <= 40 ? 5 : 2;
+      // A raced NXN (the senior season) already counted with the result.
+      if (!nxn.real) bump(gs, nxn.place === 1 ? 16 : nxn.place <= 10 ? 10 : nxn.place <= 40 ? 5 : 2, nxn.place === 1 ? 'NXN champion: the whole running world is watching' : `${Utils.ordinal(nxn.place)} at Nike Cross Nationals`, '🇺🇸');
     }
     const L = AW() ? AW().state(gs) : null;
     if (L) s.fame += (L.budget.social - 25) * 0.03;
     s.fame = Utils.clamp(s.fame, 0, 100);
+    growFollowers(gs, s, a, hurt);
 
     // 5) A meeting the coach calls (Phase 5), a storyline stage that is
     //    due, or a new dilemma.
@@ -425,6 +630,130 @@
     } else {
       present(gs, 'dilemma', pick.key, null, rng, null);
     }
+  }
+
+  /* ---------------- fame and the following ---------------- */
+  // How fast a runner's following grows: generational talents and 5-star
+  // recruits draw eyes faster; everyone grows by winning.
+  function fameProfile(gs) {
+    const a = runner(gs);
+    const stars = (a && a.starRating) || 3;
+    const gen = !!(a && a.generational);
+    const mult = (gen ? 1.7 : 1) * ({ 5: 1.3, 4: 1.12, 3: 1, 2: 0.92, 1: 0.85 }[stars] || 1);
+    return { mult, generational: gen, stars };
+  }
+
+  function feedPush(s, gs, icon, text, delta) {
+    s.feed = s.feed || [];
+    s.feed.unshift({ y: gs.year, w: gs.week, icon, text, delta: Math.round(delta || 0) });
+    if (s.feed.length > 40) s.feed.length = 40;
+  }
+
+  // A jolt of attention: fame now, followers over the next weeks. Big
+  // moments also land new followers at once.
+  function bump(gs, fame, text, icon) {
+    const s = state(gs);
+    if (!s) return;
+    const prof = fameProfile(gs);
+    const before = s.followers;
+    // Diminishing returns: the more famous you are, the bigger the moment
+    // it takes to move the needle; high school fame tops out lower.
+    const hs = !inCollege(gs);
+    const room = Math.max(0, 1 - s.fame / (hs ? 92 : 112));
+    s.fame = Utils.clamp(s.fame + fame * (0.85 + prof.mult * 0.15) * Math.pow(room, 1.2) * (hs ? 0.8 : 1), 0, 100);
+    if (fame >= 3) {
+      const target = AC().FAME.followers(s.fame);
+      const jump = Math.max(0, target - s.followers) * Utils.clamp(fame / 30, 0.08, 0.6) * prof.mult;
+      s.followers += jump;
+      s.weekGain = (s.weekGain || 0) + jump;
+    }
+    if (s.followers > (s.peakFollowers || 0)) s.peakFollowers = s.followers;
+    if (text) feedPush(s, gs, icon || (fame >= 8 ? '🔥' : '📈'), text, s.followers - before);
+  }
+
+  // Any race, high school or college: fame from the finish, momentum from
+  // how it compared with your recent form.
+  function onRaceResult(gs, info) {
+    if (!active(gs)) return;
+    const s = state(gs);
+    s.lastRaceT = now(gs);
+    const w = info.weight || 1;
+    if (info.dnf || !info.place) {
+      s.momentum = Utils.clamp((s.momentum || 0) - 0.35, -1, 1);
+      s.fame = Utils.clamp(s.fame - 1.2 * Math.min(2, w), 0, 100);
+      feedPush(s, gs, '😶', `DNF at ${info.meet}. The comments go quiet.`, 0);
+      return;
+    }
+    const pct = info.field > 1 ? 1 - (info.place - 1) / (info.field - 1) : 1;
+    const recent = s.recent || (s.recent = []);
+    const form = recent.length ? recent.reduce((x, y) => x + y, 0) / recent.length : pct;
+    recent.unshift(pct);
+    if (recent.length > 4) recent.length = 4;
+    const diff = pct - form;
+    s.momentum = Utils.clamp((s.momentum || 0) * 0.6 + diff * 2.2 + (info.place === 1 ? 0.25 : 0), -1, 1);
+    let f = 0;
+    if (info.place === 1) f = 4 * w;
+    else if (info.place <= 3) f = 2.2 * w;
+    else if (info.place <= 5) f = 1.6 * w;
+    else if (info.place <= 15) f = 0.8 * w;
+    else if (info.place <= 25) f = 0.4 * w;
+    if (info.cr) f += 2.5 * w;
+    if (diff < -0.25) f -= Math.min(2, w); // a bad day
+    const text = info.place === 1 ? `Won ${info.meet}${info.cr ? ' in a course record' : ''}`
+      : info.place <= 5 && w >= 1.2 ? `${Utils.ordinal(info.place)} at ${info.meet}`
+        : diff < -0.25 ? `A rough day at ${info.meet} (${Utils.ordinal(info.place)})` : null;
+    if (f > 0) bump(gs, f, text, info.place === 1 ? '🏁' : '📈');
+    else {
+      s.fame = Utils.clamp(s.fame + f, 0, 100);
+      if (text) feedPush(s, gs, '📉', text, 0);
+    }
+  }
+
+  // Accomplishments are the biggest drivers of attention.
+  const MILESTONE_FAME = { 1: 1, 2: 2.5, 3: 6, 4: 12 };
+  function onMilestone(gs, m) {
+    if (!active(gs) || !m) return;
+    if (/^nxn/.test(m.key || '')) return; // NXN counted with the result
+    bump(gs, MILESTONE_FAME[m.tier || 1] || 1.5, m.title, m.icon || '🏅');
+  }
+
+  // Weekly: followers move toward what your buzz supports. Hot streaks,
+  // a big name and a social life grow it faster; injuries, slumps and
+  // weeks without racing slow it, and a fading name loses followers.
+  function growFollowers(gs, s, a, hurt) {
+    const F = AC().FAME;
+    const prof = fameProfile(gs);
+    const target = F.followers(s.fame);
+    const wk = gs.week;
+    const inSeason = wk >= 3 && wk <= 15;
+    const idle = inSeason && (s.lastRaceT == null || now(gs) - s.lastRaceT >= 3);
+    let rate = 0.16 * prof.mult * (1 + (s.momentum || 0) * 0.45);
+    if (hurt) rate *= 0.35;
+    if (idle) rate *= 0.55;
+    const before = s.followers;
+    if (target > s.followers) s.followers += (target - s.followers) * Utils.clamp(rate, 0.02, 0.5);
+    else s.followers -= (s.followers - target) * (hurt || idle ? 0.05 : 0.025);
+    s.momentum = (s.momentum || 0) * 0.85;
+    if (s.followers > (s.peakFollowers || 0)) s.peakFollowers = s.followers;
+    s.lastWeekGain = (s.weekGain || 0) + (s.followers - before);
+    s.weekGain = 0;
+    if (hurt && !s.hurtNoted) { s.hurtNoted = true; feedPush(s, gs, '🩹', 'Injured: fewer posts and slower growth until you are back racing.', 0); }
+    if (!hurt) s.hurtNoted = false;
+  }
+
+  function followerCount(gs) {
+    const s = state(gs);
+    return s ? Math.round(s.followers) : 0;
+  }
+
+  // NIL money is for the elite: 5-star and generational recruits, or
+  // anyone whose results have made them famous.
+  function nilEligible(gs) {
+    const a = runner(gs);
+    const s = state(gs);
+    if (!a || !s) return false;
+    if (a.generational || (a.starRating || 0) >= 5) return true;
+    return s.fame >= ((a.starRating || 0) >= 4 ? 30 : 42);
   }
 
   /* ---------------- the NIL shop ---------------- */
@@ -485,9 +814,15 @@
       spentYear: s.wallet.year === gs.year ? s.wallet.spentYear : 0,
       contractNil: c && c.nil ? c.nil : 0,
       weeklyContract: inCollege(gs) && c && c.nil ? Math.round(c.nil / W()) : 0,
-      brandWeekly: F.weeklyBrand(s.fame),
+      brandWeekly: nilEligible(gs) ? F.weeklyBrand(s.fame) : 0,
       fame: Math.round(s.fame),
-      followers: F.followers(s.fame),
+      followers: Math.round(s.followers),
+      peakFollowers: Math.round(s.peakFollowers || s.followers),
+      weekGain: Math.round(s.lastWeekGain || 0),
+      momentum: s.momentum || 0,
+      feed: (s.feed || []).slice(0, 12),
+      growth: fameProfile(gs),
+      nilEligible: nilEligible(gs),
       dealMult: F.dealMult(s.fame),
       tx: s.wallet.tx.slice(0, 30),
       perks: s.perks.filter((p) => p.until >= t).map((p) => {
@@ -509,11 +844,12 @@
       id: p.id, kind: p.kind, key: p.key, stage: p.stage,
       icon: def.icon, story: p.kind === 'story' ? storyDef(p.key).title : p.kind === 'coach' ? 'Coach meeting' : null,
       title: fill(gs, def.title, p.vars),
-      text: fill(gs, def.text, p.vars),
+      text: fill(gs, def.text, p.vars).replace(/^\s*[a-z]/, (c) => c.toUpperCase()),
       ignore: def.ignore || 0,
       choices: def.choices.map((c, i) => {
         const vars = Object.assign({}, p.vars, { deal: p.vars.deals && p.vars.deals[i] });
-        return { idx: i, label: fill(gs, c.label, vars), hint: fill(gs, c.hint || '', vars), cost: c.cost || 0, affordable: affordable(gs, c) };
+        const pc = prosCons(gs, def, i);
+        return { idx: i, label: fill(gs, c.label, vars), hint: fill(gs, c.hint || '', vars), cost: c.cost || 0, affordable: affordable(gs, c), pros: pc.pros, cons: pc.cons, risky: pc.risky, tilt: choiceTilt(gs, c), desc: p.kind === 'coach' && c.hint && !/\{|\$/.test(c.hint) ? fill(gs, c.hint, vars) : '', deal: (p.vars.deals && p.vars.deals[i]) || 0 };
       })
     };
   }
@@ -533,7 +869,7 @@
 
   window.XCD.engine.AthleteLife = {
     state, active, processWeek, resolve, affordable, pendingView, storiesView, markShown,
-    buy, shopStatus, summary, addMoney, dealAmount,
+    buy, shopStatus, summary, addMoney, dealAmount, prosCons, reputationView, onRaceResult, onMilestone, followers: followerCount, fameProfile, nilEligible,
     gradeMod, devMod, injMod, raceMult, summerMod, isSuspended,
     _present: present, _applyFx: applyFx, _fill: fill
   };

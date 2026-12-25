@@ -272,6 +272,9 @@
    */
   function onShellRender(game, wrapper) {
     if (!game || !game.tutorial) return;
+    // The origin story is for a dynasty that starts with a coach. A runner
+    // who became a coach gets their own story (js/ui/athtutorial.js).
+    if (game.athleteCareer && game.tutorial.pending) { game.tutorial.pending = false; return; }
     const t = game.tutorial;
     if (t.pending) { showIntro(game); return; }
     if (overlayEl()) return; // mid-walkthrough — don't stack banners under it

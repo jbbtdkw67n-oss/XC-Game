@@ -48,7 +48,7 @@
       when: { level: 'hs', weeks: [3, 14] },
       text: 'The {town} paper wants a feature on your senior season and where you might sign.',
       choices: [
-        { label: 'Do the interview', hint: 'Fame, a little pressure', fx: { fame: 4, confidence: 1, text: 'You made the front of the sports section.' } },
+        { label: 'Do the interview', hint: 'Fame, a little pressure', fx: { fatigue: 2, fame: 4, confidence: 1, text: 'You made the front of the sports section.' } },
         { label: 'Keep it low-key', hint: 'No distractions', fx: { confidence: 1, text: 'You told them to check back after Signing Day.' } }
       ] },
     { key: 'hs_club', icon: '🧑‍🏫', title: 'A private coach', weight: 1, ignore: 1,
@@ -98,21 +98,21 @@
         { label: 'Wing the exam', hint: 'Workout first', fx: { gpa: [-0.5, 1], dev: [1.05, 1], text: 'Great workout. The exam was a guessing game.' } }
       ] },
     { key: 'local_ad', icon: '🍕', title: 'A local ad', weight: 1, ignore: 1,
-      when: { level: 'college', weeks: [1, 21], minFame: 15 },
+      when: { level: 'college', weeks: [1, 21], minFame: 28, nil: true },
       text: "A pizza place near campus wants you in a TV spot. It's a half-day shoot for {deal}.",
       choices: [
-        { label: 'Take the deal', hint: '{deal}, a little fame', fx: { nil: 600, fame: 3, text: 'You are now "the pizza runner" around town.' } },
+        { label: 'Take the deal', hint: '{deal}, a little fame', fx: { fatigue: 2, nil: 600, fame: 3, text: 'You are now "the pizza runner" around town.' } },
         { label: 'Pass', hint: 'Keep it simple', fx: { text: 'You told them maybe after the season.' } }
       ] },
     { key: 'brand_post', icon: '📱', title: 'A sponsored post', weight: 1.1, ignore: 1,
-      when: { level: 'any', weeks: [1, 21], minFame: 8 },
+      when: { level: 'any', weeks: [1, 21], minFame: 30, nil: true },
       text: 'An energy drink brand offers {deal} for one sponsored post. Your followers might notice it is not your usual drink.',
       choices: [
-        { label: 'Post it', hint: '{deal}', fx: { nil: 300, fame: 1, text: 'Easy money. A few comments called you a sellout.' } },
+        { label: 'Post it', hint: '{deal}', fx: { morale: -2, nil: 300, fame: 1, text: 'Easy money. A few comments called you a sellout.' } },
         { label: 'Decline', hint: 'Authenticity', fx: { fame: 1, text: 'Your followers liked that you keep it real.' } }
       ] },
     { key: 'shoe_rep', icon: '👟', title: 'Free shoes, wrong brand', weight: 1, ignore: 1,
-      when: { level: 'college', weeks: [1, 21], minFame: 20 },
+      when: { level: 'college', weeks: [1, 21], minFame: 34, nil: true },
       text: "A rival shoe company sends you free racing spikes and offers {deal} to wear them in training. Your team's apparel deal is with a different brand.",
       choices: [
         { label: 'Take the deal quietly', hint: '{deal}, risky', fx: { nil: 1500, buyIn: -4, text: 'The money is nice. The equipment manager is not thrilled.' } },
@@ -123,7 +123,7 @@
       text: 'A study group in your {major} class meets from 9 p.m. to midnight. They are good, and they want you in.',
       choices: [
         { label: 'Join', hint: 'Grades up, sleep down', fx: { gpa: [0.3, 4], fatigue: 3, text: 'Your notes have never been better.' } },
-        { label: 'Study alone, earlier', hint: 'Protect sleep', fx: { gpa: [0.1, 4], text: 'You kept your bedtime.' } }
+        { label: 'Study alone, earlier', hint: 'Protect sleep', fx: { bond: -1, gpa: [0.1, 4], text: 'You kept your bedtime.' } }
       ] },
     { key: 'part_time_job', icon: '☕', title: 'A part-time job', weight: 1, ignore: 1,
       when: { level: 'college', weeks: [1, 21] },
@@ -136,7 +136,7 @@
       when: { level: 'college', weeks: [3, 15] },
       text: "{teammate} is in a slump and asks if you'll do their easy runs with them for a couple of weeks.",
       choices: [
-        { label: 'Run with them', hint: 'Bonds, leadership', fx: { bond: 6, ratings: { leadership: 1 }, morale: 2, text: '{teammate} is back on track, and they will not forget it.' } },
+        { label: 'Run with them', hint: 'Bonds, leadership', fx: { dev: [0.97, 2], bond: 6, ratings: { leadership: 1 }, morale: 2, text: '{teammate} is back on track, and they will not forget it.' } },
         { label: 'Stay on your own schedule', hint: 'Your training first', fx: { bond: -2, text: 'You told them you had your own plan.' } }
       ] },
     { key: 'pace_workout', icon: '⏱️', title: 'Pace a teammate', weight: 1, ignore: 0,
@@ -253,11 +253,11 @@
       when: { level: 'any', weeks: [1, 21], minFame: 18 },
       text: "A ten-year-old wrote you a letter. They want to run with you someday.",
       choices: [
-        { label: 'Invite them to practice', hint: 'Fame, morale', fx: { fame: 3, morale: 5, text: 'The video of you two running a lap went everywhere.' } },
+        { label: 'Invite them to practice', hint: 'Fame, morale', fx: { fatigue: 2, fame: 3, morale: 5, text: 'The video of you two running a lap went everywhere.' } },
         { label: 'Write back', hint: 'Kind', fx: { morale: 2, text: 'You sent a signed photo and a note.' } }
       ] },
     { key: 'booster_gift', icon: '⌚', title: 'An alum with a gift', weight: 0.8, ignore: 1,
-      when: { level: 'college', weeks: [1, 21], minFame: 15 },
+      when: { level: 'college', weeks: [1, 21], minFame: 25 },
       text: 'An alum wants to give you a $2,000 watch "for representing {school} so well." It is not part of any NIL deal.',
       choices: [
         { label: 'Accept it', hint: 'Against the rules', fx: { money: 0, flag: 'watchGift' }, outcomes: [
@@ -287,7 +287,7 @@
       text: 'Your group project partners have vanished. It is due Friday.',
       choices: [
         { label: 'Do it yourself', hint: 'Grade safe, tired', fx: { gpa: [0.2, 2], fatigue: 4, text: 'Two late nights and an A.' } },
-        { label: 'Email the professor', hint: 'Fair', fx: { gpa: [0.1, 2], text: 'The professor split the grades.' } },
+        { label: 'Email the professor', hint: 'Fair', fx: { morale: -2, gpa: [0.1, 2], text: 'The professor split the grades.' } },
         { label: 'Let it slide', hint: 'Grade hit', fx: { gpa: [-0.4, 2], text: 'The project was a mess.' } }
       ] },
     { key: 'tutor_kids', icon: '🍎', title: 'Tutoring kids', weight: 0.8, ignore: 1,
@@ -403,7 +403,7 @@
       worse: { title: 'It gets worse', ignore: 0,
         text: 'You have barely slept in two weeks. Your training log shows it.',
         choices: [
-          { label: 'Sleep on a teammate\'s couch', hint: 'Bonds', fx: { bond: 4, fatigue: -4, text: '{teammate} let you crash until housing found you a new room.' } },
+          { label: 'Sleep on a teammate\'s couch', hint: 'Bonds', fx: { bond: 4, fatigue: -4, morale: -2, text: '{teammate} let you crash until housing found you a new room.' } },
           { label: 'Pay to move', cost: 600, hint: '−$600', fx: { money: -600, fatigue: -5, text: 'Done. You should have done it sooner.' } },
           { label: 'Grit it out', hint: 'Fatigue', fx: { fatigue: 7, morale: -4, text: 'The semester ends eventually.' } }] }
     } },
@@ -435,12 +435,12 @@
             { p: 0.5, fx: { text: 'They could not prove anything.' } },
             { p: 0.5, fx: { suspend: [4, 'an honor code violation'], gpa: [-1, 3], morale: -8, fame: -4, text: 'They had the group chat. You are suspended from competition.' } }] }] }
     } },
-    { key: 'viral', icon: '🔥', title: 'Going viral', weight: 1, when: { level: 'college', weeks: [4, 15], raced: true, minFame: 5 }, stages: {
+    { key: 'viral', icon: '🔥', title: 'Going viral', weight: 1, when: { level: 'college', weeks: [4, 15], raced: true, minFame: 18 }, stages: {
       start: { title: 'Your finish goes viral', ignore: 1,
         text: 'A clip of your finish from this week has two million views. Your phone will not stop buzzing.',
         choices: [
           { label: 'Lean in: post content', hint: 'Fame, distraction', fx: { fame: 10, fatigue: 2, text: 'Your follower count exploded.' }, next: ['brand', 2] },
-          { label: 'Stay focused', hint: 'Small fame', fx: { fame: 4, buyIn: 2, text: 'You turned your notifications off.' } }] },
+          { label: 'Stay focused', hint: 'Small fame', fx: { morale: -2, fame: 4, buyIn: 2, text: 'You turned your notifications off.' } }] },
       brand: { title: 'The big brand calls', ignore: 1,
         text: 'A national sportswear brand offers {deal} for a three-month campaign.',
         choices: [

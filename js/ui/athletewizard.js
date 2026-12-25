@@ -37,7 +37,7 @@
     spec.shifts.mental = spec.shifts.mental || {};
     let step = (opts && opts.step) || 0;
 
-    const stateKeys = Object.keys(D.REAL_TOWNS || {}).sort((a, b) =>
+    const stateKeys = (D.US_TOWN_STATES || Object.keys(D.REAL_TOWNS || {})).slice().sort((a, b) =>
       ((D.STATE_NAMES || {})[a] || a).localeCompare((D.STATE_NAMES || {})[b] || b));
     const townsFor = (st) => ((D.REAL_TOWNS || {})[st] || []).slice().sort();
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -136,7 +136,6 @@
 
     /* ---------------- 1: Identity ---------------- */
     function renderIdentity() {
-      if (!townsFor(spec.hometownState).includes(spec.hometownCity)) spec.hometownCity = townsFor(spec.hometownState)[0] || '';
       root.innerHTML = frame(
         'Create Your <span>Runner</span>',
         'Athlete Career: start as a high-school senior, choose your college, and build a career that leads into coaching.',
@@ -153,15 +152,12 @@
             <button type="button" data-g="W" class="${spec.gender === 'W' ? 'active' : ''}">Women's</button>
           </div>
         </div>
-        <div class="grid cols-2">
-          <div class="field">
-            <label>Home State <button type="button" class="btn" id="rand-town" style="padding:1px 8px; font-size:11px;" title="Random hometown">🎲</button></label>
-            <select id="ac-state">${stateKeys.map((st) => `<option value="${st}" ${st === spec.hometownState ? 'selected' : ''}>${esc((D.STATE_NAMES || {})[st] || st)}</option>`).join('')}</select>
-          </div>
-          <div class="field">
-            <label>Hometown</label>
-            <select id="ac-town">${townsFor(spec.hometownState).map((t) => `<option ${t === spec.hometownCity ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
-          </div>
+        <div class="field ac-town-field">
+          <label>Hometown <span style="color:var(--text-faint); font-weight:400;">— ${(D.townCount ? D.townCount() : 0).toLocaleString()} US cities and towns</span> <button type="button" class="btn" id="rand-town" style="padding:1px 8px; font-size:11px;" title="Random hometown">🎲</button></label>
+          <div class="ac-town-picked" id="ac-town-picked">${spec.hometownCity ? `📍 <b>${esc(spec.hometownCity)}</b>, ${esc((D.STATE_NAMES || {})[spec.hometownState] || spec.hometownState)}` : 'No hometown picked yet'}</div>
+          <input id="ac-town-search" type="search" inputmode="search" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search"
+            placeholder="Type your town: e.g. “spr”, “Springfield, IL”, “Boise”" aria-label="Search for your hometown" aria-controls="ac-town-results">
+          <div class="ac-town-results" id="ac-town-results" role="listbox" aria-label="Matching towns"></div>
         </div>
         <div class="ac-note">Where you're from shapes your recruitment: nearby programs recruit you hardest, and your recruiting preferences decide whether home is a pull or a push.</div>
         <div class="field" style="margin-top:10px;">
@@ -176,8 +172,6 @@
         spec.first = root.querySelector('#ac-first').value.trim();
         spec.last = root.querySelector('#ac-last').value.trim();
         spec.dynName = root.querySelector('#ac-dyn').value.trim();
-        spec.hometownState = root.querySelector('#ac-state').value;
-        spec.hometownCity = root.querySelector('#ac-town').value;
         spec.major = root.querySelector('#ac-major').value;
       };
       root.querySelectorAll('#ac-gender [data-g]').forEach((b) => b.addEventListener('click', () => {
@@ -191,17 +185,37 @@
         root.querySelector('#ac-first').value = pick(spec.gender === 'W' ? D.FIRST_NAMES_W : D.FIRST_NAMES_M);
         root.querySelector('#ac-last').value = pick(D.LAST_NAMES);
       });
-      root.querySelector('#ac-state').addEventListener('change', (e) => {
-        collect();
-        spec.hometownState = e.target.value;
-        spec.hometownCity = townsFor(spec.hometownState)[0] || '';
-        renderIdentity();
+      // Hometown search: type a few letters, tap a match.
+      const searchEl = root.querySelector('#ac-town-search');
+      const resultsEl = root.querySelector('#ac-town-results');
+      const stateName = (st) => (D.STATE_NAMES || {})[st] || st;
+      const pickTown = (city, st) => {
+        spec.hometownCity = city;
+        spec.hometownState = st;
+        root.querySelector('#ac-town-picked').innerHTML = `📍 <b>${esc(city)}</b>, ${esc(stateName(st))}`;
+        searchEl.value = '';
+        resultsEl.innerHTML = '';
+      };
+      const showMatches = () => {
+        const q = searchEl.value;
+        if (!q.trim()) { resultsEl.innerHTML = ''; return; }
+        const hits = D.searchTowns ? D.searchTowns(q, 40) : [];
+        resultsEl.innerHTML = hits.length
+          ? hits.map((t) => `<button type="button" class="ac-town-hit" role="option" data-town="${esc(t.name)}" data-st="${t.state}"><b>${esc(t.name)}</b><span>${esc(stateName(t.state))} · ${t.state}</span></button>`).join('')
+          : '<div class="ac-town-none">No towns match. Try fewer letters, or add the state: “Salem, OR”.</div>';
+        resultsEl.querySelectorAll('[data-town]').forEach((b) => b.addEventListener('click', () => pickTown(b.dataset.town, b.dataset.st)));
+      };
+      searchEl.addEventListener('input', showMatches);
+      searchEl.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const first = resultsEl.querySelector('[data-town]');
+        if (first) first.click();
       });
       root.querySelector('#rand-town').addEventListener('click', () => {
-        collect();
-        spec.hometownState = pick(stateKeys);
-        spec.hometownCity = pick(townsFor(spec.hometownState));
-        renderIdentity();
+        const st = pick(stateKeys);
+        const list = D.townsFor ? D.townsFor(st).slice(0, 120) : townsFor(st).map((n) => ({ name: n }));
+        pickTown(pick(list).name, st);
       });
       wireNav(collect);
     }

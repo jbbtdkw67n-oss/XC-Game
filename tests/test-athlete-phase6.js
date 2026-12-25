@@ -73,6 +73,8 @@ async function run() {
     a.raceLog.unshift({ y: g.year, w: 5, m: 'Test Invitational', p: 1, t: 1500, d: '8k' });
     a.raceLog.unshift({ y: g.year, w: 6, m: 'Test Classic', p: 3, t: 1510, d: '8k' });
     a.raceLog.unshift({ y: g.year, w: CAL.CONFERENCE_WEEK, m: 'Test Conference', p: 12, t: 1520, d: '8k' });
+    // Only the injected term counts (a real one may already be on file).
+    AW.state(g).academics.history = AW.state(g).academics.history.filter((h) => h.level !== 'college');
     AW.state(g).academics.history.push({ y: g.year, term: 'fall', level: 'college', gpa: 3.8, credits: 15 });
     C.state(g).goalLog.push({ year: g.year - 1, key: 'develop', label: 'Develop', met: true });
     const inbox0 = g.inbox.length;
@@ -106,7 +108,10 @@ async function run() {
     s.balance = 9;
     out.coachValue = PT.summary(g).coachValue;
 
-    // The portal on your own.
+    // The portal on your own. Week 1 is roster week: closed unless you're cut.
+    out.weekOne = g.week === 1 ? P.canEnter(g) : { ok: false, closed: true };
+    while (g.week < 2) { settle(); g.advanceWeek(); }
+    settle();
     out.firstSummer = P.canEnter(g);
     while (g.week !== 8) { settle(); g.advanceWeek(); }
     out.inSeason = P.canEnter(g);
@@ -134,11 +139,14 @@ async function run() {
     out.aidNotUp = C.scholarshipPct(g) <= pct0;
     out.sameCycle = P.canEnter(g);
     // The summer after is the same offseason; the one after that is new.
-    while (g.week !== 1) { settle(); g.advanceWeek(); }
+    while (g.week !== 2) { settle(); g.advanceWeek(); }
     settle();
     out.sameSummer = P.canEnter(g);
     g.advanceWeek();
     while (g.week !== 1) { settle(); g.advanceWeek(); }
+    settle();
+    out.weekOneLater = P.canEnter(g);
+    g.advanceWeek();
     settle();
     out.summer = P.canEnter(g);
     const from = a.schoolId;
@@ -167,6 +175,7 @@ async function run() {
   ok(eng.coachValue === 9, 'saved points show as coach points');
   ok(!eng.firstSummer.ok && /season first/.test(eng.firstSummer.reason), 'no portal in your first summer: ' + JSON.stringify(eng.firstSummer));
   ok(!eng.inSeason.ok, 'no portal during the season');
+  ok(!eng.weekOne.ok && eng.weekOne.closed && !eng.weekOneLater.ok && eng.weekOneLater.closed, 'the portal is closed in Week 1 (roster week): ' + JSON.stringify([eng.weekOne, eng.weekOneLater]));
   ok(!eng.inelig.ok && !eng.noElig.ok, 'no portal while ineligible or without eligibility to use');
   ok(eng.open.ok && eng.open.window === 'offseason' && eng.open.consequences.length >= 3, 'the portal opens after nationals and spells out the cost');
   ok(eng.enter && eng.voluntary, 'you can enter on your own and get offers');

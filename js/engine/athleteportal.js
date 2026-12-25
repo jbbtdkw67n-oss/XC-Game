@@ -223,7 +223,9 @@
   function windowNow(gs) {
     const C = CAL();
     if (gs.week > C.NATIONAL_WEEK && gs.week < W() - 1) return { key: 'offseason', cycle: gs.year };
-    if (gs.week >= 1 && gs.week < C.REGULAR_SEASON_START - 1) return { key: 'summer', cycle: gs.year - 1 };
+    // The summer window matches the coaches' (it shuts after Week 3). Week 1
+    // is roster week: only a runner who is cut goes into the portal then.
+    if (gs.week >= 2 && gs.week <= C.REGULAR_SEASON_START - 1) return { key: 'summer', cycle: gs.year - 1 };
     return null;
   }
 
@@ -243,7 +245,7 @@
     const ch = ac.coach && ac.coach.change;
     if (ch && !ch.decided) return { ok: false, reason: 'Decide on your coaching change first.' };
     const win = windowNow(gs);
-    if (!win) return { ok: false, reason: `The portal opens after nationals (Weeks ${CAL().NATIONAL_WEEK + 1}-${W() - 2}) and in the summer (Weeks 1-${CAL().REGULAR_SEASON_START - 2}).` };
+    if (!win) return { ok: false, closed: true, reason: `The portal is closed. It opens after nationals (Weeks ${CAL().NATIONAL_WEEK + 1}-${W() - 2}) and in the summer (Weeks 2-${CAL().REGULAR_SEASON_START - 1}).` };
     const stop = (ac.stops || [])[ac.stops.length - 1];
     if (win.key === 'summer' && stop && stop.startYear === gs.year) return { ok: false, reason: 'You just got here. Run a season first.' };
     const need = win.key === 'offseason' ? 2 : 1;

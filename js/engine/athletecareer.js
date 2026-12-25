@@ -155,6 +155,7 @@
     }
     if (!(spec.first || '').trim() || !(spec.last || '').trim()) errors.push('Your runner needs a first and last name.');
     if (!spec.hometownState) errors.push('Pick a home state.');
+    if (!(spec.hometownCity || '').trim()) errors.push('Pick your hometown.');
     return errors;
   }
 

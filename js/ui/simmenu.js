@@ -111,10 +111,14 @@
     let raced = false;
     if (o.runRace && result.reason === 'target' && Sim().playerRacesThisWeek(game)) {
       const wk = game.week;
+      const athlete = game.isAthlete && game.isAthlete();
+      const AR = window.XCD.engine.AthleteRaces;
+      const myMeet = athlete && AR ? AR.meetThisWeek(game) : null;
       game.advanceWeek();
       result.weeks += 1;
-      const meet = game.lastPlayerMeetId && game.season && game.season.meets[game.lastPlayerMeetId];
-      raced = !!(meet && meet.week === wk && meet.results.M);
+      const meet = athlete ? myMeet : game.lastPlayerMeetId && game.season && game.season.meets[game.lastPlayerMeetId];
+      raced = !!(meet && meet.week === wk && (athlete ? UI.athleteMeetRan(game, meet) : meet.results.M));
+      if (raced && athlete) UI.state.raceMeetId = meet.id;
     }
     const all = Events().since(game, mark);
     const rolledOver = game.year > startYear;

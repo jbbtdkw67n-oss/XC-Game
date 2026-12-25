@@ -14,6 +14,60 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.7 — Athlete Career: The Senior Season, Fame & Recruiting Battles
+
+### Your high-school senior season is playable
+- A full senior fall before college: local meets, invitationals, a marquee
+  invitational, league, regionals and the state meet, then Nike Cross
+  Regionals and Nike Cross Nationals. Fields are drawn from the real
+  recruiting class (fillers round out each team). Every race uses the same
+  Race Center as college: watch it live or sim it.
+- **NXN is earned**, not handed out: qualify through your state meet and
+  Nike Cross Regionals. Schedule (with the road to NXN), Roster and Recruit
+  Rankings (national, state and regional ranks, filters by state, stars and
+  source, plus **Find me**) work like the coach screens, with your runner
+  highlighted everywhere.
+- **The state champion is whoever wins the state meet.** The title,
+  accolade and profile badge move from the class generator's pick to the
+  race winner.
+- High-school development uses the same whole-step progression as college
+  training. Your choices still help or hurt, but they are capped to the
+  range CPU runners have, so the player's runner gets no hidden edge.
+
+### Fame and social media
+- Followers grow from results: big meets, records, state titles, NXN,
+  All-American finishes and NCAA titles. Bad races, injuries and quiet
+  stretches slow growth. Generational talents and 5★ recruits start louder,
+  but 3★ and 4★ runners can become famous by winning.
+- **NIL deals are for elite athletes**: generational, 5★, or anyone whose
+  fame has earned it (the Life & NIL screen says where you stand).
+
+### Recruiting battles
+- Schools react when you announce a Top 5 and when you commit. Each
+  school's reaction depends on its prestige, roster need, relationship and
+  resources. Some raise their offer, some pull out, and some keep pursuing
+  after you commit. A pop-up shows every reaction, and each offer row
+  carries a tag.
+
+### Decisions with clear trade-offs
+- Every choice shows short (+) and (−) labels, with no hidden numbers.
+  🎲 marks a risky outcome. Dominant options were rebalanced, and your
+  personality, coach relationship and reputation shape how outcomes land.
+
+### Accomplishments, menus and coaching
+- Pop-ups for every milestone (state title, NXN, All-American, national
+  title, records), one at a time, after the race broadcast ends.
+- An athlete card in the sidebar, Race Center in the athlete menu, your
+  latest race on My Runner, and your profile shows your accolades. The same
+  player card that every runner has is one tap away.
+- The transfer portal option disappears when the window closes, and the
+  portal is closed in Week 1 unless you are cut. The coach's Portal table
+  was widened.
+- **A former runner gets their own coaching story.** "The Road to
+  Legendary" intro is only for dynasties that start as a coach. A runner
+  turned coach gets an intro built from their real career: where they ran
+  and what they won.
+
 ## Version 16.6 — Athlete Career, Phase 7: From Runner to Coach
 
 This completes Athlete Career. A runner now plays all five college seasons,
