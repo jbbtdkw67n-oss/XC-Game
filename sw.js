@@ -5,7 +5,7 @@
  * always correct; bump CACHE_VERSION whenever shipped files change to make
  * installed players pick up a new build.
  */
-const CACHE_VERSION = 'xcd-v37';
+const CACHE_VERSION = 'xcd-v38';
 
 const ASSETS = [
   './',
@@ -26,6 +26,8 @@ const ASSETS = [
   './js/data/schools-lower.js',
   './js/data/schools-meta.js',
   './js/data/geography.js',
+  './js/data/ustowns.js',
+  './js/data/highschool.js',
   './js/data/courses.js',
   './js/data/athletecareer.js',
   './js/data/athletedilemmas.js',
@@ -61,6 +63,9 @@ const ASSETS = [
   './js/engine/athletecareer.js',
   './js/engine/athleterecruiting.js',
   './js/engine/athleteweek.js',
+  './js/engine/highschool.js',
+  './js/engine/athletemilestones.js',
+  './js/engine/athleteraces.js',
   './js/engine/athletelife.js',
   './js/engine/athletecoach.js',
   './js/engine/athleteportal.js',
@@ -103,6 +108,7 @@ const ASSETS = [
   './js/ui/screens/athcoach.js',
   './js/ui/screens/athpoints.js',
   './js/ui/screens/athgrad.js',
+  './js/ui/screens/athteam.js',
   './js/main.js'
 ];
 

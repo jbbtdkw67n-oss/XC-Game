@@ -174,6 +174,47 @@
     return tile('Next Race', esc(meet.name), sub);
   }
 
+  // The next high-school meet (senior season).
+  function hsNextTile(game) {
+    const HS = window.XCD.engine.HighSchool;
+    const m = HS.upcoming(game);
+    if (!m) return tile('Next Race', '—', 'senior season complete');
+    const st = HS.meetStatus(game, m);
+    return tile('Next Race', esc(m.name), `Week ${m.week} · ${esc(st)}`);
+  }
+
+  // The most recent finish, HS or college.
+  function lastRaceTile(game) {
+    const R = window.XCD.engine.AthleteRaces;
+    const r = R && R.lastResult(game);
+    if (!r) return tile('Last Race', '—', 'no races yet');
+    const val = r.dnf ? 'DNF' : `${Utils.ordinal(r.place)}${r.field ? `<span class="tile-of"> / ${r.field}</span>` : ''}`;
+    return `<div class="stat-tile runner-last-tile clickable" data-last-race="${esc(r.meetId || '')}" title="Watch it in the Race Center">
+      <div class="label">Last Race</div><div class="value ac-tile-val">${val}</div>
+      <div class="sub">${esc(r.timeText)}${r.pb ? ' · PB' : ''} · ${esc(r.name)}${r.teamPlace ? ` · team ${Utils.ordinal(r.teamPlace)}` : ''}</div></div>`;
+  }
+
+  // The senior high-school season at a glance.
+  function hsSeasonCard(game) {
+    const HS = window.XCD.engine.HighSchool;
+    if (!HS || !HS.active(game)) return '';
+    const h = game.athleteCareer.hs;
+    const st = h.status || {};
+    const school = game.getSchool(h.schoolId);
+    const inj = HS.injury(game);
+    const lab = (v) => (v === 'team' ? '✅ with the team' : v === 'indiv' ? '✅ individual' : v === 'out' ? '— did not qualify' : 'ahead');
+    const log = (h.log || []).filter((e) => !e.sat).slice(0, 4);
+    return `<div class="card">
+      <div class="card-title"><h2>🏫 Senior Season</h2><button class="btn small" data-go="athsched">Schedule ▸</button></div>
+      <div class="ac-note">${school ? `${UI.kitSwatch(school, 12)} <strong>${esc(school.name)}</strong> · ` : ''}every race runs on the college race engine and plays in the Race Center.</div>
+      ${inj ? `<div class="ac-note" style="color:var(--danger);">🩹 Out with ${esc(inj.what || 'an injury')}: ${inj.weeks} more week${inj.weeks === 1 ? '' : 's'}.</div>` : ''}
+      <div class="attr-row"><span class="attr-name">State Championship</span><span>${lab(st.state)}</span></div>
+      <div class="attr-row"><span class="attr-name">Nike Cross Regionals</span><span>${lab(st.nxr)}</span></div>
+      <div class="attr-row"><span class="attr-name">Nike Cross Nationals</span><span>${lab(st.nxn)}</span></div>
+      ${log.length ? `<div class="ac-sub-title">Recent races</div>${log.map((e) => `<div class="attr-row"><span class="attr-name">Wk ${e.w} · ${esc(e.name)}</span><span>${e.dnf ? 'DNF' : `${Utils.ordinal(e.place)} of ${e.field} · ${window.XCD.engine.Races.formatTime(e.time)}${e.pb ? ' · PB' : ''}`}</span></div>`).join('')}` : ''}
+    </div>`;
+  }
+
   function tile(label, value, sub) {
     return `<div class="stat-tile"><div class="label">${label}</div><div class="value ac-tile-val">${value}</div><div class="sub">${sub}</div></div>`;
   }
@@ -248,10 +289,13 @@
   function raceCard(game, a) {
     const AC = window.XCD.data.ATHLETE_CAREER;
     const L = AW().state(game);
-    if (!AW().inCollege(game)) return '';
-    const school = game.getSchool(a.schoolId);
-    const coach = school && game.getCoach(school.coachId);
-    const coachPlan = coach ? window.XCD.data.racePhilosophy(coach.racePhilosophy) : null;
+    const HS = window.XCD.engine.HighSchool;
+    const hsNow = HS && HS.active(game);
+    if (!AW().inCollege(game) && !hsNow) return '';
+    const school = game.getSchool(hsNow ? HS.playerSchoolId(game) : a.schoolId);
+    const coach = school && !hsNow && game.getCoach(school.coachId);
+    const coachPlan = coach ? window.XCD.data.racePhilosophy(coach.racePhilosophy)
+      : hsNow ? window.XCD.data.racePhilosophy(HS.teamTactic(game, HS.playerSchoolId(game))) : null;
     const tendLabel = (k) => { const t = AC.RUNNING_TENDENCIES.find((x) => x.key === k); return t ? t.label : k; };
     const opts = AC.RACE_STRATEGIES.map((st) => {
       const fit = st.fits && st.fits.filter((k) => (a.tendencies || []).includes(k));
@@ -328,9 +372,12 @@
     const spot = AW().teamSpot(game);
     const s = AW().academicsSummary(game);
     const inel = s.ineligible;
+    const HSx = window.XCD.engine.HighSchool;
+    const hsNow = HSx && HSx.active(game);
     const tiles = `
-      <div class="grid cols-4" style="margin-bottom:14px;">
-        ${AW().inCollege(game) ? nextMeetTile(game, a, spot) : tile('Status', a.isRecruit ? 'Senior' : '—', 'high school')}
+      <div class="grid cols-3 runner-tiles" style="margin-bottom:14px;">
+        ${AW().inCollege(game) ? nextMeetTile(game, a, spot) : hsNow ? hsNextTile(game) : tile('Status', a.isRecruit ? 'Senior' : '—', 'high school')}
+        ${lastRaceTile(game)}
         ${spot ? tile('Team Spot', `#${spot.rank}`, spot.inTop7 ? 'in the championship Top 7' : a.injury ? `of ${spot.size} · injured, so out of the Top 7` : inel ? `of ${spot.size} · ineligible to race` : `of ${spot.size} · outside the Top 7`) : tile('Overall', Math.round(a.currentOverall), `potential ${a.potential}`)}
         ${tile('GPA', gpaTxt(s.current ?? s.cumulative), inel ? '⛔ ineligible' : s.level === 'hs' ? 'high school' : 'eligible')}
         ${tile('Morale · Fatigue', `${Math.round(a.morale)} · ${Math.round(a.fatigue || 0)}`, L.burnout >= 3 ? '🥵 burning out' : 'how you feel')}
@@ -345,7 +392,7 @@
       ${strip}
       <div class="grid cols-2">
         <div>${budgetCard(game)}${academicsCard(game, a)}</div>
-        <div>${a.isRecruit ? recruitmentCard(game) : ''}${trainingCard(game, a)}${raceCard(game, a)}${boardCard(game, spot)}${resultsCard(game, a)}</div>
+        <div>${hsSeasonCard(game)}${a.isRecruit ? recruitmentCard(game) : ''}${trainingCard(game, a)}${raceCard(game, a)}${boardCard(game, spot)}${resultsCard(game, a)}</div>
       </div>`;
   }
 
@@ -387,6 +434,7 @@
     on('[data-focus]', 'click', (b) => { AW().setTraining(game, 'own', b.dataset.focus); save(game); rerender(container); });
     on('[data-strategy]', 'click', (b) => { AW().setRaceStrategy(game, b.dataset.strategy); save(game); rerender(container); });
     on('[data-decide]', 'click', () => UI.athleteDecision(game));
+    on('[data-last-race]', 'click', (el) => { if (el.dataset.lastRace) UI.state.raceMeetId = el.dataset.lastRace; UI.navigate('racecenter'); });
     if (tab === 'week' && UI.athleteDecisionCatchUp) UI.athleteDecisionCatchUp(game);
   }
 

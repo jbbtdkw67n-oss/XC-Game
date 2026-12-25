@@ -172,8 +172,13 @@
 
   function nilFor(gs, school, rec, want, rng) {
     if (!D.divisionFor(school).nil) return 0;
+    // NIL is for the elite: 5-star and generational recruits, or a runner
+    // whose results have made them famous (they're paid like a 4-star).
+    const Life = window.XCD.engine.AthleteLife;
+    const elite = rec.generational || rec.starRating >= 5;
+    if (!elite && !(Life && Life.nilEligible && Life.nilEligible(gs))) return 0;
     const pool = (school.budget && school.budget.nil) || 0;
-    const band = R().NIL_SHARE[rec.starRating] || [0, 0];
+    const band = rec.generational ? [0.3, 0.5] : R().NIL_SHARE[elite ? rec.starRating : Math.max(4, rec.starRating)] || [0, 0];
     const share = band[0] + (band[1] - band[0]) * Utils.clamp((want - 40) / 55, 0, 1) * (0.8 + rng.next() * 0.4);
     const st = state(gs);
     const wary = st && st.decommits >= 2 ? 0.85 : 1;
@@ -404,7 +409,10 @@
       }
     }
 
-    if (week === R().NXN_DECISION_WEEK && !st.nxn) decideNxn(gs, rec, rng);
+    // With a raced senior season, NXN is earned at Nike Cross Regionals
+    // (js/engine/highschool.js); otherwise the old invitation roll.
+    const HSe = window.XCD.engine.HighSchool;
+    if (week === R().NXN_DECISION_WEEK && !st.nxn && !(HSe && HSe.active(gs))) decideNxn(gs, rec, rng);
     if (week === D.RECRUITING.SIGNING_WEEK - 1 || week === D.RECRUITING.SIGNING_WEEK) {
       // Signing-week notice (the hold itself lives in blockingDecision).
     }

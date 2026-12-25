@@ -98,21 +98,21 @@
         { label: 'Wing the exam', hint: 'Workout first', fx: { gpa: [-0.5, 1], dev: [1.05, 1], text: 'Great workout. The exam was a guessing game.' } }
       ] },
     { key: 'local_ad', icon: '🍕', title: 'A local ad', weight: 1, ignore: 1,
-      when: { level: 'college', weeks: [1, 21], minFame: 15 },
+      when: { level: 'college', weeks: [1, 21], minFame: 28, nil: true },
       text: "A pizza place near campus wants you in a TV spot. It's a half-day shoot for {deal}.",
       choices: [
         { label: 'Take the deal', hint: '{deal}, a little fame', fx: { nil: 600, fame: 3, text: 'You are now "the pizza runner" around town.' } },
         { label: 'Pass', hint: 'Keep it simple', fx: { text: 'You told them maybe after the season.' } }
       ] },
     { key: 'brand_post', icon: '📱', title: 'A sponsored post', weight: 1.1, ignore: 1,
-      when: { level: 'any', weeks: [1, 21], minFame: 8 },
+      when: { level: 'any', weeks: [1, 21], minFame: 30, nil: true },
       text: 'An energy drink brand offers {deal} for one sponsored post. Your followers might notice it is not your usual drink.',
       choices: [
         { label: 'Post it', hint: '{deal}', fx: { nil: 300, fame: 1, text: 'Easy money. A few comments called you a sellout.' } },
         { label: 'Decline', hint: 'Authenticity', fx: { fame: 1, text: 'Your followers liked that you keep it real.' } }
       ] },
     { key: 'shoe_rep', icon: '👟', title: 'Free shoes, wrong brand', weight: 1, ignore: 1,
-      when: { level: 'college', weeks: [1, 21], minFame: 20 },
+      when: { level: 'college', weeks: [1, 21], minFame: 34, nil: true },
       text: "A rival shoe company sends you free racing spikes and offers {deal} to wear them in training. Your team's apparel deal is with a different brand.",
       choices: [
         { label: 'Take the deal quietly', hint: '{deal}, risky', fx: { nil: 1500, buyIn: -4, text: 'The money is nice. The equipment manager is not thrilled.' } },
@@ -257,7 +257,7 @@
         { label: 'Write back', hint: 'Kind', fx: { morale: 2, text: 'You sent a signed photo and a note.' } }
       ] },
     { key: 'booster_gift', icon: '⌚', title: 'An alum with a gift', weight: 0.8, ignore: 1,
-      when: { level: 'college', weeks: [1, 21], minFame: 15 },
+      when: { level: 'college', weeks: [1, 21], minFame: 25 },
       text: 'An alum wants to give you a $2,000 watch "for representing {school} so well." It is not part of any NIL deal.',
       choices: [
         { label: 'Accept it', hint: 'Against the rules', fx: { money: 0, flag: 'watchGift' }, outcomes: [
@@ -435,7 +435,7 @@
             { p: 0.5, fx: { text: 'They could not prove anything.' } },
             { p: 0.5, fx: { suspend: [4, 'an honor code violation'], gpa: [-1, 3], morale: -8, fame: -4, text: 'They had the group chat. You are suspended from competition.' } }] }] }
     } },
-    { key: 'viral', icon: '🔥', title: 'Going viral', weight: 1, when: { level: 'college', weeks: [4, 15], raced: true, minFame: 5 }, stages: {
+    { key: 'viral', icon: '🔥', title: 'Going viral', weight: 1, when: { level: 'college', weeks: [4, 15], raced: true, minFame: 18 }, stages: {
       start: { title: 'Your finish goes viral', ignore: 1,
         text: 'A clip of your finish from this week has two million views. Your phone will not stop buzzing.',
         choices: [

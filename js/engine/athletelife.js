@@ -45,7 +45,7 @@
       const a = runner(gs);
       ac.social = {
         wallet: { balance: 200, earnedYear: 0, spentYear: 0, year: gs.year, tx: [], recurring: {}, last: null },
-        fame: STAR_FAME[(a && a.starRating) || 3] || 8,
+        fame: (STAR_FAME[(a && a.starRating) || 3] || 8) + (a && a.generational ? 12 : 0),
         pending: null,
         history: [],
         seen: {},
@@ -58,7 +58,18 @@
         seq: 0
       };
     }
-    return ac.social;
+    const so = ac.social;
+    if (so.followers == null) {
+      // Followers are a stock that grows with buzz (fame) and fades slowly.
+      so.followers = AC().FAME.followers(so.fame);
+      so.peakFollowers = so.followers;
+      so.momentum = 0;      // -1 (slump) .. +1 (hot streak)
+      so.lastRaceT = null;  // when you last raced
+      so.feed = [];         // the social feed: what moved your following
+      so.recent = [];       // recent race percentiles (form)
+      so.weekGain = 0;
+    }
+    return so;
   }
 
   function active(gs) {
@@ -185,6 +196,7 @@
     if (w.level && w.level !== 'any' && w.level !== lvl) return false;
     if (w.weeks && (gs.week < w.weeks[0] || gs.week > w.weeks[1])) return false;
     if (w.minFame && s.fame < w.minFame) return false;
+    if (w.nil && !nilEligible(gs)) return false; // NIL deals find only the elite
     if (w.flag && !s.flags[w.flag]) return false;
     if (w.noFlag && s.flags[w.noFlag]) return false;
     if (w.raced) {
@@ -353,7 +365,8 @@
     // 2) Money in: contract NIL (college) and brand income.
     const c = gs.athleteCareer.contract;
     if (inCollege(gs) && c && c.nil) addMoney(gs, c.nil / W(), 'NIL contract');
-    const brand = F.weeklyBrand(s.fame);
+    // Brand money only finds the elite (see nilEligible).
+    const brand = nilEligible(gs) ? F.weeklyBrand(s.fame) : 0;
     if (brand) addMoney(gs, brand, 'Brand deals');
 
     // 3) Perks and timed effects.
@@ -371,24 +384,26 @@
     }
 
     // 4) Fame: results, NXN, your social life, and a slow fade.
-    s.fame *= F.decay;
+    const HSe = window.XCD.engine.HighSchool;
+    const hurt = !!a.injury || !!(HSe && HSe.active(gs) && HSe.injury(gs));
+    s.fame *= hurt ? F.decay - 0.012 : F.decay;
     const r = a.raceLog && a.raceLog[0];
-    if (r && r.y === gs.year && r.w === gs.week && !r.dnf) {
+    if (r && r.y === gs.year && r.w === gs.week) {
       const meet = gs.season && Object.values(gs.season.meets).find((m) => m.name === r.m && m.week === r.w);
-      const big = meet && meet.type === 'national' ? 2 : meet && (meet.type === 'regional' || meet.type === 'conference' || meet.preNationals) ? 1.4 : 1;
-      if (r.p === 1) s.fame += 4 * big;
-      else if (r.p <= 5) s.fame += 1.6 * big;
-      else if (r.p <= 25) s.fame += 0.5 * big;
-      if (meet && meet.type === 'national' && r.p <= 40) s.fame += 5;
+      const big = meet && meet.type === 'national' ? 2.4 : meet && meet.preNationals ? 1.5 : meet && (meet.type === 'regional' || meet.type === 'conference') ? 1.4 : 1;
+      const field = meet && meet.results && meet.results[a.gender] ? meet.results[a.gender].finisherCount : 200;
+      onRaceResult(gs, { level: 'college', place: r.dnf ? null : r.p, field, dnf: !!r.dnf, weight: big, meet: r.m, quiet: true });
     }
     const nxn = gs.athleteCareer.recruiting && gs.athleteCareer.recruiting.nxn;
     if (nxn && nxn.place && !s.nxnFame) {
       s.nxnFame = true;
-      s.fame += nxn.place <= 10 ? 10 : nxn.place <= 40 ? 5 : 2;
+      // A raced NXN (the senior season) already counted with the result.
+      if (!nxn.real) bump(gs, nxn.place === 1 ? 16 : nxn.place <= 10 ? 10 : nxn.place <= 40 ? 5 : 2, nxn.place === 1 ? 'NXN champion: the whole running world is watching' : `${Utils.ordinal(nxn.place)} at Nike Cross Nationals`, '🇺🇸');
     }
     const L = AW() ? AW().state(gs) : null;
     if (L) s.fame += (L.budget.social - 25) * 0.03;
     s.fame = Utils.clamp(s.fame, 0, 100);
+    growFollowers(gs, s, a, hurt);
 
     // 5) A meeting the coach calls (Phase 5), a storyline stage that is
     //    due, or a new dilemma.
@@ -425,6 +440,130 @@
     } else {
       present(gs, 'dilemma', pick.key, null, rng, null);
     }
+  }
+
+  /* ---------------- fame and the following ---------------- */
+  // How fast a runner's following grows: generational talents and 5-star
+  // recruits draw eyes faster; everyone grows by winning.
+  function fameProfile(gs) {
+    const a = runner(gs);
+    const stars = (a && a.starRating) || 3;
+    const gen = !!(a && a.generational);
+    const mult = (gen ? 1.7 : 1) * ({ 5: 1.3, 4: 1.12, 3: 1, 2: 0.92, 1: 0.85 }[stars] || 1);
+    return { mult, generational: gen, stars };
+  }
+
+  function feedPush(s, gs, icon, text, delta) {
+    s.feed = s.feed || [];
+    s.feed.unshift({ y: gs.year, w: gs.week, icon, text, delta: Math.round(delta || 0) });
+    if (s.feed.length > 40) s.feed.length = 40;
+  }
+
+  // A jolt of attention: fame now, followers over the next weeks. Big
+  // moments also land new followers at once.
+  function bump(gs, fame, text, icon) {
+    const s = state(gs);
+    if (!s) return;
+    const prof = fameProfile(gs);
+    const before = s.followers;
+    // Diminishing returns: the more famous you are, the bigger the moment
+    // it takes to move the needle; high school fame tops out lower.
+    const hs = !inCollege(gs);
+    const room = Math.max(0, 1 - s.fame / (hs ? 92 : 112));
+    s.fame = Utils.clamp(s.fame + fame * (0.85 + prof.mult * 0.15) * Math.pow(room, 1.2) * (hs ? 0.8 : 1), 0, 100);
+    if (fame >= 3) {
+      const target = AC().FAME.followers(s.fame);
+      const jump = Math.max(0, target - s.followers) * Utils.clamp(fame / 30, 0.08, 0.6) * prof.mult;
+      s.followers += jump;
+      s.weekGain = (s.weekGain || 0) + jump;
+    }
+    if (s.followers > (s.peakFollowers || 0)) s.peakFollowers = s.followers;
+    if (text) feedPush(s, gs, icon || (fame >= 8 ? '🔥' : '📈'), text, s.followers - before);
+  }
+
+  // Any race, high school or college: fame from the finish, momentum from
+  // how it compared with your recent form.
+  function onRaceResult(gs, info) {
+    if (!active(gs)) return;
+    const s = state(gs);
+    s.lastRaceT = now(gs);
+    const w = info.weight || 1;
+    if (info.dnf || !info.place) {
+      s.momentum = Utils.clamp((s.momentum || 0) - 0.35, -1, 1);
+      s.fame = Utils.clamp(s.fame - 1.2 * Math.min(2, w), 0, 100);
+      feedPush(s, gs, '😶', `DNF at ${info.meet}. The comments go quiet.`, 0);
+      return;
+    }
+    const pct = info.field > 1 ? 1 - (info.place - 1) / (info.field - 1) : 1;
+    const recent = s.recent || (s.recent = []);
+    const form = recent.length ? recent.reduce((x, y) => x + y, 0) / recent.length : pct;
+    recent.unshift(pct);
+    if (recent.length > 4) recent.length = 4;
+    const diff = pct - form;
+    s.momentum = Utils.clamp((s.momentum || 0) * 0.6 + diff * 2.2 + (info.place === 1 ? 0.25 : 0), -1, 1);
+    let f = 0;
+    if (info.place === 1) f = 4 * w;
+    else if (info.place <= 3) f = 2.2 * w;
+    else if (info.place <= 5) f = 1.6 * w;
+    else if (info.place <= 15) f = 0.8 * w;
+    else if (info.place <= 25) f = 0.4 * w;
+    if (info.cr) f += 2.5 * w;
+    if (diff < -0.25) f -= Math.min(2, w); // a bad day
+    const text = info.place === 1 ? `Won ${info.meet}${info.cr ? ' in a course record' : ''}`
+      : info.place <= 5 && w >= 1.2 ? `${Utils.ordinal(info.place)} at ${info.meet}`
+        : diff < -0.25 ? `A rough day at ${info.meet} (${Utils.ordinal(info.place)})` : null;
+    if (f > 0) bump(gs, f, text, info.place === 1 ? '🏁' : '📈');
+    else {
+      s.fame = Utils.clamp(s.fame + f, 0, 100);
+      if (text) feedPush(s, gs, '📉', text, 0);
+    }
+  }
+
+  // Accomplishments are the biggest drivers of attention.
+  const MILESTONE_FAME = { 1: 1, 2: 2.5, 3: 6, 4: 12 };
+  function onMilestone(gs, m) {
+    if (!active(gs) || !m) return;
+    if (/^nxn/.test(m.key || '')) return; // NXN counted with the result
+    bump(gs, MILESTONE_FAME[m.tier || 1] || 1.5, m.title, m.icon || '🏅');
+  }
+
+  // Weekly: followers move toward what your buzz supports. Hot streaks,
+  // a big name and a social life grow it faster; injuries, slumps and
+  // weeks without racing slow it, and a fading name loses followers.
+  function growFollowers(gs, s, a, hurt) {
+    const F = AC().FAME;
+    const prof = fameProfile(gs);
+    const target = F.followers(s.fame);
+    const wk = gs.week;
+    const inSeason = wk >= 3 && wk <= 15;
+    const idle = inSeason && (s.lastRaceT == null || now(gs) - s.lastRaceT >= 3);
+    let rate = 0.16 * prof.mult * (1 + (s.momentum || 0) * 0.45);
+    if (hurt) rate *= 0.35;
+    if (idle) rate *= 0.55;
+    const before = s.followers;
+    if (target > s.followers) s.followers += (target - s.followers) * Utils.clamp(rate, 0.02, 0.5);
+    else s.followers -= (s.followers - target) * (hurt || idle ? 0.05 : 0.025);
+    s.momentum = (s.momentum || 0) * 0.85;
+    if (s.followers > (s.peakFollowers || 0)) s.peakFollowers = s.followers;
+    s.lastWeekGain = (s.weekGain || 0) + (s.followers - before);
+    s.weekGain = 0;
+    if (hurt && !s.hurtNoted) { s.hurtNoted = true; feedPush(s, gs, '🩹', 'Injured: fewer posts and slower growth until you are back racing.', 0); }
+    if (!hurt) s.hurtNoted = false;
+  }
+
+  function followerCount(gs) {
+    const s = state(gs);
+    return s ? Math.round(s.followers) : 0;
+  }
+
+  // NIL money is for the elite: 5-star and generational recruits, or
+  // anyone whose results have made them famous.
+  function nilEligible(gs) {
+    const a = runner(gs);
+    const s = state(gs);
+    if (!a || !s) return false;
+    if (a.generational || (a.starRating || 0) >= 5) return true;
+    return s.fame >= ((a.starRating || 0) >= 4 ? 30 : 42);
   }
 
   /* ---------------- the NIL shop ---------------- */
@@ -485,9 +624,15 @@
       spentYear: s.wallet.year === gs.year ? s.wallet.spentYear : 0,
       contractNil: c && c.nil ? c.nil : 0,
       weeklyContract: inCollege(gs) && c && c.nil ? Math.round(c.nil / W()) : 0,
-      brandWeekly: F.weeklyBrand(s.fame),
+      brandWeekly: nilEligible(gs) ? F.weeklyBrand(s.fame) : 0,
       fame: Math.round(s.fame),
-      followers: F.followers(s.fame),
+      followers: Math.round(s.followers),
+      peakFollowers: Math.round(s.peakFollowers || s.followers),
+      weekGain: Math.round(s.lastWeekGain || 0),
+      momentum: s.momentum || 0,
+      feed: (s.feed || []).slice(0, 12),
+      growth: fameProfile(gs),
+      nilEligible: nilEligible(gs),
       dealMult: F.dealMult(s.fame),
       tx: s.wallet.tx.slice(0, 30),
       perks: s.perks.filter((p) => p.until >= t).map((p) => {
@@ -533,7 +678,7 @@
 
   window.XCD.engine.AthleteLife = {
     state, active, processWeek, resolve, affordable, pendingView, storiesView, markShown,
-    buy, shopStatus, summary, addMoney, dealAmount,
+    buy, shopStatus, summary, addMoney, dealAmount, onRaceResult, onMilestone, followers: followerCount, fameProfile, nilEligible,
     gradeMod, devMod, injMod, raceMult, summerMod, isSuspended,
     _present: present, _applyFx: applyFx, _fill: fill
   };

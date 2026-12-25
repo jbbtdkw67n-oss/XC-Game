@@ -73,6 +73,8 @@ async function run() {
     a.raceLog.unshift({ y: g.year, w: 5, m: 'Test Invitational', p: 1, t: 1500, d: '8k' });
     a.raceLog.unshift({ y: g.year, w: 6, m: 'Test Classic', p: 3, t: 1510, d: '8k' });
     a.raceLog.unshift({ y: g.year, w: CAL.CONFERENCE_WEEK, m: 'Test Conference', p: 12, t: 1520, d: '8k' });
+    // Only the injected term counts (a real one may already be on file).
+    AW.state(g).academics.history = AW.state(g).academics.history.filter((h) => h.level !== 'college');
     AW.state(g).academics.history.push({ y: g.year, term: 'fall', level: 'college', gpa: 3.8, credits: 15 });
     C.state(g).goalLog.push({ year: g.year - 1, key: 'develop', label: 'Develop', met: true });
     const inbox0 = g.inbox.length;

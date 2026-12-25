@@ -56,6 +56,9 @@
   // True when the player's team has a meet in the current week — the same
   // test the ⏩ Sim to Race button uses (framework.js).
   Sim.playerRacesThisWeek = function (game) {
+    // Athlete Career: the runner's own meets (high school or college).
+    const AR = window.XCD.engine.AthleteRaces;
+    if (AR && game.isAthlete && game.isAthlete()) return AR.racesThisWeek(game);
     const s = game.season;
     if (!s) return false;
     const wk = game.week;
@@ -67,6 +70,8 @@
 
   // The next week (after this one) in which the player's team races, or null.
   Sim.nextRaceWeek = function (game) {
+    const AR = window.XCD.engine.AthleteRaces;
+    if (AR && game.isAthlete && game.isAthlete()) return AR.nextRaceWeek(game);
     const s = game.season;
     if (!s) return null;
     for (let w = game.week + 1; w <= C.WEEKS_PER_YEAR; w++) {

@@ -397,16 +397,10 @@
       if (b.social >= 40) a.fatigue = Utils.clamp((a.fatigue || 0) + 1.5, 0, 100);
       L.bond = Utils.clamp(L.bond + (b.social - 25) * 0.08, 0, 100);
       if (L.bond > 70 && b.social >= 30 && rng.bool(0.04) && (a.leadership ?? 50) < 95) a.leadership = (a.leadership ?? 50) + 1;
-    } else {
-      // High school: no college training plan; extra running still builds
-      // the engine a little before campus.
-      const p = Utils.clamp((b.running - 15) / 120, 0, 0.45);
-      if (rng.bool(p)) {
-        const keys = ['vo2Max', 'lactateThreshold', 'runningEconomy', 'stamina', 'speed'];
-        const k = rng.choice(keys);
-        if (a[k] < Math.min(95, (a.potential || 70))) { a[k] += 1; a.recalculateOverall && a.recalculateOverall(); }
-      }
     }
+    // High school: development, fitness, fatigue and injuries come from the
+    // same weekly function every high-school recruit runs through
+    // (HighSchool.developWeek); the time budget only shapes its inputs.
     // Spring running share feeds the summer.
     if (gs.week > CAL().NATIONAL_WEEK) { L.springRun.sum += b.running; L.springRun.n += 1; }
 
