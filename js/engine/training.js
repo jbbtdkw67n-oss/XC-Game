@@ -1522,6 +1522,7 @@
   // Would this week's miles + plan count as the season's taper?
   function isTaperWeek(mileage, chronic, planMeta) {
     if (planMeta && planMeta.downWeek) return false; // a down week saves the peak
+    if (planMeta && planMeta.holdPeak) return false; // a CPU round between championships (see processWeek)
     return mileage <= (chronic || mileage) * TAPER_RATIO && (planMeta.qualityDays || 0) >= 1;
   }
 
@@ -2206,6 +2207,13 @@
         // Periodization fit (Update 6): does this week's plan match the phase?
         baseMeta.phaseFit = !!(phase.fit && phase.fit(baseMeta));
         if (playerPlans && downWeekStatus(gameState, gender).active) baseMeta.downWeek = true;
+        // A CPU staff's championship rounds are a race-week trim, not the
+        // taper: the peak comes from the planned taper week alone. The rounds
+        // run the plan's raw number while the squad's chronic volume was built
+        // toward each runner's ideal, so the cut read as a taper and spent the
+        // peak a round early (Conference instead of the Nationals target).
+        if (!playerPlans && gameState.week >= CAL.CONFERENCE_WEEK && gameState.week <= CAL.NATIONAL_WEEK &&
+            !(peak && gameState.week === peak.taperWeek)) baseMeta.holdPeak = true;
         const culture = squadCulture(gameState, school, gender, coach);
         school.chemistry[gender] = culture.chemistry;
         // In season, who's racing: the coach's Top 7 earns the bond, the rest
@@ -2235,6 +2243,7 @@
             // runner back from injury on a reduced load (Update 25).
             meta = planMetaFor(plan, 'reduced');
             meta.phaseFit = baseMeta.phaseFit;
+            meta.holdPeak = baseMeta.holdPeak;
           }
           const miles = mileageFor(gameState, school, gender, athlete, coach);
           const mMeta = mileageMeta(miles, athlete.chronicMileage, athlete);
