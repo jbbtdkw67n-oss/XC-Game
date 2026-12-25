@@ -741,6 +741,7 @@
     { id: 'athlife', label: 'Life & NIL', icon: '💸', group: 'week', mobile: true, short: 'Life' },
     { id: 'athcoach', label: 'Coach', icon: '🧢', group: 'week' },
     { id: 'athpoints', label: 'Dynasty Points', icon: '⭐', group: 'week' },
+    { id: 'athgrad', label: 'Graduation', icon: '🎓', group: 'week' },
     { id: 'inbox', label: 'Inbox', icon: '📥', group: 'week' },
     { id: 'news', label: 'News', icon: '📰', group: 'league', mobile: true, short: 'News' },
     { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league', short: 'Polls' },
@@ -756,8 +757,12 @@
   UI.navItemsFor = (game) => {
     if (!(game && game.isAthlete && game.isAthlete())) return NAV_ITEMS;
     // Recruitment is a senior-fall screen: gone once the runner enrolls.
-    const phase = (game.athleteCareer || {}).phase;
-    return phase === 'recruiting' || phase === 'signed' ? ATHLETE_NAV_ITEMS : ATHLETE_NAV_ITEMS.filter((n) => n.id !== 'athrecruit');
+    const ac = game.athleteCareer || {};
+    const phase = ac.phase;
+    // Graduation appears once coaching offers exist (Phase 7).
+    return ATHLETE_NAV_ITEMS.filter((n) =>
+      (n.id !== 'athrecruit' || phase === 'recruiting' || phase === 'signed') &&
+      (n.id !== 'athgrad' || !!ac.graduation));
   };
 
   // Items split into their sections, in menu order (empty sections dropped).
@@ -848,6 +853,10 @@
     if (athleteMode && !navItems.some((n) => n.id === UI.state.currentScreen) &&
         !(UI.ATHLETE_EXTRA_SCREENS || []).includes(UI.state.currentScreen)) {
       UI.state.currentScreen = 'athlete';
+    }
+    // A runner who became a coach (Phase 7) leaves the runner screens behind.
+    if (!athleteMode && UI.ATHLETE_NAV_ITEMS.some((n) => n.id === UI.state.currentScreen && n.id.startsWith('ath'))) {
+      UI.state.currentScreen = 'dashboard';
     }
     const school = game.getPlayerSchool();
     const runner = athleteMode ? game.getPlayerAthlete() : null;
@@ -1054,5 +1063,7 @@
     // First-season tutorial (Update 15): the intro story for a brand-new
     // dynasty, then one-time tip banners per screen for season one only.
     if (UI.tutorial) UI.tutorial.onShellRender(game, wrapper);
+    // Athlete Career walkthrough and the runner-turned-coach intro (Phase 7).
+    if (UI.athleteTutorial) UI.athleteTutorial.onShellRender(game, wrapper);
   };
 })();

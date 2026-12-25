@@ -337,7 +337,7 @@
       </div>`;
     const life = window.XCD.engine.AthleteLife;
     const decision = UI.athleteDecisionCard ? UI.athleteDecisionCard(game) : '';
-    const strip = (UI.athleteLifeStrip ? UI.athleteLifeStrip(game) : '') + (UI.athleteCoachStrip ? UI.athleteCoachStrip(game) : '') + (UI.athletePointsStrip ? UI.athletePointsStrip(game) : '');
+    const strip = (UI.athleteGradCard ? UI.athleteGradCard(game) : '') + (UI.athleteLifeStrip ? UI.athleteLifeStrip(game) : '') + (UI.athleteCoachStrip ? UI.athleteCoachStrip(game) : '') + (UI.athletePointsStrip ? UI.athletePointsStrip(game) : '');
     const sus = life && life.isSuspended(game, a) ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ Suspended</h2></div><div>${esc(life.summary(game).suspension.reason)}: you can't race for ${life.summary(game).suspension.weeks} more week${life.summary(game).suspension.weeks === 1 ? '' : 's'}.</div></div>` : '';
     return `
       ${sus}${decision}
@@ -356,7 +356,9 @@
     if (!a) {
       container.innerHTML = `${UI.screenTitle('My Runner')}
         <div class="card"><h2>Your running career is over</h2>
-        <div style="color:var(--text-dim);">${ac.phase === 'graduated' ? 'Your eligibility is used up and you have graduated. The move into coaching is built in a later phase of Athlete Career.' : 'Your runner went unsigned and left the sport.'}</div></div>`;
+        <div style="color:var(--text-dim);">${ac.phase === 'graduated' ? 'Your eligibility is used up and you have graduated. Choose your first coaching job to carry the dynasty on.' : 'Your runner went unsigned and left the sport.'}</div>
+        ${ac.phase === 'graduated' && ac.graduation ? '<button class="btn primary" data-go="athgrad" style="margin-top:10px;">🎓 Coaching offers</button>' : ''}</div>`;
+      container.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => UI.navigate(b.dataset.go)));
       return;
     }
     const hold = window.XCD.engine.AthleteCareer.blockingDecision(game);

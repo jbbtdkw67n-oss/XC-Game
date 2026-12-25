@@ -342,6 +342,7 @@
       // a successor coach is created inside the same dynasty. Null for
       // pre-Update-15 saves — they never see it.
       this.tutorial = null;
+      this.athleteTutorial = null; // Athlete Career walkthrough (Phase 7)
 
       // Groundwork (Code Review Oct 2026): difficulty sliders / flags (all
       // neutral by default — see engine/settings.js), the machine-readable
@@ -705,12 +706,16 @@
       if (this.isAthlete() && window.XCD.engine.AthleteCoach) window.XCD.engine.AthleteCoach.processWeek(this, rng);
       // Athlete Career: dynasty points for what you accomplished this week.
       if (this.isAthlete() && window.XCD.engine.AthletePoints) window.XCD.engine.AthletePoints.processWeek(this);
+      // Athlete Career: coaching offers in the final season (Phase 7).
+      if (this.isAthlete() && window.XCD.engine.AthleteGrad) window.XCD.engine.AthleteGrad.processWeek(this);
 
       this.week += 1;
       if (this.week > WEEKS_PER_YEAR) {
         this.week = 1;
         this.year += 1;
         this.rolloverYear();
+        // Athlete Career: a graduate becomes an assistant coach (Phase 7).
+        if (this.isAthlete() && window.XCD.engine.AthleteGrad) window.XCD.engine.AthleteGrad.afterRollover(this);
         // Athlete Career: a coaching change at the carousel opens a decision.
         if (this.isAthlete() && window.XCD.engine.AthleteCoach) window.XCD.engine.AthleteCoach.afterRollover(this);
         if (Events) Events.emit(this, 'season:started', { year: this.year });
@@ -1029,6 +1034,7 @@
         week1: this.week1,
         // First-season tutorial state (Update 15).
         tutorial: this.tutorial || null,
+        athleteTutorial: this.athleteTutorial || null,
         // Custom League (Update 13): the imported spec that renamed divisions,
         // added conferences, and set meet/award names. Re-applied on load.
         customLeague: this.customLeague || null,
@@ -1185,6 +1191,7 @@
       gs.coachFollowers = obj.coachFollowers || null;
       // Tutorial state (Update 15): null for older saves — never shown to them.
       gs.tutorial = obj.tutorial || null;
+      gs.athleteTutorial = obj.athleteTutorial || null;
       // Saves from before the Week 1 administrative phase are grandfathered:
       // the in-progress season's checklist counts as complete (its schedule
       // still locks normally once Week 1 passes).

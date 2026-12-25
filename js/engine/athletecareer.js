@@ -321,6 +321,9 @@
     const AR = window.XCD.engine.AthleteRecruiting;
     const rec = AR ? AR.blockingDecision(gs) : null;
     if (rec) return rec;
+    const Grad = window.XCD.engine.AthleteGrad;
+    const grad = Grad ? Grad.blockingDecision(gs) : null;
+    if (grad) return grad;
     const Coach = window.XCD.engine.AthleteCoach;
     return Coach ? Coach.blockingDecision(gs) : null;
   }

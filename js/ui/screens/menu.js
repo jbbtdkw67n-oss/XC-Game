@@ -72,6 +72,8 @@
         world,
         customLeague: customLeagueSpec
       });
+      // The Athlete Career walkthrough is offered on the first screen.
+      game.athleteTutorial = { pending: true };
       UI.state.game = game;
       UI.state.currentScreen = 'athlete';
       try { await window.XCD.engine.SaveManager.autoSave(game); } catch (err) { /* best-effort */ }

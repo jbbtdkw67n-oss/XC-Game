@@ -14,6 +14,84 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.6 — Athlete Career, Phase 7: From Runner to Coach
+
+This completes Athlete Career. A runner now plays all five college seasons,
+graduates, and carries the same dynasty on as an assistant coach.
+
+### Athlete Career at a glance
+
+Start a new game with **New Athlete Career** and create a high school
+senior. Then:
+
+1. **Senior fall:** you get recruited (Top 5, official visits, Nike Cross
+   Nationals, Signing Day in Week 19).
+2. **Five college seasons:**
+   - Split each week's time between training, school, social life and rest.
+   - Follow (or don't follow) the coach's plan, and pick a race strategy.
+   - Make the choices in Life & NIL.
+   - Work on your relationship with your coach.
+   - Spend or save dynasty points.
+   - Use the transfer portal when you need to.
+3. **Graduation:** take an assistant coaching job and keep playing as a
+   coach, in the same world.
+
+### Graduation
+
+- **Offers:** after nationals in your final season (the week after,
+  Week 16), programs offer you a job as an **assistant coach** (recruiting
+  coordinator). They reach the Inbox and a new **Graduation** screen.
+  - **Your alma mater always offers.** If you transferred, every school
+    you ran for does.
+  - **The rest depend on your alma mater's prestige, not your times.**
+    They come from programs in any division, from a little above your best
+    alma mater's prestige down to about 20 points below it.
+  - Each offer shows the head coach (and their ratings and training
+    philosophy), the program tier and the recruiting budget.
+- **The Graduation screen** sums up your running career and lists the
+  offers. You also pick your **coaching identity**: an archetype (Recruiter,
+  Developer, Tactician or Players Coach), a training philosophy and a race
+  philosophy.
+- **Deadline:** you must choose before the year rolls over; the last week
+  waits on it. You can change your choice until then.
+
+### Becoming a coach
+
+At the rollover your runner graduates into the record books, and you
+become that program's assistant coach:
+
+- **Ratings start at the standard levels for a new assistant coach:** 50s
+  across the board, 64 in your archetype's rating, at least 58 in
+  recruiting, and reputation 12.
+- **Saved points carry over:** every unspent athlete dynasty point becomes
+  one coach dynasty point (1 for 1). Spent points don't.
+- **You stay you:** your name, look and hometown carry over, and your last
+  school becomes your alma mater.
+- **A fresh start in the same world:** the previous assistant moves on. A
+  new coaching career, Week 1 checklist and recruiting board begin.
+- **A short intro** explains the assistant's job.
+
+### Your running career lives on
+
+- **The alumni ledger** always keeps your runner, whatever the honors.
+- **History → My Career** opens with a **Running Career** section: schools,
+  years, peak overall, races, wins, honors and points carried. It opens the
+  runner's profile.
+- **Your coach card** shows a "Former runner" line with your schools, years
+  and major honors. The line stays when you eventually retire and a
+  successor takes over.
+
+### Tutorial
+
+A new Athlete Career offers a short, skippable walkthrough:
+
+- My Runner and your weekly time
+- Recruitment
+- Life & NIL
+- Your coach and the portal
+- Dynasty Points
+- Where the career leads
+
 ## Version 16.5 — Athlete Career, Phase 6: Dynasty Points and the Transfer Portal
 
 Your runner now earns dynasty points for what they accomplish, and can enter

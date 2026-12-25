@@ -1449,6 +1449,8 @@
       hometown: old.hometown || '',
       almaMater: old.almaMater || '',
       retiredYear: year,
+      // Athlete Career: a coach who started as your runner keeps that record.
+      formerRunner: old.formerRunner ? JSON.parse(JSON.stringify(old.formerRunner)) : null,
       dynastyCareer: JSON.parse(JSON.stringify(gameState.career))
     });
     // The tutorial belongs to the dynasty's first coach alone (Update 15):

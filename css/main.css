@@ -2892,3 +2892,18 @@ td.num.neg { color: var(--danger); }
   .ac-pt-buy { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; min-width: 0; }
   .ac-pt-buy .ac-why { max-width: none; }
 }
+
+/* ---------- Athlete Career, Phase 7: graduation into coaching ---------- */
+.ac-grad-recap .ac-tile-val { font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+.ac-grad-intro { border-color: var(--accent); background: var(--accent-soft); }
+.ac-grad-offer { margin-bottom: 12px; }
+.ac-grad-offer.chosen { border-color: var(--success); box-shadow: 0 0 0 1px var(--success) inset; }
+.ac-grad-chosen { display: inline-block; margin-top: 8px; }
+.ac-grad-archs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ac-grad-arch { display: flex; flex-direction: column; gap: 3px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.ac-grad-arch input { position: absolute; opacity: 0; pointer-events: none; }
+.ac-grad-arch.active { border-color: var(--accent); background: var(--accent-soft); }
+.ac-grad-card { margin-bottom: 14px; }
+@media (max-width: 600px) {
+  .ac-grad-archs { grid-template-columns: 1fr; }
+}

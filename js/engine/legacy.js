@@ -171,7 +171,8 @@
     // The ledger remembers genuine careers, not every all-conference
     // season: All-Americans, champions, generational talents, repeat
     // all-conference runners, and prolific winners.
-    const notable = athlete.generational ||
+    // Athlete Career: the player's own runner is always remembered.
+    const notable = athlete.isPlayerAthlete || athlete.generational ||
       (hy.allAmerican && hy.allAmerican.length) ||
       (hy.natChamp && hy.natChamp.length) ||
       (hy.confChamp && hy.confChamp.length) ||

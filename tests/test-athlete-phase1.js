@@ -108,6 +108,11 @@ async function run() {
   ok(/−4/.test(cost), 'flaws must refund points in the breakdown: ' + cost);
   await page.click('#btn-next');
   await page.waitForSelector('#sidebar');
+  // Phase 7: a new runner is offered the Athlete Career walkthrough.
+  await page.waitForSelector('#atut-skip');
+  await page.click('#atut-skip');
+  await page.waitForTimeout(80);
+  ok(!(await page.$('#tutorial-overlay')), 'skipping the athlete walkthrough closes it');
 
   // ---- 2) The new Athlete dynasty ----
   const g1 = await page.evaluate(() => {

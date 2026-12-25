@@ -53,6 +53,8 @@ node tests/test-athlete-phase3.js  # Athlete Career Phase 3: season-performance 
 node tests/test-athlete-phase4.js  # Athlete Career Phase 4: 40 dilemmas and 10 storylines (romance included), NIL wallet and shop, fame, suspensions, decision pop-up and Life & NIL screen
 node tests/test-athlete-phase5.js  # Athlete Career Phase 5: coach relationship (drivers and effects), 10 talks and 10 meetings, goals and scholarship, coaching change -> stay or transfer portal (offseason and summer moves, withdraw, deadline), Coach screen
 node tests/test-athlete-phase6.js  # Athlete Career Phase 6: dynasty points (earning once per accomplishment, escalating cost, potential ceilings, saved as coach points), voluntary transfer portal (windows, once per offseason, costs, fit, division filter, moves), Dynasty Points screen
+node tests/test-athlete-phase7.js  # Athlete Career Phase 7: graduation offers (alma mater always, prestige band), the choice and its hold, becoming an assistant coach (standard ratings, saved points 1:1), running career in history and the coach card, the coaching intro and athlete walkthrough
+node tests/test-athlete-soak.js    # Athlete Career soak: three full careers (stay, transfer, non-alma-mater job) into a coach season, with weekly invariants and save round-trips
 ```
 
 Each script prints `PASS` or `FAIL` with details and exits non-zero on failure.

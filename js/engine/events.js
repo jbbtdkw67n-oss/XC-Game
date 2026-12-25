@@ -273,6 +273,16 @@
       title: p.why === 'withdrew' ? 'Out of the portal' : 'The portal window closed',
       body: `You stay at ${p.school}.${p.lost ? ` Your scholarship was cut by ${p.lost}%: that money went to someone else while you were in the portal.` : ''}`
     }),
+    'athlete:coachingOffers': (p) => ({
+      priority: 3, screen: 'athgrad', icon: '🎓',
+      title: 'Coaching offers are in',
+      body: `${p.count} programs want you on staff as an assistant coach after you graduate${p.alma.length ? `, including ${p.alma.join(' and ')}` : ''}. Choose one before the year ends.`
+    }),
+    'athlete:coaching': (p) => ({
+      priority: 3, screen: 'dashboard', icon: '🧢',
+      title: `Welcome to the staff at ${p.school}`,
+      body: `You are an assistant coach now: you run recruiting, the head coach runs training and races.${p.points ? ` Your ${p.points} saved dynasty point${p.points === 1 ? '' : 's'} carried over to your coach ratings.` : ''}`
+    }),
     'athlete:points': (p) => ({
       priority: 1, screen: 'athpoints', icon: '⭐',
       title: `+${p.pts} dynasty point${p.pts === 1 ? '' : 's'}`,
