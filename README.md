@@ -14,6 +14,71 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.1 — Athlete Career, Phase 2: Your Senior-Fall Recruitment
+
+Your runner's recruitment is now fully playable, from the first phone call to
+Signing Day.
+
+- **Programs reach out across the fall, from all three divisions.** Who calls
+  depends on:
+  - **Your level:** would you crack their lineup next year?
+  - **Realism, both ways:** a small school rarely chases a star, and a power
+    rarely calls a runner it doesn't need.
+  - **Where you're from:** DII and DIII programs recruit regionally, and a
+    school near home always has a shot.
+  - **Your recruiting preferences and tendencies:** a high-mileage program
+    wants a High-Mileage Runner, a sit-and-kick team wants a Kicker, and so on.
+
+  A 5★ hears from 30 to 40 programs, nearly all of them DI. A 2★ hears mostly
+  from smaller DI, DII and DIII programs.
+- **Every offer is a full pitch:**
+  - **NIL money:** DI only, a share of the program's NIL pool.
+  - **Aid:** a full or partial scholarship, a preferred walk-on spot, or a
+    DIII roster spot.
+  - **Your projected depth-chart spot and role:** front-runner, scoring five,
+    varsity seven, varsity contender or development.
+  - **The program:** the coach's training and race philosophies, the team's
+    prestige and poll rank, and the distance from home.
+- **The school pitch.** Click any school for:
+  - the offer;
+  - why they want you;
+  - the coach and their philosophies;
+  - next year's depth chart with you slotted in;
+  - a breakdown of how the school matches each of your priorities.
+
+  Some scores stay hidden until you visit: development until you meet the
+  coach, culture until you run or go out with the team.
+- **Your Top 10.** Order it yourself or auto-fill it by fit.
+  - Schools on the list push harder and offer sooner.
+  - From Week 8, schools left off it cool off and can pull their offers.
+  - **Announce** it, once every three weeks: listed schools get fired up and
+    the rest back off.
+- **Official visits:** five per fall, one per week.
+  - Pick three of eight activities: meet the coach, run with the team, a
+    night out, tour the facilities, sit in on a class, meet the NIL
+    collective, explore the town, or a film session.
+  - Your personality changes how each one lands.
+  - You leave with a visit grade and new information. A great weekend can
+    bring an offer on the spot, and the collective can raise your NIL number.
+- **Commit, flip and decommit.**
+  - Committing sends most other schools away. A few keep calling to flip you.
+  - Visiting elsewhere while committed strains the commitment.
+  - Programs remember: a second decommitment usually costs that offer and
+    lowers NIL numbers everywhere.
+- **Nike Cross Nationals.** NXN regionals settle the field in Week 12: every
+  5★ qualifies and some 4★ runners do. You race in Nationals week, and your
+  place, time and the top 10 open in a pop-up. An All-American run makes a
+  4★ a 5★ and brings calls from the big programs.
+- **Signing Day.** The week holds until you commit. When it advances you sign
+  your letter of intent (pop-up included), your offer becomes your contract,
+  and you enroll next season as a freshman with five seasons of eligibility.
+  No one reaches Signing Day empty-handed: if you're short on offers late in
+  the fall, walk-on and roster-spot programs near home step in.
+- **Recruitment screen.** It shows your status, a Signing Day countdown, your
+  offers, your official visits, NXN, your Top 10, the offers table,
+  interested programs and a timeline. My Runner shows a summary. Offers,
+  pulled offers, NXN, flip calls and Signing Day land in the Inbox.
+
 ## Version 16.0 — Athlete Career, Phase 1: Create Your Runner
 
 A new way to play: start as a high-school senior, run five college seasons,
@@ -57,8 +122,8 @@ the foundation and the runner creator.
   and development type, priorities, and the schools showing interest. The
   menu is runner-only: My Runner, Inbox, News, Rankings, History, Course
   Records, World, Settings and Save/Load.
-- **Signing Day hold.** In this phase the week and the sim pause at Signing
-  Day. Offers, visits, your top ten, NXN and committing come in Phase 2.
+- **Signing Day hold.** The week and the sim pause at Signing Day until you
+  commit (see Phase 2).
 - **Under the hood.** Every screen and engine path that assumed a player
   school is now safe without one. Saves carry the Athlete role and the career
   state.

@@ -336,5 +336,71 @@
 
   AC.byKey = (list, key) => list.find((x) => x.key === key) || null;
 
+  /* ================================================================ *
+   * Phase 2: senior-fall recruiting
+   * ================================================================ */
+  AC.RECRUITING = {
+    MAX_VISITS: 5,              // official visits in the fall
+    TOP10_SIZE: 10,
+    NXN_DECISION_WEEK: 12,      // NXN regionals settle who's invited
+    NXN_FIELD: 200,
+    FALLBACK_WEEK: 14,          // a runner short on offers hears from walk-on programs
+    // Schools that contact a runner across the fall, by star rating.
+    CONTACT_TARGET: { 5: 34, 4: 25, 3: 17, 2: 11, 1: 7 },
+    // The program level a runner at each star rating "belongs" at. A school
+    // far below it knows it's a long shot and rarely reaches out.
+    STAR_PRESTIGE: { 5: 84, 4: 72, 3: 58, 2: 46, 1: 36 },
+    // Share of a program's NIL pool offered, by star rating [min, max].
+    NIL_SHARE: { 5: [0.16, 0.34], 4: [0.06, 0.14], 3: [0.012, 0.04], 2: [0, 0.008], 1: [0, 0] }
+  };
+
+  // The role a projected depth-chart spot implies.
+  AC.depthRole = (spot) => spot <= 3 ? { key: 'front', label: 'Front-runner', desc: 'A top-3 runner from day one: you lead the team.' }
+    : spot <= 5 ? { key: 'scorer', label: 'Scoring five', desc: 'You score for the team in your first season.' }
+    : spot <= 7 ? { key: 'varsity', label: 'Varsity seven', desc: 'You race the championship lineup as a freshman.' }
+    : spot <= 10 ? { key: 'contender', label: 'Varsity contender', desc: 'You race every regular meet and fight for a top-7 spot.' }
+    : { key: 'depth', label: 'Development', desc: 'You race the regular season and build toward the varsity.' };
+
+  // Official-visit activities: pick three per visit. `pref` is the recruiting
+  // preference the activity speaks to (it weights the visit grade); `reveals`
+  // is what you learn about the program that you couldn't see from home.
+  AC.VISIT_ACTIVITIES = [
+    { key: 'coach', icon: '🧑‍🏫', label: 'Sit down with the head coach', pref: 'development', reveals: 'development',
+      desc: 'Hear the plan for you, straight from the coach. Learn how well they really develop runners.' },
+    { key: 'teamrun', icon: '🏃', label: 'Run with the team', pref: 'culture', reveals: 'culture',
+      desc: 'A morning run with your future teammates. See the culture and where you\'d fit.' },
+    { key: 'nightout', icon: '🌙', label: 'Night out with the team', pref: 'culture', reveals: 'culture',
+      desc: 'Dinner and a night with the team. Social runners love it; quiet ones may not.' },
+    { key: 'facilities', icon: '🏟️', label: 'Tour the facilities', pref: 'facilities', reveals: 'facilities',
+      desc: 'Weight room, training center, recovery and the home course.' },
+    { key: 'classes', icon: '📚', label: 'Sit in on a class in your major', pref: 'academics', reveals: 'academics',
+      desc: 'Meet a professor and see what your major is like here.' },
+    { key: 'nil', icon: '💵', label: 'Meet the NIL collective', pref: 'nil', reveals: 'nil',
+      desc: 'Talk money. A program that really wants you may raise its NIL number.' },
+    { key: 'campus', icon: '🗺️', label: 'Explore campus and town', pref: 'location', reveals: 'location',
+      desc: 'Walk the town, feel the weather, and picture living here.' },
+    { key: 'meet', icon: '🎥', label: 'Film session and race plan', pref: 'championships', reveals: 'championships',
+      desc: 'Watch race film with the staff and hear how they plan to win titles.' }
+  ];
+  AC.VISIT_PICKS = 3;
+  // Personality tendencies that change how an activity lands (score points).
+  AC.VISIT_PERSONALITY = {
+    social: { nightout: 15, teamrun: 5 },
+    introverted: { nightout: -15, campus: 6, classes: 5 },
+    academic: { classes: 15 },
+    competitive: { meet: 10, teamrun: 6 },
+    coachable: { coach: 10 },
+    independent: { coach: -6 },
+    rebellious: { coach: -8, nightout: 8 },
+    disciplined: { nightout: -6, facilities: 6 },
+    laidback: { nightout: 8, meet: -5 },
+    hardworking: { facilities: 8, teamrun: 5 },
+    leader: { teamrun: 6 },
+    risktaker: { nightout: 6 }
+  };
+  AC.gradeFor = (score) => score >= 90 ? 'A+' : score >= 83 ? 'A' : score >= 77 ? 'A−' : score >= 72 ? 'B+'
+    : score >= 66 ? 'B' : score >= 61 ? 'B−' : score >= 56 ? 'C+' : score >= 50 ? 'C' : score >= 44 ? 'C−'
+    : score >= 36 ? 'D' : 'F';
+
   D.ATHLETE_CAREER = AC;
 })();

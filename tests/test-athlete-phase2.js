@@ -1,0 +1,258 @@
+// Athlete Career, Phase 2: senior-fall recruiting.
+// Verifies:
+//   - Programs reach out and offer across the fall, from more than one
+//     division, scaled by star rating (a 5★ hears from far more programs
+//     than a 2★, and from bigger ones); every runner reaches Signing Day
+//     with at least one offer
+//   - Every offer carries NIL (DI only), a scholarship / walk-on / roster
+//     spot that fits the division, a projected depth-chart spot and role,
+//     the coach's philosophies, the team's standing and the distance home
+//   - Top 10: schools on it gain interest, announcing it boosts them and
+//     cools the rest, and late in the fall schools left off can pull offers
+//   - Official visits: three activities, a grade, revealed info, rising
+//     interest, a raised NIL number, a five-visit limit, one per week
+//   - Commit / flip / decommit, with programs remembering decommitments
+//   - Signing Day holds until the runner commits, then signs them with the
+//     contract, and they enroll as a freshman with five seasons
+//   - NXN: a 5★ qualifies and gets a place, time and result pop-up; a 2★
+//     doesn't race
+//   - The Recruitment screen, school pitch, visit modal and pop-ups render
+//     through the real UI; the state survives a save round-trip
+const { chromium } = require('playwright');
+const { wireErrors, launchOpts, pinRandom } = require('./helpers');
+
+async function run() {
+  const browser = await chromium.launch(launchOpts());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  wireErrors(page, errors);
+  const fails = [];
+  const ok = (c, m) => { if (!c) fails.push(m); };
+  page.setDefaultTimeout(600000);
+  await pinRandom(page, 2024);
+  await page.goto('file://' + require('path').resolve(__dirname, '../index.html'));
+
+  // ---- 1) A full fall at several star levels (engine) ----
+  const falls = await page.evaluate(() => {
+    const X = window.XCD, AR = X.engine.AthleteRecruiting, AC = X.engine.AthleteCareer;
+    const out = {};
+    for (const [stars, st, seed] of [[5, 'CO', 41], [4, 'PA', 42], [2, 'KS', 43], [1, 'WY', 44]]) {
+      const spec = AC.defaultSpec();
+      spec.stars = stars; spec.hometownState = st; spec.hometownCity = X.data.REAL_TOWNS[st][0];
+      spec.potential = Math.max(60, AC.previewRatings(spec).overall + 10); spec.sandbox = true;
+      const g = X.engine.GameState.newGame({ athleteSpec: spec, seed });
+      const errs = [];
+      while (g.week < X.data.RECRUITING.SIGNING_WEEK) {
+        try { g.advanceWeek(); } catch (e) { errs.push(e.message); break; }
+      }
+      const s = AR.state(g);
+      const offs = AR.offers(g).filter((o) => !o.s.pulled);
+      const divs = new Set(Object.keys(s.schools).map((sid) => g.getSchool(sid).division || 'DI'));
+      const bad = [];
+      offs.forEach(({ school, s: rs }) => {
+        const o = rs.offer;
+        const div = school.division || 'DI';
+        if (div !== 'DI' && o.nil) bad.push('NIL outside DI: ' + school.name);
+        if (div === 'DIII' && o.scholarship.type !== 'roster') bad.push('DIII scholarship: ' + school.name);
+        if (div !== 'DIII' && o.scholarship.type === 'roster') bad.push('roster spot outside DIII: ' + school.name);
+        if (!(o.spot >= 1) || !o.role || !o.trainingPhilosophy || !o.racePhilosophy || !(o.distance >= 0)) bad.push('missing offer detail: ' + school.name);
+        if (o.scholarship.type === 'scholarship' && !(o.scholarship.pct > 0 && o.scholarship.pct <= 100)) bad.push('bad pct');
+      });
+      const prestige = offs.length ? Math.round(offs.reduce((t, o) => t + o.school.prestige, 0) / offs.length) : 0;
+      out[stars] = {
+        contacts: Object.keys(s.schools).length, offers: offs.length, divs: [...divs], prestige,
+        nil: Math.max(0, ...offs.map((o) => o.s.offer.nil || 0)), bad: bad.slice(0, 3), errs,
+        nxn: s.nxn ? { invited: s.nxn.invited, place: s.nxn.place, time: s.nxn.time } : null,
+        hold: !!AC.blockingDecision(g)
+      };
+    }
+    return out;
+  });
+  for (const s of [5, 4, 2, 1]) {
+    const f = falls[s];
+    ok(!f.errs.length, `${s}★ fall must not throw: ${f.errs}`);
+    ok(f.offers >= 1, `${s}★ reaches Signing Day with an offer: ${JSON.stringify(f)}`);
+    ok(!f.bad.length, `${s}★ offers are well formed: ${f.bad}`);
+    ok(f.hold, `${s}★ uncommitted runner is held at Signing Day`);
+  }
+  ok(falls[5].contacts > falls[2].contacts && falls[5].offers > falls[2].offers, 'a 5★ hears from more programs than a 2★: ' + JSON.stringify([falls[5], falls[2]]));
+  ok(falls[5].prestige > falls[2].prestige + 10, '5★ offers come from bigger programs: ' + falls[5].prestige + ' vs ' + falls[2].prestige);
+  ok(falls[5].nil > 10000, '5★ gets real NIL money: ' + falls[5].nil);
+  ok(falls[5].offers >= 15 && falls[4].offers >= 8, 'top recruits collect many offers: ' + falls[5].offers + '/' + falls[4].offers);
+  ok(new Set([...falls[4].divs, ...falls[2].divs, ...falls[1].divs]).size >= 2, 'contacts come from more than one division');
+  ok(falls[5].nxn && falls[5].nxn.invited && falls[5].nxn.place >= 1 && /\d+:\d\d/.test(falls[5].nxn.time), '5★ races NXN: ' + JSON.stringify(falls[5].nxn));
+  ok(!falls[2].nxn || !falls[2].nxn.invited, '2★ does not race NXN');
+
+  // ---- 2) Top 10, visits, commit, decommit, signing (engine) ----
+  const flow = await page.evaluate(() => {
+    const X = window.XCD, AR = X.engine.AthleteRecruiting, AC = X.engine.AthleteCareer;
+    const spec = AC.defaultSpec(); spec.stars = 4; spec.sandbox = true; spec.potential = 82;
+    spec.personality = ['social'];
+    const g = X.engine.GameState.newGame({ athleteSpec: spec, seed: 77 });
+    const out = {};
+    while (g.week < 6) g.advanceWeek();
+    const st = AR.state(g);
+    const ids = Object.keys(st.schools);
+    // Top 10 raises interest; announcing helps listed schools and cools the rest.
+    const listed = ids.slice(0, 4);
+    AR.setTop10(g, listed.concat(['nope', listed[0]]));
+    out.top10Clean = st.top10.length === 4;
+    const offList = ids.find((sid) => !listed.includes(sid));
+    const before = { on: st.schools[listed[2]].want, off: offList ? st.schools[offList].want : null };
+    out.announced = AR.announceTop10(g);
+    out.announceAgain = AR.announceTop10(g);
+    out.annOn = st.schools[listed[2]].want > before.on || before.on >= 90;
+    out.annOff = offList ? st.schools[offList].want < before.off || before.off === 0 : true;
+    // Visits.
+    const visitable = ids.filter((sid) => AR.canVisit(g, sid).ok);
+    out.visitable = visitable.length;
+    const v1 = visitable[0];
+    const w0 = st.schools[v1].want;
+    const r = AR.visit(g, v1, ['coach', 'teamrun', 'nil']);
+    out.visit = r.ok && r.acts.length === 3 && /^[A-F]/.test(r.grade) && r.acts.every((a) => a.line);
+    out.revealed = !!(st.schools[v1].revealed.development && st.schools[v1].revealed.culture);
+    out.wantUp = st.schools[v1].want > w0 || w0 >= 99;
+    out.twoInWeek = AR.canVisit(g, visitable[1]).ok;
+    out.badPicks = AR.visit(g, visitable[1], ['coach']).ok;
+    out.again = AR.canVisit(g, v1).ok;
+    // The visit limit.
+    let used = st.visitsUsed;
+    for (const sid of visitable.slice(1)) {
+      if (used >= 5) break;
+      st.visitWeek = null; // pretend a new week
+      if (AR.visit(g, sid, ['facilities', 'campus', 'classes']).ok) used++;
+    }
+    st.visitWeek = null;
+    const extra = ids.find((sid) => !st.schools[sid].visit && (st.schools[sid].offer || st.schools[sid].want >= 50));
+    out.limit = st.visitsUsed === 5 && (!extra || !AR.canVisit(g, extra).ok);
+    // Commit / flip / decommit.
+    while (AR.liveOffers(g).length < 3 && g.week < 17) g.advanceWeek();
+    const live = AR.liveOffers(g);
+    out.noOfferCommit = AR.commit(g, ids.find((sid) => !st.schools[sid].offer) || 'x').ok;
+    out.commit = AR.commit(g, live[0]).ok && g.world.recruits[g.playerAthleteId].committedTo === live[0] && st.top10[0] === live[0];
+    out.flip = AR.commit(g, live[1]).ok && st.committedTo === live[1] && st.decommits === 1;
+    out.decommit = AR.decommit(g).ok && st.decommits === 2 && !!st.schools[live[1]].pulled;
+    out.pulledCommit = AR.commit(g, live[1]).ok;
+    // Signing Day: held until committed, then signed.
+    while (g.week < X.data.RECRUITING.SIGNING_WEEK) g.advanceWeek();
+    out.held = !!AC.blockingDecision(g);
+    const pick = AR.liveOffers(g)[0];
+    out.lastCommit = AR.commit(g, pick).ok;
+    out.released = !AC.blockingDecision(g);
+    g.advanceWeek();
+    out.signed = !!(st.signed && st.signed.schoolId === pick) && g.athleteCareer.phase === 'signed' && !!g.athleteCareer.contract;
+    out.contract = g.athleteCareer.contract && g.athleteCareer.contract.scholarship.label;
+    // Round-trip the save mid-offseason.
+    const g2 = X.engine.GameState.fromJSON(JSON.parse(JSON.stringify(g.toJSON())));
+    out.roundTrip = g2.athleteCareer.recruiting.signed.schoolId === pick && Object.keys(g2.athleteCareer.recruiting.schools).length === Object.keys(st.schools).length;
+    while (g.week !== 1) g.advanceWeek();
+    const a = g.getPlayerAthlete();
+    out.enrolled = a && a.schoolId === pick && a.classYear === 'Freshman' && a.eligibilityRemaining === 5 && g.athleteCareer.phase === 'college';
+    return out;
+  });
+  ok(flow.top10Clean, 'top 10 drops unknown and duplicate schools');
+  ok(flow.announced && !flow.announceAgain, 'announce works once per three weeks');
+  ok(flow.annOn && flow.annOff, 'announcing boosts listed schools and cools the rest');
+  ok(flow.visitable >= 1 && flow.visit, 'an official visit runs three activities with a grade');
+  ok(flow.revealed && flow.wantUp, 'a visit reveals hidden info and raises interest');
+  ok(!flow.twoInWeek && !flow.badPicks && !flow.again, 'one visit a week, three picks, no repeat visits');
+  ok(flow.limit, 'five official visits at most');
+  ok(!flow.noOfferCommit && flow.commit, 'commit needs an offer and works');
+  ok(flow.flip && flow.decommit && !flow.pulledCommit, 'flip and decommit, and a second decommitment costs the offer: ' + JSON.stringify(flow));
+  ok(flow.held && flow.lastCommit && flow.released, 'Signing Day holds until a commitment');
+  ok(flow.signed && flow.contract, 'signing records the contract: ' + flow.contract);
+  ok(flow.roundTrip, 'recruiting state survives a save round-trip');
+  ok(flow.enrolled, 'enrolls as a freshman with five seasons at the signed school');
+
+  // ---- 3) Late-fall pulls for schools left off the Top 10 ----
+  const pulls = await page.evaluate(() => {
+    const X = window.XCD, AR = X.engine.AthleteRecruiting, AC = X.engine.AthleteCareer;
+    const spec = AC.defaultSpec(); spec.stars = 4; spec.sandbox = true; spec.potential = 82;
+    const g = X.engine.GameState.newGame({ athleteSpec: spec, seed: 88 });
+    while (g.week < 8) g.advanceWeek();
+    const st = AR.state(g);
+    const offered = AR.liveOffers(g);
+    AR.setTop10(g, offered.slice(0, 5));
+    const outside = offered.slice(5);
+    outside.forEach((sid) => { st.schools[sid].want = 30; });
+    for (let i = 0; i < 6; i++) g.advanceWeek();
+    return { outside: outside.length, pulled: outside.filter((sid) => st.schools[sid].pulled).length, kept: offered.slice(0, 5).filter((sid) => !st.schools[sid].pulled).length };
+  });
+  ok(pulls.outside === 0 || pulls.pulled >= 1, 'cooling schools left off the top 10 pull offers: ' + JSON.stringify(pulls));
+  ok(pulls.kept === 5 || pulls.outside === 0, 'top-10 schools keep their offers: ' + JSON.stringify(pulls));
+
+  // ---- 4) The UI ----
+  await page.evaluate(() => {
+    const X = window.XCD;
+    const spec = X.engine.AthleteCareer.defaultSpec();
+    spec.stars = 5; spec.potential = 90; spec.sandbox = true;
+    const g = X.engine.GameState.newGame({ athleteSpec: spec, seed: 31 });
+    X.ui.state.game = g; X.ui.state.currentScreen = 'athrecruit';
+    while (g.week < 9) g.advanceWeek();
+    X.ui.renderShell();
+  });
+  const nav = await page.$$eval('#sidebar [data-nav]', (els) => els.map((e) => e.dataset.nav));
+  ok(nav.includes('athrecruit'), 'Recruitment is in the athlete nav: ' + nav);
+  ok(await page.$('.ac-offers'), 'Recruitment shows the offers table');
+  await page.click('#t10-auto');
+  ok((await page.$$('[data-t10-rm]')).length >= 3, 'auto-fill builds a top 10');
+  await page.click('[data-t10-down="0"]');
+  await page.click('#t10-announce');
+  await page.click('.ac-offers [data-pitch]');
+  await page.waitForSelector('.ac-pitch-head');
+  ok(await page.$('.ac-offer-box'), 'the pitch shows the offer');
+  await page.click('#p-visit');
+  await page.waitForSelector('[data-act]');
+  for (const k of ['coach', 'nightout', 'nil']) await page.click(`[data-act="${k}"]`);
+  await page.click('#v-go');
+  await page.waitForSelector('#v-done');
+  ok(await page.$eval('.ac-grade', (e) => /^[A-F]/.test(e.textContent)), 'the visit shows a grade');
+  await page.click('#v-done');
+  // Advance through NXN with the button; the result pops up.
+  let sawNxn = false;
+  for (let i = 0; i < 10; i++) {
+    const modal = await page.$('#active-modal');
+    if (modal) {
+      const txt = await modal.textContent();
+      if (/Nike Cross Nationals/.test(txt)) sawNxn = true;
+      await page.click('#active-modal [data-modal-close]');
+    }
+    await page.click('#btn-advance-week');
+    await page.waitForTimeout(80);
+  }
+  ok(sawNxn, 'the NXN result pops up after the race');
+  // Signing Day through the UI.
+  await page.evaluate(() => {
+    const g = window.XCD.ui.state.game;
+    while (g.week < window.XCD.data.RECRUITING.SIGNING_WEEK) g.advanceWeek();
+    window.XCD.ui.navigate('athrecruit');
+  });
+  ok(await page.$('.ac-hold'), 'Signing Day shows the hold card');
+  await page.click('#btn-advance-week');
+  ok(await page.evaluate(() => window.XCD.ui.state.game.week) === 19, 'advance is held at Signing Day');
+  await page.evaluate(() => window.XCD.ui.navigate('athrecruit'));
+  await page.click('[data-commit]');
+  await page.click('#do-commit');
+  await page.click('#btn-advance-week');
+  await page.waitForTimeout(150);
+  const popup = await page.$eval('#active-modal', (e) => e.textContent).catch(() => '');
+  ok(/You signed with/.test(popup), 'the signing pop-up opens: ' + popup.slice(0, 80));
+  await page.click('#active-modal [data-modal-close]').catch(() => {});
+  // After enrollment, Recruitment leaves the menu.
+  await page.evaluate(() => {
+    const g = window.XCD.ui.state.game;
+    while (g.week !== 1) g.advanceWeek();
+    window.XCD.ui.renderShell();
+  });
+  const nav2 = await page.$$eval('#sidebar [data-nav]', (els) => els.map((e) => e.dataset.nav));
+  ok(!nav2.includes('athrecruit'), 'Recruitment leaves the nav once enrolled');
+
+  ok(!errors.length, 'no page errors: ' + errors.slice(0, 3).join(' | '));
+  await browser.close();
+  if (fails.length) {
+    console.log('FAIL\n - ' + fails.join('\n - '));
+    process.exit(1);
+  }
+  console.log('PASS athlete phase 2');
+}
+run().catch((e) => { console.error(e); process.exit(1); });

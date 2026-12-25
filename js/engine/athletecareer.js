@@ -302,29 +302,20 @@
         gs.logNews(`${a.fullName} arrives on campus at ${school ? school.name : 'school'} as a ${a.classYear.toLowerCase()}.`);
       }
       ac.phase = 'college';
+      if (ac.recruiting && ac.recruiting.signed) ac.recruiting.signed.seen = true;
     } else if (!a && !(gs.world.recruits || {})[gs.playerAthleteId]) {
       ac.phase = ac.phase === 'college' ? 'graduated' : 'unsigned';
     }
   }
 
   /*
-   * A decision that must be made before the week can advance, or null.
-   * Phase 1: the recruitment holds at Signing Day; the choice itself (offers,
-   * visits, your top ten, committing) is built in Phase 2.
+   * A decision that must be made before the week can advance, or null:
+   * Signing Day, until the runner commits (js/engine/athleterecruiting.js).
    */
   function blockingDecision(gs) {
     if (!gs || !gs.isAthlete || !gs.isAthlete()) return null;
-    const ac = gs.athleteCareer;
-    if (!ac || ac.phase !== 'recruiting') return null;
-    const rec = (gs.world.recruits || {})[gs.playerAthleteId];
-    if (rec && !rec.committedTo && gs.week >= D.RECRUITING.SIGNING_WEEK) {
-      return {
-        key: 'signingDay',
-        title: 'Signing Day',
-        body: 'Your recruitment pauses here. Choosing your school (offers, visits, your top ten and committing) is the next phase of Athlete Career.'
-      };
-    }
-    return null;
+    const AR = window.XCD.engine.AthleteRecruiting;
+    return AR ? AR.blockingDecision(gs) : null;
   }
 
   function has(athlete, key) {

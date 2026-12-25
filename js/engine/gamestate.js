@@ -666,6 +666,9 @@
 
       // Recruiting: AI schools work their boards, recruits decide.
       window.XCD.engine.Recruiting.processWeek(this, rng);
+      // Athlete Career: the runner's own recruitment (offers, visits, NXN,
+      // signing) rides on top of the shared recruiting economy.
+      if (this.isAthlete()) window.XCD.engine.AthleteRecruiting.processWeek(this, rng);
 
       // Race day: every meet in the country runs this week's races.
       const meetBefore = this.season && this.season.playerMeetByWeek[this.week];
@@ -753,7 +756,10 @@
       // Auto Recruiting: the CPU already worked the board this week.
       if (this.recruiting.auto || this.isAthlete()) this.weeklyFlow.recruitingDone = true;
 
-      if (Events && this.week === D.RECRUITING.SIGNING_WEEK) {
+      if (Events && this.isAthlete() && this.week === D.RECRUITING.SIGNING_WEEK &&
+          window.XCD.engine.AthleteRecruiting.active(this)) {
+        Events.emit(this, 'athlete:signingDay', { offers: window.XCD.engine.AthleteRecruiting.liveOffers(this).length });
+      } else if (Events && this.week === D.RECRUITING.SIGNING_WEEK) {
         const offered = Object.values(this.world.recruits || {}).filter((r) => !r.signed &&
           r.interests && r.interests[this.playerSchoolId] && r.interests[this.playerSchoolId].offered).length;
         Events.emit(this, 'recruit:signingDay', { offered });

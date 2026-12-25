@@ -26,34 +26,25 @@
     }).join('');
   }
 
-  function recruitmentCard(game, rec) {
-    const ids = Object.keys(rec.interests || {}).filter((sid) => game.getSchool(sid));
-    const rows = ids.map((sid) => ({ sid, st: rec.interests[sid], school: game.getSchool(sid) }))
-      .sort((x, y) => (y.st.offered ? 1 : 0) - (x.st.offered ? 1 : 0) ||
-        ((y.st.interest || 0) + (y.st.relationship || 0)) - ((x.st.interest || 0) + (x.st.relationship || 0)))
-      .slice(0, 12);
-    const offers = ids.filter((sid) => rec.interests[sid].offered).length;
-    const RE = window.XCD.engine.Recruiting;
+  function recruitmentCard(game) {
+    const AR = window.XCD.engine.AthleteRecruiting;
+    const st = AR.state(game);
+    if (!st) return '';
+    const offers = AR.offers(game).filter((o) => !o.s.pulled);
+    const committed = st.committedTo && game.getSchool(st.committedTo);
+    const signed = st.signed && game.getSchool(st.signed.schoolId);
+    const top = st.top10.slice(0, 3).map((sid) => game.getSchool(sid)).filter(Boolean);
+    const best = offers.slice().sort((a, b) => (b.s.offer.nil || 0) - (a.s.offer.nil || 0))[0];
+    const weeks = window.XCD.data.RECRUITING.SIGNING_WEEK - game.week;
     return `
       <div class="card">
-        <div class="card-title"><h2>🎯 Your Recruitment</h2><span class="soft-chip">${ids.length} school${ids.length === 1 ? '' : 's'} interested · ${offers} offer${offers === 1 ? '' : 's'}</span></div>
-        ${rows.length ? `
-        <div class="table-wrap"><table class="data">
-          <thead><tr><th>School</th><th>Div</th><th>Prestige</th><th>Their interest</th><th>Relationship</th><th>Distance</th><th>Offer</th></tr></thead>
-          <tbody>
-            ${rows.map(({ sid, st, school }) => `<tr>
-              <td>${esc(school.name)}</td>
-              <td>${esc(school.division || 'DI')}</td>
-              <td>${UI.ratingBadge(school.prestige)}</td>
-              <td>${Math.round(st.interest || 0)}</td>
-              <td>${Math.round(st.relationship || 0)}</td>
-              <td>${rec.hometownState === 'INT' ? '—' : Math.round(RE.distanceMiles(rec.hometownState, school.state)) + ' mi'}</td>
-              <td>${st.offered ? '<b style="color:var(--success);">✓ Offered</b>' : '—'}</td>
-            </tr>`).join('')}
-          </tbody>
-        </table></div>`
-        : '<div style="color:var(--text-dim);">No college programs have reached out yet. Staffs build their boards in the first weeks of the fall; strong races and a high star rating get you noticed sooner.</div>'}
-        <div class="ac-note" style="margin-top:8px;">Coming next in Athlete Career: official visits, your own top ten, NIL offers, Nike Cross Nationals and committing to your school.</div>
+        <div class="card-title"><h2>🎯 Your Recruitment</h2><button class="btn small primary" data-go="athrecruit">Open Recruitment</button></div>
+        <div class="attr-row"><span class="attr-name">Status</span><span>${signed ? `✍️ Signed with <b>${esc(signed.name)}</b>` : committed ? `🤝 Committed to <b>${esc(committed.name)}</b>` : '🔓 Uncommitted'}</span></div>
+        <div class="attr-row"><span class="attr-name">Offers</span><span>${offers.length}${best && best.s.offer.nil ? ` · top NIL $${best.s.offer.nil.toLocaleString()} (${esc(best.school.name)})` : ''}</span></div>
+        <div class="attr-row"><span class="attr-name">Top 3</span><span>${top.length ? top.map((s) => esc(s.name)).join(', ') : 'not set'}</span></div>
+        <div class="attr-row"><span class="attr-name">Official visits</span><span>${st.visitsUsed} of ${window.XCD.data.ATHLETE_CAREER.RECRUITING.MAX_VISITS}</span></div>
+        ${signed ? '' : `<div class="attr-row"><span class="attr-name">Signing Day</span><span>${weeks > 0 ? `in ${weeks} week${weeks === 1 ? '' : 's'}` : 'this week'}</span></div>`}
+        ${st.nxn && st.nxn.place ? `<div class="attr-row"><span class="attr-name">NXN</span><span>${Utils.ordinal(st.nxn.place)} of ${st.nxn.field} · ${esc(st.nxn.time)}</span></div>` : ''}
       </div>`;
   }
 
@@ -86,7 +77,7 @@
 
     container.innerHTML = `
       ${UI.screenTitle('My Runner', Utils.formatDate(game.week, game.year))}
-      ${hold ? `<div class="card ac-hold"><h2>✋ ${esc(hold.title)}</h2><div>${esc(hold.body)}</div></div>` : ''}
+      ${hold ? `<div class="card ac-hold"><div class="card-title"><h2>✋ ${esc(hold.title)}</h2>${hold.screen ? `<button class="btn small primary" data-go="${hold.screen}">Go</button>` : ''}</div><div>${esc(hold.body)}</div></div>` : ''}
       <div class="card ac-hero">
         <div class="ac-hero-face">${UI.avatar(a, { size: 96, outfit: 'jersey' })}</div>
         <div class="ac-hero-body">
@@ -130,7 +121,7 @@
         </div>
       </div>
 
-      ${a.isRecruit ? recruitmentCard(game, a) : ''}
+      ${a.isRecruit ? recruitmentCard(game) : ''}
 
       <div class="card">
         <div class="card-title"><h2>🎓 What You Want in a School</h2></div>
@@ -147,6 +138,7 @@
         ${ac.stops.map((s) => `<div class="attr-row"><span class="attr-name">${s.startYear}</span><span>${esc(s.school)} (${esc(s.division)})</span></div>`).join('')}
         <div class="attr-row"><span class="attr-name">Races</span><span>${(a.careerStats && a.careerStats.races) || 0} · ${(a.careerStats && a.careerStats.wins) || 0} wins</span></div>
       </div>` : ''}`;
+    container.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => UI.navigate(b.dataset.go)));
   }
 
   UI.screens.athlete = { render };

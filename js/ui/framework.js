@@ -737,6 +737,7 @@
   // training, recruiting board, staff, schedule): the CPU runs your team.
   const ATHLETE_NAV_ITEMS = [
     { id: 'athlete', label: 'My Runner', icon: '🏃', group: 'week', mobile: true, short: 'Me' },
+    { id: 'athrecruit', label: 'Recruitment', icon: '🎯', group: 'week', mobile: true, short: 'Offers' },
     { id: 'inbox', label: 'Inbox', icon: '📥', group: 'week' },
     { id: 'news', label: 'News', icon: '📰', group: 'league', mobile: true, short: 'News' },
     { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league', mobile: true, short: 'Polls' },
@@ -749,7 +750,12 @@
   UI.NAV_GROUPS = NAV_GROUPS;
   UI.NAV_ITEMS = NAV_ITEMS;
   UI.ATHLETE_NAV_ITEMS = ATHLETE_NAV_ITEMS;
-  UI.navItemsFor = (game) => (game && game.isAthlete && game.isAthlete() ? ATHLETE_NAV_ITEMS : NAV_ITEMS);
+  UI.navItemsFor = (game) => {
+    if (!(game && game.isAthlete && game.isAthlete())) return NAV_ITEMS;
+    // Recruitment is a senior-fall screen: gone once the runner enrolls.
+    const phase = (game.athleteCareer || {}).phase;
+    return phase === 'recruiting' || phase === 'signed' ? ATHLETE_NAV_ITEMS : ATHLETE_NAV_ITEMS.filter((n) => n.id !== 'athrecruit');
+  };
 
   // Items split into their sections, in menu order (empty sections dropped).
   function navSections(items) {
@@ -811,6 +817,8 @@
    * to look over the results. Never over a race broadcast.
    */
   function offerJobsAfter(game, cutToRace) {
+    // Athlete Career: NXN results and Signing Day open as pop-ups.
+    if (UI.athletePopups && UI.athletePopups(game)) return true;
     if (!UI.jobOffersPending || !UI.jobOffersPending(game)) return false;
     if (cutToRace && UI.state.currentScreen === 'racecenter') return false;
     return UI.maybeShowJobOffers(game);
@@ -880,7 +888,7 @@
               <strong>${Utils.formatDate(game.week, game.year)}</strong>
               <span class="phase-pill">${game.seasonPhase}</span>
             </div>
-            ${athleteMode ? `<div class="flow-steps athlete-flow"><span class="flow-step current">${runner && runner.isRecruit ? '🎓 Senior fall · recruitment' : '🏃 College runner'}</span></div>` : (() => {
+            ${athleteMode ? `<div class="flow-steps athlete-flow"><span class="flow-step current">${(game.athleteCareer || {}).phase === 'signed' ? '✍️ Signed · enrolls next season' : runner && runner.isRecruit ? '🎓 Senior fall · recruitment' : '🏃 College runner'}</span></div>` : (() => {
               const f = game.weeklyFlow || { trainingConfirmed: false, recruitingDone: false };
               const step = !f.trainingConfirmed ? 1 : !f.recruitingDone ? 2 : 3;
               const cls = (n, done) => `flow-step ${done ? 'done' : step === n ? 'current' : ''}`;
@@ -965,7 +973,7 @@
       const hold = athleteMode && AthleteCareer.blockingDecision(game);
       if (hold) {
         UI.toast(`${hold.title}: ${hold.body}`, 'error', 5200);
-        UI.navigate('athlete');
+        UI.navigate(hold.screen || 'athlete');
         return;
       }
       if (!flow.trainingConfirmed) {

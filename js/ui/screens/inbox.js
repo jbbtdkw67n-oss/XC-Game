@@ -49,7 +49,7 @@
     // decision is one that holds the week.
     if (game.isAthlete && game.isAthlete()) {
       const hold = window.XCD.engine.AthleteCareer.blockingDecision(game);
-      if (hold) out.push({ key: 'athlete-' + hold.key, icon: '✋', title: hold.title, body: hold.body, go: 'athlete', cta: 'My Runner' });
+      if (hold) out.push({ key: 'athlete-' + hold.key, icon: '✋', title: hold.title, body: hold.body, go: hold.screen || 'athlete', cta: 'Recruitment' });
       return out;
     }
     const school = UI.homeSchool(game);

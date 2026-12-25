@@ -181,6 +181,37 @@
       title: `Promotion offer: head coach at ${p.name}`,
       body: 'You now out-rate your head coach — the athletic director offers you the job. It is on the job offers board.'
     }),
+    // Athlete Career: the runner's recruitment.
+    'athlete:offer': (p) => ({
+      priority: 2, screen: 'athrecruit', icon: '🎓',
+      title: `Offer: ${p.school}`,
+      body: `${p.division} · ${p.scholarship}${p.nil ? ` · $${Number(p.nil).toLocaleString()} NIL` : ''}${p.onVisit ? ' (offered on your visit)' : ''}`
+    }),
+    'athlete:offerPulled': (p) => ({
+      priority: 2, screen: 'athrecruit', icon: '🚫',
+      title: `${p.school} pulls its offer`,
+      body: `They ${p.reason || 'moved on'}.`
+    }),
+    'athlete:nxnInvite': (p) => ({
+      priority: 2, screen: 'athlete', icon: '👟',
+      title: p.invited ? 'You qualified for Nike Cross Nationals' : 'No NXN this year',
+      body: p.invited ? 'You race the best high-school runners in the country in Nationals week.' : 'You came up short at NXN regionals. College coaches still saw your fall.'
+    }),
+    'athlete:flipPitch': (p) => ({
+      priority: 1, screen: 'athrecruit', icon: '📞',
+      title: `${p.school} is still calling`,
+      body: 'They want to flip your commitment.'
+    }),
+    'athlete:signingDay': (p) => ({
+      priority: 3, screen: 'athrecruit', icon: '✍️',
+      title: 'Signing Day is this week',
+      body: p.offers ? `Commit to one of your ${p.offers} offer${p.offers === 1 ? '' : 's'} before the week advances.` : 'Commit to a school before the week advances.'
+    }),
+    'athlete:signed': (p) => ({
+      priority: 2, screen: 'athlete', icon: '✍️',
+      title: `Signed with ${p.school}`,
+      body: 'Your National Letter of Intent is in. You enroll next season.'
+    }),
     'career:fired': () => ({
       priority: 3, screen: 'jobs', icon: '🚪',
       title: 'You have been let go',
