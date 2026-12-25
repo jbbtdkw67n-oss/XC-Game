@@ -207,6 +207,32 @@
       title: 'Signing Day is this week',
       body: p.offers ? `Commit to one of your ${p.offers} offer${p.offers === 1 ? '' : 's'} before the week advances.` : 'Commit to a school before the week advances.'
     }),
+    'athlete:grades': (p) => ({
+      priority: p.warn ? 3 : 1, screen: 'athlete', icon: p.warn ? '⚠️' : '📚',
+      title: `${p.kind}: ${p.gpa != null ? p.gpa.toFixed(2) : '—'} (${p.letter})`,
+      body: p.warn ? 'That is close to (or under) the 2.0 you need to stay eligible. Shift time to academics.' : 'Your grades are in good shape.'
+    }),
+    'athlete:ineligible': (p) => ({
+      priority: 3, screen: 'athlete', icon: '📚',
+      title: 'Academically ineligible',
+      body: `${p.reason}. You can't race until ${p.until}.`
+    }),
+    'athlete:reinstated': (p) => ({
+      priority: 2, screen: 'athlete', icon: '✅',
+      title: 'Eligible again',
+      body: `${p.why}. You're cleared to race.`
+    }),
+    'athlete:lineup': (p) => ({
+      priority: 2, screen: 'athlete', icon: p.made ? '🏁' : '🧢',
+      title: p.made ? 'You made the championship Top 7' : 'You missed the championship Top 7',
+      body: p.ineligible ? 'You are academically ineligible for the championships.' : p.injured ? 'You are injured for the championships.'
+        : p.made ? `You're #${p.rank} on the season board. Conference, regionals and nationals are next.` : `You're #${p.rank} on the season board. Only the top seven race the championships.`
+    }),
+    'athlete:burnout': () => ({
+      priority: 2, screen: 'athlete', icon: '🥵',
+      title: 'Burning out',
+      body: 'Weeks with no time off are wearing you down. Give yourself some social time.'
+    }),
     'athlete:signed': (p) => ({
       priority: 2, screen: 'athlete', icon: '✍️',
       title: `Signed with ${p.school}`,

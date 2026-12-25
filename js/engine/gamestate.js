@@ -303,7 +303,7 @@
         mileageOverrides: {}, // athleteId -> weekly miles (30-120)
         // Race-day Top 7 per squad (Update 24): the Highest Overall preset
         // or a custom lineup the coach picked on the Roster screen.
-        lineup: { M: { mode: 'overall', ids: [] }, W: { mode: 'overall', ids: [] } },
+        lineup: { M: { mode: 'season', ids: [], v: 2 }, W: { mode: 'season', ids: [], v: 2 } },
         downWeek: { M: null, W: null }, lastDownWeek: {}
       };
 
@@ -697,6 +697,8 @@
       // Training & development: every athlete in the world trains,
       // develops, fatigues, and risks injury.
       window.XCD.engine.Training.processWeek(this, rng);
+      // Athlete Career: the runner's week (time budget, grades, social life).
+      if (this.isAthlete() && window.XCD.engine.AthleteWeek) window.XCD.engine.AthleteWeek.processWeek(this, rng);
 
       this.week += 1;
       if (this.week > WEEKS_PER_YEAR) {
@@ -935,7 +937,7 @@
         if (!this.world.athletes[id]) delete this.training.mileageOverrides[id];
       });
       // Graduates and departed transfers drop out of a custom Top 7; the
-      // open spots fill by overall until the coach picks again.
+      // open spots fill from the season board until the coach picks again.
       const mine = this.getPlayerSchool();
       Object.entries(this.training.lineup || {}).forEach(([g, lu]) => {
         const roster = mine ? (g === 'M' ? mine.rosterM : mine.rosterW) : [];
@@ -1146,7 +1148,7 @@
         overrides: savedTraining.overrides || {},
         mileage: savedTraining.mileage || { M: D.MILEAGE.DEFAULT.M, W: D.MILEAGE.DEFAULT.W },
         mileageOverrides: savedTraining.mileageOverrides || {},
-        lineup: savedTraining.lineup || { M: { mode: 'overall', ids: [] }, W: { mode: 'overall', ids: [] } },
+        lineup: savedTraining.lineup || { M: { mode: 'season', ids: [], v: 2 }, W: { mode: 'season', ids: [], v: 2 } },
         // The Down Week (user request): this week's flag + the cooldown clock.
         downWeek: savedTraining.downWeek || { M: null, W: null },
         lastDownWeek: savedTraining.lastDownWeek || {}

@@ -464,10 +464,13 @@
     let buried = false, benched = false;
     if (!a.injury && a.currentOverall > 45) {
       if (school.id === gameState.playerSchoolId && Races && Races.playerLineup) {
-        const ids = Races.playerLineup(gameState, a.gender).ids;
+        const lu = Races.playerLineup(gameState, a.gender);
+        const ids = lu.ids;
         if (!ids.includes(a.id)) {
           buried = true;
-          benched = ids.some((id) => { const t = gameState.getAthlete(id); return t && t.currentOverall < a.currentOverall; });
+          // Benched: the coach hand-picked lower-rated runners over them. A
+          // runner who lost the spot on the season board earned the result.
+          benched = lu.mode === 'custom' && ids.some((id) => { const t = gameState.getAthlete(id); return t && t.currentOverall < a.currentOverall; });
         }
       } else {
         const roster = gameState.getRoster(school.id, a.gender).sort((x, y) => y.currentOverall - x.currentOverall);

@@ -1999,6 +1999,18 @@
       // Natural aptitude + slow-threshold realism (Update 21): bias growth
       // toward the athlete's gift and hold lactate threshold to a slow climb.
       weights = biasWeightsForAthlete(weights, athlete);
+      // Athlete Career "do my own thing": the chosen focus areas develop
+      // about twice as fast as the plan would have them.
+      if (planMeta.focusWeights) {
+        const tot = Object.values(weights).reduce((t, v) => t + v, 0) || 1;
+        const ftot = Object.values(planMeta.focusWeights).reduce((t, v) => t + v, 0) || 1;
+        const mixed = Object.assign({}, weights);
+        Object.keys(planMeta.focusWeights).forEach((k) => {
+          const share = planMeta.focusWeights[k] / ftot;
+          mixed[k] = (mixed[k] || 0) * (1 + 1.2 * share) + tot * 0.06 * share;
+        });
+        weights = mixed;
+      }
       // Indoor track (facilities overhaul): speed work on a real indoor
       // facility develops Speed noticeably faster than a cinder loop.
       if ((planMeta.speedDays || 0) > 0 && weights.speed) {
@@ -2230,7 +2242,7 @@
         // In season, who's racing: the coach's Top 7 earns the bond, the rest
         // of the depth chart feels the cold shoulder (see the relationship drift).
         if (gameState.week >= CAL.REGULAR_SEASON_START && gameState.week <= CAL.NATIONAL_WEEK && roster.length) {
-          const squad = window.XCD.engine.Races.raceSquad(gameState, school, gender);
+          const squad = window.XCD.engine.Races.topSeven(gameState, school, gender);
           culture.lineup = new Set(squad.map((a) => a.id));
           culture.lineupFloor = squad.length ? Math.min(...squad.map((a) => a.currentOverall)) : 0;
         }
@@ -2255,7 +2267,13 @@
             meta = planMetaFor(plan, 'reduced');
             meta.phaseFit = baseMeta.phaseFit;
           }
-          const miles = mileageFor(gameState, school, gender, athlete, coach);
+          let miles = mileageFor(gameState, school, gender, athlete, coach);
+          // Athlete Career: the player's runner shapes their own week (time
+          // budget, follow / push / ease / own plan). See athleteweek.js.
+          if (id === gameState.playerAthleteId && window.XCD.engine.AthleteWeek) {
+            const o = window.XCD.engine.AthleteWeek.trainingMods(gameState, athlete, meta, miles, normalizePlan(plan));
+            meta = o.meta; miles = o.miles;
+          }
           const mMeta = mileageMeta(miles, athlete.chronicMileage, athlete);
           processAthlete(gameState, athlete, coach, school, meta, mMeta, rng, isPlayer, culture, philo);
         });
@@ -2348,6 +2366,8 @@
           if (a.fatigue > 70) pts *= 0.65;                  // burnout eats the summer
           pts *= 0.7 + rng.next() * 0.6;
           if (!isPlayerSchool) pts *= cpuDevMult(gameState); // CPU base rate + difficulty
+          // Athlete Career: the runner's spring running share shapes the summer.
+          if (id === gameState.playerAthleteId && window.XCD.engine.AthleteWeek) pts *= window.XCD.engine.AthleteWeek.summerMult(gameState, a);
           // One summer can't remake a runner: ~30 points is a +5/+6 ceiling,
           // so stacked late-bloomer multipliers never produce a +15 jump —
           // except a raw talent with a huge gap, whose summer cap stretches

@@ -402,5 +402,63 @@
     : score >= 66 ? 'B' : score >= 61 ? 'B−' : score >= 56 ? 'C+' : score >= 50 ? 'C' : score >= 44 ? 'C−'
     : score >= 36 ? 'D' : 'F';
 
+  /* ---------------- Phase 3: the weekly life ---------------- */
+  // A runner's free week (outside class time and sleep) split three ways.
+  // Shares are percentages that always sum to 100; HOURS turns them into
+  // hours for display.
+  AC.WEEK_HOURS = 60;
+  AC.TIME_AREAS = [
+    { key: 'academics', icon: '📚', label: 'Academics', desc: 'Studying, office hours, papers. Drives your GPA and keeps you eligible.' },
+    { key: 'running', icon: '🏃', label: 'Running', desc: 'Extra miles, drills, strength, sleep and recovery. Speeds your development, but too much wears you down.' },
+    { key: 'social', icon: '🎉', label: 'Social', desc: 'Friends, teammates, a life. Keeps morale up and builds bonds with the team.' }
+  ];
+  AC.TIME_PRESETS = [
+    { key: 'balanced', icon: '⚖️', label: 'Balanced', academics: 35, running: 40, social: 25, desc: 'A little of everything. Safe grades, steady progress, a happy runner.' },
+    { key: 'student', icon: '🎓', label: 'Student First', academics: 55, running: 30, social: 15, desc: 'The books come first. Great grades, slower development.' },
+    { key: 'runner', icon: '🔥', label: 'All-In Runner', academics: 20, running: 65, social: 15, desc: 'Every spare hour goes to running. Fast development, more fatigue and injury risk, shaky grades in a hard major.' },
+    { key: 'social', icon: '🥳', label: 'Social Life', academics: 25, running: 35, social: 40, desc: 'College is about the people. High morale and team bonds, slower development.' },
+    { key: 'grind', icon: '⛏️', label: 'Grind Mode', academics: 40, running: 55, social: 5, desc: 'Study and train, nothing else. Strong results while it lasts; burnout follows.' }
+  ];
+  AC.TIME_STEP = 5;
+  AC.TIME_MIN = 5;
+
+  // Each week you choose how to treat the coach's training plan.
+  AC.TRAINING_CHOICES = [
+    { key: 'follow', icon: '📋', label: 'Follow the plan', desc: 'Do exactly what the coach wrote. Normal development, and the coach notices you buy in.', devMult: 1, fatigue: 0, injuryMult: 1, miles: 1, compliance: 1 },
+    { key: 'push', icon: '💥', label: 'Push harder', desc: 'Add miles and run the workouts hot. Faster development, more fatigue and injury risk.', devMult: 1.2, fatigue: 2.5, injuryMult: 1.25, miles: 1.03, compliance: -0.5 },
+    { key: 'ease', icon: '🛌', label: 'Ease off', desc: 'Cut the volume and take the workouts easy. Recover from fatigue, develop slower.', devMult: 0.72, fatigue: -7, injuryMult: 0.7, miles: 0.8, compliance: -1 },
+    { key: 'own', icon: '🧭', label: 'Do my own thing', desc: 'Skip the plan and train one area of your choice. Targeted gains, but the coach sees it.', devMult: 1.03, fatigue: 0, injuryMult: 1.05, miles: 1, compliance: -2 }
+  ];
+  AC.TRAINING_FOCUS = [
+    { key: 'aerobic', icon: '🫁', label: 'Aerobic engine', weights: { vo2Max: 3, stamina: 2.5, lactateThreshold: 2 } },
+    { key: 'speed', icon: '⚡', label: 'Speed and turnover', weights: { speed: 3, runningEconomy: 2.5 } },
+    { key: 'hills', icon: '⛰️', label: 'Hills and strength', weights: { hillAdaptation: 3, stamina: 1.5, injuryResistance: 1 } },
+    { key: 'durability', icon: '🏋️', label: 'Weight room and prehab', weights: { injuryResistance: 3, runningEconomy: 1.5 }, injuryMult: 0.8 },
+    { key: 'recovery', icon: '🧘', label: 'Recovery week', weights: {}, devMult: 0.55, fatigue: -9, injuryMult: 0.6 }
+  ];
+
+  // Your own race plan. 'team' runs the coach's race philosophy; the others
+  // are the race philosophies (js/data/constants.js D.RACE_PHILOSOPHIES).
+  // fits: running tendencies that suit the plan (a small race-day edge).
+  AC.RACE_STRATEGIES = [
+    { key: 'team', icon: '📋', label: "Coach's race plan", desc: "Run the way the coach drew it up. They like that." },
+    { key: 'aggressive', icon: '🔥', label: 'Go out hard', desc: 'Get to the front early and make it hurt. Risky if you fade.', fits: ['aerobic', 'mileage'] },
+    { key: 'sit-and-kick', icon: '🏹', label: 'Sit and kick', desc: 'Hide in the pack, save it, and unload over the last 800.', fits: ['kicker', 'speed'] },
+    { key: 'even', icon: '📏', label: 'Even pace', desc: 'Lock into your pace and pick people off late.', fits: ['consistent', 'aerobic'] },
+    { key: 'conservative', icon: '🐢', label: 'Start conservative', desc: 'Go out slow, run a negative split, grind past the faders.', fits: ['mileage', 'hills'] },
+    { key: 'pack', icon: '🐺', label: 'Run with the pack', desc: 'Stay with your teammates through the middle miles.', fits: ['consistent'] }
+  ];
+
+  // Academics: NCAA-style eligibility.
+  AC.ACADEMICS = {
+    ELIGIBLE_GPA: 2.0,        // each semester, or you sit
+    QUALIFIER_GPA: 2.3,       // high-school GPA a freshman needs to race right away
+    MIDTERM_WEEK: 6,          // fall progress report (end of week)
+    FALL_POST_WEEK: 12,       // fall grades post before conference week
+    CREDITS: 15
+  };
+  AC.gpaLetter = (g) => g >= 3.85 ? 'A' : g >= 3.5 ? 'A−' : g >= 3.15 ? 'B+' : g >= 2.85 ? 'B' : g >= 2.5 ? 'B−'
+    : g >= 2.15 ? 'C+' : g >= 1.85 ? 'C' : g >= 1.5 ? 'C−' : g >= 1.0 ? 'D' : 'F';
+
   D.ATHLETE_CAREER = AC;
 })();

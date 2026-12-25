@@ -14,6 +14,80 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.2 — Athlete Career, Phase 3: Your Week, and Lineups for Every Mode
+
+### Everyone races; the Top 7 earn the championships (all modes)
+
+- **Whole squads race the regular season.** At every invitational each team
+  races all of its healthy runners, and only a team's first seven finishers
+  score. Coaches rest a reserve running on fumes (78+ fatigue); the varsity
+  always races.
+- **Championships race the Top 7.** Conference, regionals, nationals and
+  Pre-Nationals race each team's Top 7, chosen from **season performance**:
+  how each runner has finished against their own teammates this fall, with
+  recent races counting more. Before the first race, overall decides it. A
+  runner who keeps beating higher-rated teammates earns the spot. CPU
+  programs pick this way too.
+- **Roster screen.** The **Championship Top 7** card has three presets:
+  **Season Performance** (the new default), **Highest Overall**, and
+  **Custom**. A new **Form** column shows each runner's place on the season
+  board. Saves that used the old Highest Overall default switch to Season
+  Performance once; custom lineups are kept.
+- **Transfer risk follows suit.** A runner left outside the Top 7 still wants
+  more racing. Only a Custom lineup that seats lower-rated runners ahead of
+  them counts as being benched by the coach; losing the spot on the season
+  board doesn't.
+- **Smaller saves.** Five training fields that sit at zero for nearly every
+  runner are no longer written to the save.
+
+### Athlete Career: My Runner becomes your weekly hub
+
+My Runner opens on a new **This Week** tab (your profile is on the
+**Profile** tab):
+
+- **Your week.** Three sliders split about 60 free hours between
+  **Academics**, **Running** and **Social**, in steps of 5%. Moving one
+  rebalances the others. Presets: Balanced, Student First, All-In Runner,
+  Social Life, Grind Mode. Your split stays until you change it, all year,
+  in high school and college. A live readout shows what it does:
+  - **Running** speeds your development and your summer gains, and adds
+    fatigue and injury risk at the high end.
+  - **Academics** drives your GPA, together with your Academics rating and
+    your major's workload.
+  - **Social** keeps morale up and builds bonds with your teammates (and,
+    over time, leadership). Weeks with no time off start a burnout clock.
+  - Your personality changes how each share lands: a Social runner needs
+    friends, an Introvert doesn't, an Academically Motivated runner likes
+    the library.
+- **Grades and eligibility.** Each week earns a grade that rolls into the
+  semester GPA. A midterm report comes after Week 6. Fall grades post after
+  Week 12, before conference week; spring grades post at the year rollover.
+  - Under **2.0** in the fall: academically ineligible for the postseason.
+  - Under 2.0 in the spring: ineligible next fall until a passing midterm.
+  - A freshman needs a **2.3 high-school GPA** to race right away; otherwise
+    they sit until a passing midterm.
+  - An ineligible runner races nothing. Passing grades restore eligibility.
+- **The coach's plan.** Each week you see your team's training plan and your
+  miles, and choose:
+  - **Follow the plan.** Normal development, and the coach notices.
+  - **Push harder.** Faster development, more fatigue and injury risk.
+  - **Ease off.** Recover, develop slower.
+  - **Do my own thing**, with a focus: aerobic engine, speed, hills, weight
+    room, or a recovery week. The focus develops about twice as fast.
+
+  A **buy-in** meter tracks what the coach thinks of your choices (the coach
+  relationship arrives in Phase 5). Coachable runners get more from the
+  plan, Independent ones from their own.
+- **Your race plan.** Run the coach's race plan or your own: go out hard,
+  sit and kick, even pace, start conservative, or run with the pack. A plan
+  that suits your running tendencies (a Kicker sitting and kicking, say)
+  adds a small edge.
+- **Season board.** See your spot on the team's season-performance board and
+  the Top 7 cut, plus your results this season with your place on the team.
+  Before conference week the Inbox tells you whether you made the Top 7.
+- **Inbox.** Midterm reports, semester grades, ineligibility, reinstatement,
+  the Top 7 call and burnout warnings.
+
 ## Version 16.1 — Athlete Career, Phase 2: Your Senior-Fall Recruitment
 
 Your runner's recruitment is now fully playable, from the first phone call to
@@ -746,8 +820,9 @@ text marks them `:trophy-national:`, `:trophy-conference:` and `:trophy-regional
 
 ## Version 15.0 — Pick Your Top 7, a Fresh Start Each Season & Championship Upsets
 
-- **🏃 Choose who races.** The Roster screen has a new **Race-Day Top 7**
-  card. The **Highest Overall** preset (the default) races your seven best
+- **🏃 Choose who races.** (Reworked in 16.2: see Season Performance above.)
+  The Roster screen has a new **Race-Day Top 7**
+  card. The **Highest Overall** preset (then the default) races your seven best
   healthy runners by overall. Pick **Custom**, or tap the **Top 7** button on
   any runner, to choose your own seven. If one of your picks is injured, the
   best healthy runner races in their place until they're back. An open spot

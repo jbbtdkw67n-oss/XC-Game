@@ -306,6 +306,8 @@
     } else if (!a && !(gs.world.recruits || {})[gs.playerAthleteId]) {
       ac.phase = ac.phase === 'college' ? 'graduated' : 'unsigned';
     }
+    // Spring grades, initial eligibility (js/engine/athleteweek.js).
+    if (window.XCD.engine.AthleteWeek) window.XCD.engine.AthleteWeek.onRollover(gs);
   }
 
   /*

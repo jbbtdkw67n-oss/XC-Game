@@ -1571,7 +1571,7 @@
     gameState.training.overrides = {};
     gameState.training.mileage = { M: D.MILEAGE.DEFAULT.M, W: D.MILEAGE.DEFAULT.W };
     gameState.training.mileageOverrides = {};
-    gameState.training.lineup = { M: { mode: 'overall', ids: [] }, W: { mode: 'overall', ids: [] } };
+    gameState.training.lineup = { M: { mode: 'season', ids: [], v: 2 }, W: { mode: 'season', ids: [], v: 2 } };
     gameState.culture.captains = { M: [], W: [] };
     gameState.recruiting.board = { M: [], W: [] };
     gameState.recruiting.auto = false;
