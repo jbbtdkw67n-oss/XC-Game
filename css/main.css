@@ -2722,3 +2722,188 @@ html[data-theme="light"] .card { box-shadow: var(--shadow-card); }
 /* Game icons (Emoji Update): the custom illustrated icon set from
    js/ui/icons.js. They replace emoji inline, so they size with the text. */
 .gi { display: inline-block; width: 1.25em; height: 1.25em; vertical-align: -0.25em; flex: none; overflow: visible; }
+
+/* ================================================================ *
+ * Athlete Career (Phase 1): the creator and My Runner
+ * ================================================================ */
+.ac-budget { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 12px; margin: 0 0 14px; background: var(--bg-inset); position: sticky; top: 0; z-index: 2; backdrop-filter: blur(6px); }
+.ac-budget.over { border-color: var(--danger); }
+.ac-budget.sandbox { border-color: var(--warning); }
+.ac-budget-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.ac-budget-label { font-weight: 700; text-transform: uppercase; font-size: 11px; letter-spacing: 0.04em; color: var(--text-dim); }
+.ac-budget-val { flex: 1; }
+.ac-budget .pos { color: var(--success); }
+.ac-budget .neg, .wizard-summary-box .neg { color: var(--danger); }
+.wizard-summary-box .pos { color: var(--success); }
+.ac-budget-meter { height: 5px; background: var(--border); border-radius: 4px; margin-top: 6px; overflow: hidden; }
+.ac-budget-meter span { display: block; height: 100%; background: var(--accent); }
+.ac-budget.over .ac-budget-meter span { background: var(--danger); }
+.ac-sandbox { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; color: var(--text-dim); }
+.ac-cost { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 10px; margin-left: 4px; vertical-align: middle; background: var(--accent-soft); color: var(--accent); }
+.ac-cost.refund { background: rgba(52, 201, 142, 0.14); color: var(--success); }
+.ac-cost.free { background: var(--bg-inset); color: var(--text-dim); border: 1px solid var(--border); }
+.ac-note { font-size: 12px; color: var(--text-dim); line-height: 1.45; margin-top: 4px; }
+.ac-dim { color: var(--text-faint); }
+.ac-star-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
+.archetype-card.locked { opacity: 0.55; cursor: not-allowed; }
+.archetype-card.blocked { opacity: 0.45; cursor: not-allowed; }
+.ac-detail { margin-top: 6px; font-size: 11px; color: var(--text-faint); }
+.ac-bullets { margin: 6px 0 0 16px; font-size: 12px; color: var(--text-dim); line-height: 1.45; }
+.ac-blocked { margin-top: 6px; font-size: 11px; font-weight: 700; color: var(--danger); }
+.ac-toggle { float: right; font-size: 11px; font-weight: 800; color: var(--text-dim); }
+.ac-gen.selected .ac-toggle { color: var(--accent); }
+.ac-ovr-line { font-size: 13px; margin-bottom: 8px; color: var(--text-dim); }
+.ac-bal { margin: -4px 0 6px; }
+.ac-rate-list { display: flex; flex-direction: column; gap: 6px; }
+.ac-rate-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; }
+.ac-rate-name { display: flex; flex-direction: column; min-width: 0; }
+.ac-rate-name span { font-size: 11px; color: var(--text-dim); }
+.ac-rate-ctl { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.ac-rate-val { min-width: 54px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ac-rate-val em { font-style: normal; font-size: 11px; margin-left: 3px; }
+.ac-rate-val em.pos { color: var(--success); }
+.ac-rate-val em.neg { color: var(--danger); }
+.ac-pref-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+@media (max-width: 760px) { .ac-pref-list { grid-template-columns: 1fr; } }
+.ac-pref { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; }
+.ac-pref-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+.ac-pref-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+.ac-errors { margin-top: 10px; border: 1px solid var(--danger); border-radius: var(--radius-sm); padding: 8px 12px; color: var(--danger); font-size: 13px; }
+.ac-hero { display: flex; gap: 16px; align-items: center; }
+.ac-hero-name { font-size: 20px; font-weight: 750; }
+.ac-hero-sub { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
+.ac-hold { border-color: var(--warning); }
+.ac-rating { margin-bottom: 8px; }
+.ac-rating-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 3px; }
+.ac-tend-line { display: flex; flex-direction: column; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.ac-tend-line:last-child { border-bottom: 0; }
+.ac-tend-line span { color: var(--text-dim); font-size: 12px; }
+.athlete-flow .flow-step { cursor: default; }
+
+/* Athlete Career (Phase 2): recruitment */
+.ac-row-ctl { white-space: nowrap; text-align: right; }
+.ac-row-ctl .btn { margin-left: 4px; }
+tr.ac-pulled td, .ac-offer-box.ac-pulled { opacity: 0.5; }
+.ac-offer-box { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: var(--radius-sm); padding: 10px 12px; line-height: 1.5; }
+.ac-pitch-head { display: flex; gap: 12px; align-items: center; padding-right: 80px; }
+.ac-pitch-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; margin-top: 14px; }
+.ac-you { background: var(--accent-soft); border-radius: 6px; padding-left: 6px; padding-right: 6px; }
+.ac-visit-act { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 8px; opacity: 0; animation: fade-in 0.35s ease forwards; }
+.ac-visit-grade { display: flex; gap: 14px; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; opacity: 0; animation: fade-in 0.35s ease forwards; }
+.ac-grade { font-size: 34px; font-weight: 800; color: var(--accent); min-width: 56px; text-align: center; }
+.ac-popup-hero { font-size: 46px; text-align: center; display: flex; justify-content: center; margin-bottom: 4px; }
+.ac-popup-big { font-size: 22px; font-weight: 800; text-align: center; margin: 6px 0; color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .ac-visit-act, .ac-visit-grade { animation: none; opacity: 1; } }
+
+/* ---- Athlete Career Phase 3: My Runner hub ---- */
+.ac-tile-val { font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; }
+.ac-presets { margin-bottom: 8px; gap: 6px; flex-wrap: wrap; }
+.ac-slider { margin: 10px 0; }
+.ac-slider-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+.ac-slider input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 28px; }
+.ac-fx { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--text-dim); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.ac-fx b { color: var(--text); }
+.ac-warn { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid var(--warning); font-size: 12.5px; }
+.ac-sub-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); margin: 12px 0 6px; font-weight: 650; }
+.ac-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.ac-choice { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-elev, rgba(255,255,255,0.03)); color: var(--text); cursor: pointer; font: inherit; min-height: 44px; }
+.ac-choice span { font-size: 12px; color: var(--text-dim); line-height: 1.35; }
+.ac-choice:hover { border-color: var(--accent); }
+.ac-choice.active { border-color: var(--accent); background: rgba(59, 130, 246, 0.12); box-shadow: inset 0 0 0 1px var(--accent); }
+.ac-fit { display: inline-block; font-size: 10.5px; font-weight: 600; color: var(--success, #22c55e); margin-left: 4px; }
+.ac-days { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0 2px; }
+.ac-day { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); }
+.ac-board-row { display: grid; grid-template-columns: 28px 1fr 44px 48px; gap: 6px; padding: 5px 6px; border-radius: 6px; font-size: 13px; align-items: center; }
+.ac-board-row.head { font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.05em; }
+.ac-board-row.top7 { background: rgba(34, 197, 94, 0.08); }
+.ac-board-row.me { box-shadow: inset 0 0 0 1px var(--accent); font-weight: 650; }
+.ac-board-ovr, .ac-board-form { text-align: right; font-variant-numeric: tabular-nums; }
+.ac-board-rank { color: var(--text-faint); }
+.ac-gpa-tiles { margin: 6px 0 8px; }
+.ac-bad { color: var(--danger); }
+
+/* ---------- Athlete Career, Phase 4: life off the course ---------- */
+.ac-decision { border-color: var(--accent); background: var(--accent-soft); margin-bottom: 14px; }
+.ac-story-tag { text-align: center; font-size: 11.5px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; }
+.ac-decision .ac-story-tag { text-align: left; }
+.ac-dtext { line-height: 1.5; margin: 6px 0 12px; }
+.ac-dresult { text-align: center; font-size: 15px; }
+.ac-dchoices { display: flex; flex-direction: column; gap: 8px; }
+.ac-dchoice { text-align: left; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-inset); color: var(--text); cursor: pointer; font: inherit; min-height: var(--tap); }
+.ac-dchoice:hover:not([disabled]) { border-color: var(--accent); }
+.ac-dchoice .ac-note { flex-basis: 100%; }
+.ac-dchoice.disabled { opacity: 0.5; cursor: not-allowed; }
+.ac-cost { font-size: 12px; font-weight: 650; color: var(--warning); margin-left: auto; font-variant-numeric: tabular-nums; }
+.ac-life-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 22px; padding: 10px 14px; margin-bottom: 14px; }
+.ac-life-strip > div { display: flex; flex-direction: column; }
+.ac-life-strip b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.ac-life-strip .btn { margin-left: auto; }
+.ac-shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.ac-shop-item { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-inset); }
+.ac-shop-item.owned { border-color: var(--success); }
+.ac-shop-head { display: flex; align-items: center; gap: 6px; }
+.ac-shop-icon { font-size: 18px; }
+.ac-shop-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 4px; }
+.ac-perk { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.ac-perk:last-child { border-bottom: 0; }
+.ac-story, .ac-hist { padding: 7px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.ac-story:last-child, .ac-hist:last-child { border-bottom: 0; }
+.ac-story-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+td.num.pos { color: var(--success); }
+td.num.neg { color: var(--danger); }
+@media (max-width: 760px) {
+  .ac-life-strip { gap: 8px 16px; }
+  .ac-life-strip .btn { margin-left: 0; width: 100%; }
+}
+
+/* ---------- Athlete Career, Phase 5: your coach ---------- */
+.ac-driver { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.ac-driver:last-of-type { border-bottom: 0; }
+.ac-driver b.pos, .ac-list b { font-variant-numeric: tabular-nums; }
+.ac-driver b.pos { color: var(--success); }
+.ac-driver b.neg { color: var(--danger); }
+.ac-list { margin: 4px 0 0 18px; padding: 0; font-size: 13px; line-height: 1.6; }
+.ac-talk b { display: flex; align-items: center; gap: 6px; }
+.ac-odds { margin-left: auto; font-size: 11.5px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 999px; }
+.ac-why { color: var(--warning) !important; font-weight: 600; }
+.ac-talk.disabled { opacity: 0.55; cursor: not-allowed; }
+.ac-talk.disabled:hover { border-color: var(--border); }
+.ac-portal { border-color: var(--warning); }
+.ac-portal-table td { vertical-align: top; white-space: normal; }
+.ac-coach-strip b { font-size: 15px; }
+.ac-portal-table .ac-portal-go { text-align: right; vertical-align: middle; }
+
+/* ---------- Athlete Career, Phase 6: dynasty points, the portal ---------- */
+.ac-pt-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.ac-pt-row:last-child { border-bottom: 0; }
+.ac-pt-name { display: flex; flex-direction: column; min-width: 0; }
+.ac-pt-val { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.ac-pt-val b { font-size: 17px; }
+.ac-pt-buy { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 96px; }
+.ac-pt-buy .ac-why { font-size: 11px; text-align: right; max-width: 130px; }
+.ac-pt-row.locked .ac-pt-val b { color: var(--text-dim); }
+.ac-pt-intro { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.ac-pt-guide > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.ac-pt-guide > div:last-child { border-bottom: 0; }
+.ac-pt-guide b { color: var(--success); font-variant-numeric: tabular-nums; }
+.ac-portal-divs { margin: 4px 0 8px; }
+@media (max-width: 600px) {
+  .ac-pt-row { grid-template-columns: 1fr auto; }
+  .ac-pt-buy { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; min-width: 0; }
+  .ac-pt-buy .ac-why { max-width: none; }
+}
+
+/* ---------- Athlete Career, Phase 7: graduation into coaching ---------- */
+.ac-grad-recap .ac-tile-val { font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+.ac-grad-intro { border-color: var(--accent); background: var(--accent-soft); }
+.ac-grad-offer { margin-bottom: 12px; }
+.ac-grad-offer.chosen { border-color: var(--success); box-shadow: 0 0 0 1px var(--success) inset; }
+.ac-grad-chosen { display: inline-block; margin-top: 8px; }
+.ac-grad-archs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ac-grad-arch { display: flex; flex-direction: column; gap: 3px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.ac-grad-arch input { position: absolute; opacity: 0; pointer-events: none; }
+.ac-grad-arch.active { border-color: var(--accent); background: var(--accent-soft); }
+.ac-grad-card { margin-bottom: 14px; }
+@media (max-width: 600px) {
+  .ac-grad-archs { grid-template-columns: 1fr; }
+}

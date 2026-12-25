@@ -14,6 +14,476 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.6 — Athlete Career, Phase 7: From Runner to Coach
+
+This completes Athlete Career. A runner now plays all five college seasons,
+graduates, and carries the same dynasty on as an assistant coach.
+
+### Athlete Career at a glance
+
+Start a new game with **New Athlete Career** and create a high school
+senior. Then:
+
+1. **Senior fall:** you get recruited (Top 5, official visits, Nike Cross
+   Nationals, Signing Day in Week 19).
+2. **Five college seasons:**
+   - Split each week's time between training, school, social life and rest.
+   - Follow (or don't follow) the coach's plan, and pick a race strategy.
+   - Make the choices in Life & NIL.
+   - Work on your relationship with your coach.
+   - Spend or save dynasty points.
+   - Use the transfer portal when you need to.
+3. **Graduation:** take an assistant coaching job and keep playing as a
+   coach, in the same world.
+
+### Graduation
+
+- **Offers:** after nationals in your final season (the week after,
+  Week 16), programs offer you a job as an **assistant coach** (recruiting
+  coordinator). They reach the Inbox and a new **Graduation** screen.
+  - **Your alma mater always offers.** If you transferred, every school
+    you ran for does.
+  - **The rest depend on your alma mater's prestige, not your times.**
+    They come from programs in any division, from a little above your best
+    alma mater's prestige down to about 20 points below it.
+  - Each offer shows the head coach (and their ratings and training
+    philosophy), the program tier and the recruiting budget.
+- **The Graduation screen** sums up your running career and lists the
+  offers. You also pick your **coaching identity**: an archetype (Recruiter,
+  Developer, Tactician or Players Coach), a training philosophy and a race
+  philosophy.
+- **Deadline:** you must choose before the year rolls over; the last week
+  waits on it. You can change your choice until then.
+
+### Becoming a coach
+
+At the rollover your runner graduates into the record books, and you
+become that program's assistant coach:
+
+- **Ratings start at the standard levels for a new assistant coach:** 50s
+  across the board, 64 in your archetype's rating, at least 58 in
+  recruiting, and reputation 12.
+- **Saved points carry over:** every unspent athlete dynasty point becomes
+  one coach dynasty point (1 for 1). Spent points don't.
+- **You stay you:** your name, look and hometown carry over, and your last
+  school becomes your alma mater.
+- **A fresh start in the same world:** the previous assistant moves on. A
+  new coaching career, Week 1 checklist and recruiting board begin.
+- **A short intro** explains the assistant's job.
+
+### Your running career lives on
+
+- **The alumni ledger** always keeps your runner, whatever the honors.
+- **History → My Career** opens with a **Running Career** section: schools,
+  years, peak overall, races, wins, honors and points carried. It opens the
+  runner's profile.
+- **Your coach card** shows a "Former runner" line with your schools, years
+  and major honors. The line stays when you eventually retire and a
+  successor takes over.
+
+### Tutorial
+
+A new Athlete Career offers a short, skippable walkthrough:
+
+- My Runner and your weekly time
+- Recruitment
+- Life & NIL
+- Your coach and the portal
+- Dynasty Points
+- Where the career leads
+
+## Version 16.5 — Athlete Career, Phase 6: Dynasty Points and the Transfer Portal
+
+Your runner now earns dynasty points for what they accomplish, and can enter
+the transfer portal on their own.
+
+### Athlete dynasty points
+
+- **Earn them** for what you accomplish. Each pays once:
+  - **Honors:** individual national champion (+10), national runner-up
+    (+6), NXN champion (+6), All-American, National Freshman of the Year
+    and a team national title (+4 each), conference and regional titles,
+    Conference Runner of the Year, Academic All-American and NXN
+    All-American (+3 each), All-Conference, Conference Freshman of the
+    Year, a course record (+2 each), and a high school state title (+2).
+  - **Racing:** a regular-season win (+2) or podium (+1), and racing the
+    conference championship in the Top 7 (+1).
+  - **Off the course:** the Dean's List (a 3.5+ term, +1) and a season goal
+    met with your coach (+2).
+  - **Growth:** a breakthrough season (+5 overall in a season, +1) and
+    reaching 60, 70, 80 and 90 overall (+1, +1, +2, +3).
+- **Spend them** on the new **Dynasty Points** screen (in the menu) to raise
+  a rating by one:
+  - **Physical:** VO2 Max, Lactate Threshold, Running Economy, Stamina,
+    Speed, Durability (Injury Resistance) and Strength (Hill Adaptation).
+  - **Mental:** Composure (Mental Toughness), Race IQ, Consistency,
+    Confidence, Work Ethic and Leadership.
+  - The price climbs with the rating: 1 point below 60, then 2, 3, 4 and 6,
+    up to 8 at 90 and above.
+  - **Your potential is the ceiling.** A physical rating can go 8 points
+    past it and a mental rating 12, and points can't lift your overall above
+    it.
+- **Or save them.** Every point you haven't spent becomes one coach dynasty
+  point when you start coaching. The screen shows that value, along with
+  how to earn points and a ledger. New points reach the Inbox, and My Runner
+  shows your balance.
+
+### The transfer portal, on your own
+
+- **When:** after nationals (Weeks 16–19) or in the summer before the
+  season (Weeks 1–2), once per offseason. Not in your first summer at a
+  school, not while academically ineligible, and not without eligibility
+  left to use somewhere else.
+- **Where:** the Coach screen. Programs from **every division** make
+  offers, filterable by division. Each offer shows your projected spot, the
+  aid, NIL, the head coach, and how well the program fits what you said you
+  wanted in recruiting.
+- **The cost:** your coach finds out (−12 relationship) and so do your
+  teammates (team bond −6). Withdraw, or let the window close, and you go
+  back. Your scholarship may be cut while you were gone, more likely if
+  your relationship is weak.
+- **Moving:**
+  - A commit after nationals moves you at the start of next season.
+  - A summer commit moves you right away.
+  - Every trip is recorded in your portal history.
+
+## Version 16.4 — Athlete Career, Phase 5: Your Coach
+
+Your college coach is now a relationship you manage. How much they trust you
+decides where you sit on the season board, how well the plan fits you, and
+whether your scholarship grows. A coaching change can send you into the
+transfer portal.
+
+### The relationship
+
+- **One score, 10–99**, shown on the new **Coach** screen (in the menu) and
+  on My Runner. It drifts each week toward a target set by:
+  - **Buy-in.** Following the plan and the race plan raises it.
+  - **Your training choices.** Doing your own thing more than about a third
+    of the time costs trust.
+  - **Grades.** Strong grades help; low grades, and above all academic
+    ineligibility, hurt.
+  - **Conduct.** A suspension hurts badly.
+  - **Talks and meetings**, which add standing that fades over a few weeks.
+  - Your racing, health, morale and the coach's own style, as for every
+    runner.
+- **What trust does:**
+  - **Season board (Top 7).** A strong relationship adds up to about four
+    points; your case for the Top 7 adds five for the season. Below 28
+    you're **in the doghouse**, and the coach buries you on the board.
+  - **Development.** Up to 6% better with a coach who believes in you, and
+    up to 6% worse in the doghouse.
+  - **Talk odds** and **scholarship money** at the end of the season.
+
+### 20 coach interactions
+
+- **10 talks you start** on the Coach screen, one a week. Each has a
+  cooldown and shows your odds of it going your way. Odds rise with your
+  relationship and with a coach who is good with people.
+  - Ask for feedback.
+  - Make your case for the Top 7.
+  - Ask for a down week. The coach can excuse it, so it doesn't count
+    against your buy-in.
+  - Ask for more scholarship money. This is offseason only, once a year.
+  - Pitch your own training ideas. With the coach's blessing, doing your
+    own thing costs nothing for four weeks and works a little better.
+  - Ask for study flexibility.
+  - Push back on a coaching decision. High risk, high reward.
+  - Talk about your confidence.
+  - Ask to rest through an invitational. Championships always count.
+  - Say thank you.
+- **10 meetings the coach calls**, which arrive as decisions like Phase 4's:
+  - **Preseason goal-setting:** All-American, make the Top 7, develop, or
+    grades.
+  - **Midseason review.**
+  - **After a bad race**, and **after a great one.**
+  - **Mentor a freshman.**
+  - **A grades check-in.**
+  - **A conduct meeting** after a suspension.
+  - **The championship call:** you're in the Top 7, or you're not.
+  - **The end-of-season meeting.** Commit to next year, ask for more money,
+    or say you're thinking about transferring. In the doghouse with two or
+    more years left, the coach tells you you're not in their plans: fight
+    for your spot and lose your scholarship, or enter the portal.
+  - **Job rumors** about your coach.
+- **Goals and scholarship.** Meet your season goal with a strong
+  relationship and the end-of-season meeting can raise your aid, up to what
+  your division allows. DIII gives no athletic aid.
+
+### Coaching changes and the transfer portal
+
+- If your coach is **fired or leaves**, the week holds until you choose:
+  - **Stay.** The new staff starts from a first impression and gives credit
+    for loyalty.
+  - **Enter the transfer portal.** Programs from **every division** that
+    have room for you make offers over the next week or two. Each offer
+    shows your projected spot on their roster, the aid, NIL where the
+    division allows it, and the head coach.
+- **Commit to an offer:**
+  - After nationals, you transfer at the start of next season.
+  - After a change at the year rollover, you transfer right away, and a
+    walk-on fills your old spot.
+- **Withdraw**, or let the window close, and you stay.
+- With no eligibility left, a coaching change is news only.
+- A transfer starts you fresh: a new coach relationship and new teammates.
+  It is recorded as a stop in your career and in the transfer ledger.
+- Coaching changes, portal offers, commits, transfers and scholarship changes
+  all reach the Inbox.
+
+## Version 16.3 — Athlete Career, Phase 4: Life Off the Course
+
+Your runner now has a life outside practice: decisions every couple of
+weeks, a real bank account, fame and followers, and storylines that play out
+over weeks.
+
+### Decisions
+
+- **50 situations.** 40 one-off dilemmas (parties before meets, exam weeks,
+  spring break, sponsored posts, a sketchy supplement, captain elections,
+  car trouble, and more) and **10 multi-week storylines**. A few are for
+  high school (homecoming, prom, senior skip day); the rest come in college.
+  Some only appear once you're famous enough to get the offer.
+- **How they arrive.** About one decision every two to three weeks. It opens
+  as a pop-up after the week advances and waits on My Runner as a decision
+  card. **Decide later** keeps it open for the week; if the week advances
+  with no answer, the dilemma's default choice is taken for you (shown on
+  the card). If a decision arrives during a race broadcast, the next
+  **Advance Week** opens it instead of skipping past it.
+- **Real effects.** Choices move morale, confidence, fatigue, team bonds,
+  your coach's read on your buy-in, fame and money. They can also change
+  your grades or development for a few weeks, raise or lower injury risk,
+  adjust ratings (Leadership, Mental Toughness, Academics, and others),
+  sideline you with an injury, or **suspend you from competition**, which
+  keeps you out of every race until it ends. Some choices are gambles with
+  more than one possible outcome; a choice that costs money can't be picked
+  without the money.
+- **Storylines.** Each one runs once per career, in stages a few weeks
+  apart, and what you choose decides the next stage:
+  - **Romance:** a study partner, a first date, making it official, a
+    birthday on race weekend, and summer plans.
+  - **The roommate**, **the nagging pain** (tell the trainer, or hide it
+    and risk a stress fracture), **the answer key** (an honor-code
+    hearing), and **going viral** (a big brand deal, then the backlash).
+  - **Trouble at home**, **the teammate rivalry**, **the booster** (cash in
+    an envelope, then an NCAA inquiry), **race-day nerves**, and **the party
+    crew** (then the coach's crackdown).
+- **Decisions reach the Inbox**, and Life & NIL keeps a log of every choice
+  and each storyline's steps.
+
+### NIL is real money
+
+- **A bank account.** The NIL in your signing contract is paid weekly once
+  you're on campus. Deals from dilemmas pay real dollars and grow with your
+  fame. Once you reach 35 fame, brand deals pay every week. Spending,
+  investments, jobs and gifts move the balance too.
+- **Fame and followers.** Fame (0–100) starts from your star rating. It grows
+  with wins and podiums (more at championships), a big NXN or NCAA run, a
+  social week, and viral moments, and it fades slowly. Higher fame means
+  bigger deals and more followers.
+- **Spend it** on the new **Life & NIL** screen (in the menu, and **Life** on
+  the phone bar):
+  - **Carbon racing spikes:** about 0.3% faster on race day, through
+    nationals.
+  - **Private tutor:** better grades for eight weeks.
+  - **Physio and massage:** less injury risk and fresher legs.
+  - **Nutrition plan:** better recovery every week through nationals.
+  - **Sports psychologist:** more confidence and mental toughness, once a
+    year.
+  - **Summer altitude camp:** more summer development; offseason only.
+  - An apartment upgrade, a laptop (+Academics), a car, sending money home,
+    a watch, or new uniforms for your old high school team.
+- The screen also shows your balance, this season's income and spending,
+  the ledger, what's active, your storylines and past decisions. My Runner
+  shows your bank, fame, followers and weekly NIL at a glance.
+
+## Version 16.2 — Athlete Career, Phase 3: Your Week, and Lineups for Every Mode
+
+### Everyone races; the Top 7 earn the championships (all modes)
+
+- **Whole squads race the regular season.** At every invitational each team
+  races all of its healthy runners, and only a team's first seven finishers
+  score. Coaches rest a reserve running on fumes (78+ fatigue); the varsity
+  always races.
+- **Championships race the Top 7.** Conference, regionals, nationals and
+  Pre-Nationals race each team's Top 7, chosen from **season performance**:
+  how each runner has finished against their own teammates this fall, with
+  recent races counting more. Before the first race, overall decides it. A
+  runner who keeps beating higher-rated teammates earns the spot. CPU
+  programs pick this way too.
+- **Roster screen.** The **Championship Top 7** card has three presets:
+  **Season Performance** (the new default), **Highest Overall**, and
+  **Custom**. A new **Form** column shows each runner's place on the season
+  board. Saves that used the old Highest Overall default switch to Season
+  Performance once; custom lineups are kept.
+- **Transfer risk follows suit.** A runner left outside the Top 7 still wants
+  more racing. Only a Custom lineup that seats lower-rated runners ahead of
+  them counts as being benched by the coach; losing the spot on the season
+  board doesn't.
+- **Smaller saves.** Five training fields that sit at zero for nearly every
+  runner are no longer written to the save.
+
+### Athlete Career: My Runner becomes your weekly hub
+
+My Runner opens on a new **This Week** tab (your profile is on the
+**Profile** tab):
+
+- **Your week.** Three sliders split about 60 free hours between
+  **Academics**, **Running** and **Social**, in steps of 5%. Moving one
+  rebalances the others. Presets: Balanced, Student First, All-In Runner,
+  Social Life, Grind Mode. Your split stays until you change it, all year,
+  in high school and college. A live readout shows what it does:
+  - **Running** speeds your development and your summer gains, and adds
+    fatigue and injury risk at the high end.
+  - **Academics** drives your GPA, together with your Academics rating and
+    your major's workload.
+  - **Social** keeps morale up and builds bonds with your teammates (and,
+    over time, leadership). Weeks with no time off start a burnout clock.
+  - Your personality changes how each share lands: a Social runner needs
+    friends, an Introvert doesn't, an Academically Motivated runner likes
+    the library.
+- **Grades and eligibility.** Each week earns a grade that rolls into the
+  semester GPA. A midterm report comes after Week 6. Fall grades post after
+  Week 12, before conference week; spring grades post at the year rollover.
+  - Under **2.0** in the fall: academically ineligible for the postseason.
+  - Under 2.0 in the spring: ineligible next fall until a passing midterm.
+  - A freshman needs a **2.3 high-school GPA** to race right away; otherwise
+    they sit until a passing midterm.
+  - An ineligible runner races nothing. Passing grades restore eligibility.
+- **The coach's plan.** Each week you see your team's training plan and your
+  miles, and choose:
+  - **Follow the plan.** Normal development, and the coach notices.
+  - **Push harder.** Faster development, more fatigue and injury risk.
+  - **Ease off.** Recover, develop slower.
+  - **Do my own thing**, with a focus: aerobic engine, speed, hills, weight
+    room, or a recovery week. The focus develops about twice as fast.
+
+  A **buy-in** meter tracks what the coach thinks of your choices (the coach
+  relationship arrives in Phase 5). Coachable runners get more from the
+  plan, Independent ones from their own.
+- **Your race plan.** Run the coach's race plan or your own: go out hard,
+  sit and kick, even pace, start conservative, or run with the pack. A plan
+  that suits your running tendencies (a Kicker sitting and kicking, say)
+  adds a small edge.
+- **Season board.** See your spot on the team's season-performance board and
+  the Top 7 cut, plus your results this season with your place on the team.
+  Before conference week the Inbox tells you whether you made the Top 7.
+- **Inbox.** Midterm reports, semester grades, ineligibility, reinstatement,
+  the Top 7 call and burnout warnings.
+
+## Version 16.1 — Athlete Career, Phase 2: Your Senior-Fall Recruitment
+
+Your runner's recruitment is now fully playable, from the first phone call to
+Signing Day.
+
+- **Programs reach out across the fall, from all three divisions.** Who calls
+  depends on:
+  - **Your level:** would you crack their lineup next year?
+  - **Realism, both ways:** a small school rarely chases a star, and a power
+    rarely calls a runner it doesn't need.
+  - **Where you're from:** DII and DIII programs recruit regionally, and a
+    school near home always has a shot.
+  - **Your recruiting preferences and tendencies:** a high-mileage program
+    wants a High-Mileage Runner, a sit-and-kick team wants a Kicker, and so on.
+
+  A 5★ hears from 30 to 40 programs, nearly all of them DI. A 2★ hears mostly
+  from smaller DI, DII and DIII programs.
+- **Every offer is a full pitch:**
+  - **NIL money:** DI only, a share of the program's NIL pool.
+  - **Aid:** a full or partial scholarship, a preferred walk-on spot, or a
+    DIII roster spot.
+  - **Your projected depth-chart spot and role:** front-runner, scoring five,
+    varsity seven, varsity contender or development.
+  - **The program:** the coach's training and race philosophies, the team's
+    prestige and poll rank, and the distance from home.
+- **The school pitch.** Click any school for:
+  - the offer;
+  - why they want you;
+  - the coach and their philosophies;
+  - next year's depth chart with you slotted in;
+  - a breakdown of how the school matches each of your priorities.
+
+  Some scores stay hidden until you visit: development until you meet the
+  coach, culture until you run or go out with the team.
+- **Your Top 5.** Rank up to five schools yourself or auto-fill by fit.
+  - Schools on the list push harder and offer sooner.
+  - From Week 8, schools left off it cool off and can pull their offers.
+  - **Announce** it, once every three weeks: listed schools get fired up and
+    the rest back off.
+- **Official visits:** five per fall, one per week.
+  - Pick three of eight activities: meet the coach, run with the team, a
+    night out, tour the facilities, sit in on a class, meet the NIL
+    collective, explore the town, or a film session.
+  - Your personality changes how each one lands.
+  - You leave with a visit grade and new information. A great weekend can
+    bring an offer on the spot, and the collective can raise your NIL number.
+- **Commit, flip and decommit.**
+  - Committing sends most other schools away. A few keep calling to flip you.
+  - Visiting elsewhere while committed strains the commitment.
+  - Programs remember: a second decommitment usually costs that offer and
+    lowers NIL numbers everywhere.
+- **Nike Cross Nationals.** NXN regionals settle the field in Week 12: every
+  5★ qualifies and some 4★ runners do. You race in Nationals week, and your
+  place, time and the top 10 open in a pop-up. An All-American run makes a
+  4★ a 5★ and brings calls from the big programs.
+- **Signing Day.** The week holds until you commit. When it advances you sign
+  your letter of intent (pop-up included), your offer becomes your contract,
+  and you enroll next season as a freshman with five seasons of eligibility.
+  No one reaches Signing Day empty-handed: if you're short on offers late in
+  the fall, walk-on and roster-spot programs near home step in.
+- **Recruitment screen.** It shows your status, a Signing Day countdown, your
+  offers, your official visits, NXN, your Top 5, the offers table,
+  interested programs and a timeline. My Runner shows a summary. Offers,
+  pulled offers, NXN, flip calls and Signing Day land in the Inbox.
+
+## Version 16.0 — Athlete Career, Phase 1: Create Your Runner
+
+A new way to play: start as a high-school senior, run five college seasons,
+and (in later phases) move into coaching in the same dynasty. Phase 1 builds
+the foundation and the runner creator.
+
+- **New Athlete Career** on the main menu. The CPU runs every program,
+  including yours; you control one runner.
+- **An eight-step creator.**
+  - **Identity:** name, dynasty name, men's or women's team, a real
+    hometown, and a major. Majors are rated by workload, and harder ones will
+    need more study hours.
+  - **Look:** the avatar builder, wearing a team jersey.
+  - **Talent:** a 1★–5★ starting level, a potential ceiling, and a
+    development type (Steady Climber, Early Riser, Late Bloomer or Phenom).
+    A **Generational Talent** option forces 5★, 99 potential and Phenom.
+  - **Running and personality tendencies.** There are no slot limits.
+    Strengths cost points, flaws refund them, and opposites can't be combined.
+  - **Fine-tune ratings:** move points between physical and mental ratings
+    (±12 each, and every group must balance).
+  - **Recruiting preferences:** ten things a school can offer, each with an
+    importance slider, plus whether you want to stay near home or get away.
+    Priorities of 70 or more become your recruiting motivations.
+  - **Summary:** a points breakdown and a final check.
+- **Creation budget with Sandbox.** Every pick from Talent on costs points
+  from a 65-point budget, shown in a live bar. Sandbox removes the limit.
+- **A real recruit.** Your runner joins the current recruiting class with the
+  star rating you chose. Their ratings are fitted to that star band in the
+  real class, keeping the shape you built. They get a national and state
+  rank, a high-school 5K PB, and a state title if they beat that state's best
+  runner.
+- **Running tendencies change the races:**
+  - **Kicker:** 30% stronger finishing kick.
+  - **Hill Specialist:** handles climbs better and gains more from hill work.
+  - **Consistent / Inconsistent:** narrower or wider race-day swings.
+  - **Big-Meet Runner:** a little faster at championship meets.
+  - **High Mileage:** a higher safe weekly load and fewer overuse injuries.
+  - **Injury Prone:** more injuries.
+  - **Aerobic Engine** and **Pure Speed:** shift where training gains land.
+- **My Runner.** A home screen with your profile, ratings, tendencies, talent
+  and development type, priorities, and the schools showing interest. The
+  menu is runner-only: My Runner, Inbox, News, Rankings, History, Course
+  Records, World, Settings and Save/Load.
+- **Signing Day hold.** The week and the sim pause at Signing Day until you
+  commit (see Phase 2).
+- **Under the hood.** Every screen and engine path that assumed a player
+  school is now safe without one. Saves carry the Athlete role and the career
+  state.
+
 ## Version 15.17 — Prestige Tiers
 
 - **Blue bloods stay near the top.** Northern Arizona, BYU, Oklahoma State,
@@ -632,8 +1102,9 @@ text marks them `:trophy-national:`, `:trophy-conference:` and `:trophy-regional
 
 ## Version 15.0 — Pick Your Top 7, a Fresh Start Each Season & Championship Upsets
 
-- **🏃 Choose who races.** The Roster screen has a new **Race-Day Top 7**
-  card. The **Highest Overall** preset (the default) races your seven best
+- **🏃 Choose who races.** (Reworked in 16.2: see Season Performance above.)
+  The Roster screen has a new **Race-Day Top 7**
+  card. The **Highest Overall** preset (then the default) races your seven best
   healthy runners by overall. Pick **Custom**, or tap the **Top 7** button on
   any runner, to choose your own seven. If one of your picks is injured, the
   best healthy runner races in their place until they're back. An open spot

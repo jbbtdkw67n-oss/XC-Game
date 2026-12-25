@@ -185,6 +185,17 @@
   // A screen title: the menu label (so every screen reads the same as the
   // sidebar), plus an optional muted context line (the season, a count, the
   // meet's name). `label` is trusted HTML-free text; `sub` may hold markup.
+  // The school a screen treats as "yours": the program you run, or (Athlete
+  // Career) the school your runner attends. Null for a high-school recruit.
+  UI.homeSchool = function (game) {
+    if (!game) return null;
+    return game.getPlayerSchool() || (game.focusSchool ? game.focusSchool() : null) || null;
+  };
+  UI.homeId = function (game) {
+    const s = UI.homeSchool(game);
+    return s ? s.id : null;
+  };
+
   UI.screenTitle = function (label, sub) {
     return `<div class="screen-title"><h1>${Utils.escapeHtml(label)}</h1>${sub ? `<div class="screen-sub">${sub}</div>` : ''}</div>`;
   };
@@ -722,8 +733,37 @@
     { id: 'settings', label: 'Settings', icon: '⚙️', group: 'game' },
     { id: 'saves', label: 'Save / Load', icon: '💾', group: 'game' }
   ];
+  // Athlete Career mode: a runner's menu. No program screens (roster,
+  // training, recruiting board, staff, schedule): the CPU runs your team.
+  const ATHLETE_NAV_ITEMS = [
+    { id: 'athlete', label: 'My Runner', icon: '🏃', group: 'week', mobile: true, short: 'Me' },
+    { id: 'athrecruit', label: 'Recruitment', icon: '🎯', group: 'week', mobile: true, short: 'Offers' },
+    { id: 'athlife', label: 'Life & NIL', icon: '💸', group: 'week', mobile: true, short: 'Life' },
+    { id: 'athcoach', label: 'Coach', icon: '🧢', group: 'week' },
+    { id: 'athpoints', label: 'Dynasty Points', icon: '⭐', group: 'week' },
+    { id: 'athgrad', label: 'Graduation', icon: '🎓', group: 'week' },
+    { id: 'inbox', label: 'Inbox', icon: '📥', group: 'week' },
+    { id: 'news', label: 'News', icon: '📰', group: 'league', mobile: true, short: 'News' },
+    { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league', short: 'Polls' },
+    { id: 'history', label: 'History', icon: '🏛', group: 'league' },
+    { id: 'courses', label: 'Course Records', icon: '🏁', group: 'league' },
+    { id: 'world', label: 'World', icon: '🌎', group: 'league' },
+    { id: 'settings', label: 'Settings', icon: '⚙️', group: 'game' },
+    { id: 'saves', label: 'Save / Load', icon: '💾', group: 'game' }
+  ];
   UI.NAV_GROUPS = NAV_GROUPS;
   UI.NAV_ITEMS = NAV_ITEMS;
+  UI.ATHLETE_NAV_ITEMS = ATHLETE_NAV_ITEMS;
+  UI.navItemsFor = (game) => {
+    if (!(game && game.isAthlete && game.isAthlete())) return NAV_ITEMS;
+    // Recruitment is a senior-fall screen: gone once the runner enrolls.
+    const ac = game.athleteCareer || {};
+    const phase = ac.phase;
+    // Graduation appears once coaching offers exist (Phase 7).
+    return ATHLETE_NAV_ITEMS.filter((n) =>
+      (n.id !== 'athrecruit' || phase === 'recruiting' || phase === 'signed') &&
+      (n.id !== 'athgrad' || !!ac.graduation));
+  };
 
   // Items split into their sections, in menu order (empty sections dropped).
   function navSections(items) {
@@ -785,6 +825,8 @@
    * to look over the results. Never over a race broadcast.
    */
   function offerJobsAfter(game, cutToRace) {
+    // Athlete Career: NXN results and Signing Day open as pop-ups.
+    if (UI.athletePopups && UI.athletePopups(game)) return true;
     if (!UI.jobOffersPending || !UI.jobOffersPending(game)) return false;
     if (cutToRace && UI.state.currentScreen === 'racecenter') return false;
     return UI.maybeShowJobOffers(game);
@@ -805,17 +847,33 @@
       return;
     }
 
+    const athleteMode = !!(game.isAthlete && game.isAthlete());
+    const navItems = UI.navItemsFor(game);
+    // An athlete only reaches runner screens; anything else lands on My Runner.
+    if (athleteMode && !navItems.some((n) => n.id === UI.state.currentScreen) &&
+        !(UI.ATHLETE_EXTRA_SCREENS || []).includes(UI.state.currentScreen)) {
+      UI.state.currentScreen = 'athlete';
+    }
+    // A runner who became a coach (Phase 7) leaves the runner screens behind.
+    if (!athleteMode && UI.ATHLETE_NAV_ITEMS.some((n) => n.id === UI.state.currentScreen && n.id.startsWith('ath'))) {
+      UI.state.currentScreen = 'dashboard';
+    }
     const school = game.getPlayerSchool();
+    const runner = athleteMode ? game.getPlayerAthlete() : null;
+    const runnerSchool = athleteMode ? game.focusSchool() : null;
+    const tagLine = athleteMode
+      ? `${Utils.escapeHtml(runner ? runner.fullName : 'Your runner')} • ${runnerSchool ? Utils.escapeHtml(runnerSchool.name) : (runner && runner.isRecruit ? `Class of ${runner.gradYear} recruit` : 'Alumni')}`
+      : `${Utils.escapeHtml(school.name)} • ${Utils.escapeHtml(school.conference)}`;
     const mobile = UI.isMobile();
-    const primaryNav = NAV_ITEMS.filter((n) => n.mobile);
-    const moreNav = NAV_ITEMS.filter((n) => !n.mobile);
+    const primaryNav = navItems.filter((n) => n.mobile);
+    const moreNav = navItems.filter((n) => !n.mobile);
     const inMore = moreNav.some((n) => n.id === UI.state.currentScreen);
     root.innerHTML = `
       <div id="app">
         <nav id="sidebar">
           <div class="brand">XC <span>Dynasty</span></div>
-          <div class="school-tag">${Utils.escapeHtml(school.name)} • ${Utils.escapeHtml(school.conference)}</div>
-          ${navSections(NAV_ITEMS).map((g) => `
+          <div class="school-tag">${tagLine}</div>
+          ${navSections(navItems).map((g) => `
             <div class="nav-section" role="group" aria-label="${g.label}">
               <div class="nav-section-label">${g.label}</div>
               ${g.items.map((n) => `
@@ -842,7 +900,7 @@
               <strong>${Utils.formatDate(game.week, game.year)}</strong>
               <span class="phase-pill">${game.seasonPhase}</span>
             </div>
-            ${(() => {
+            ${athleteMode ? `<div class="flow-steps athlete-flow"><span class="flow-step current">${(game.athleteCareer || {}).phase === 'signed' ? '✍️ Signed · enrolls next season' : runner && runner.isRecruit ? '🎓 Senior fall · recruitment' : '🏃 College runner'}</span></div>` : (() => {
               const f = game.weeklyFlow || { trainingConfirmed: false, recruitingDone: false };
               const step = !f.trainingConfirmed ? 1 : !f.recruitingDone ? 2 : 3;
               const cls = (n, done) => `flow-step ${done ? 'done' : step === n ? 'current' : ''}`;
@@ -862,7 +920,7 @@
                 return `<button class="btn inbox-btn ${UI.state.currentScreen === 'inbox' ? 'active' : ''}" id="btn-inbox" title="Inbox${unread ? ` — ${unread} unread` : ''}" aria-label="Inbox${unread ? `, ${unread} unread` : ''}">📥${unread ? `<span class="count-badge">${unread > 99 ? '99+' : unread}</span>` : ''}</button>`;
               })()}
               <div class="sim-group">
-                ${racingNowFor(game) ? '' : `<button class="btn" id="btn-sim-race" title="Simulate weeks until your next race day" aria-label="Sim to race">⏩${mobile ? '' : ' Sim to Race'}</button>`}
+                ${racingNowFor(game) || athleteMode ? '' : `<button class="btn" id="btn-sim-race" title="Simulate weeks until your next race day" aria-label="Sim to race">⏩${mobile ? '' : ' Sim to Race'}</button>`}
                 <button class="btn sim-caret" id="btn-sim-menu" title="Sim to a date — stops when something needs you" aria-haspopup="true" aria-label="Sim to a date">${racingNowFor(game) ? (mobile ? '⏩▾' : '⏩ Sim to… ▾') : '▾'}</button>
               </div>
               <button class="btn primary" id="btn-advance-week">${(() => {
@@ -922,6 +980,21 @@
       // The weekly rhythm is mandatory: training plan, then recruiting,
       // then the week advances.
       const flow = game.weeklyFlow || (game.weeklyFlow = { trainingConfirmed: false, recruitingDone: false });
+      // Athlete Career: a decision only the runner can make holds the week.
+      const AthleteCareer = window.XCD.engine.AthleteCareer;
+      const hold = athleteMode && AthleteCareer.blockingDecision(game);
+      if (hold) {
+        UI.toast(`${hold.title}: ${hold.body}`, 'error', 5200);
+        UI.navigate(hold.screen || 'athlete');
+        return;
+      }
+      // A new off-course decision you haven't seen yet (it may have arrived
+      // during a race broadcast) opens first. Once seen, "Decide later"
+      // lets the week settle it.
+      if (athleteMode && UI.athleteDecisionUnseen && UI.athleteDecisionUnseen(game)) {
+        UI.athleteDecision(game);
+        return;
+      }
       if (!flow.trainingConfirmed) {
         UI.toast('Step 1: set and confirm this week\'s training plan first.', 'error');
         UI.navigate('training');
@@ -946,7 +1019,7 @@
       // A new season always starts on the Dashboard.
       const rolledOver = game.week < weekBefore;
       if (rolledOver) {
-        UI.state.currentScreen = 'dashboard';
+        UI.state.currentScreen = athleteMode ? 'athlete' : 'dashboard';
         UI.toast(`Welcome to the ${game.year} season!`, 'success', 2600);
       }
       UI.renderShell();
@@ -973,7 +1046,7 @@
     if (inboxBtn) inboxBtn.addEventListener('click', () => UI.navigate('inbox'));
 
     const container = document.getElementById('screen-container');
-    const screenId = UI.screens[UI.state.currentScreen] ? UI.state.currentScreen : 'dashboard';
+    const screenId = UI.screens[UI.state.currentScreen] ? UI.state.currentScreen : (athleteMode ? 'athlete' : 'dashboard');
     const screen = UI.screens[screenId];
     if (screenId !== renderedScreen && screen.reset) screen.reset();
     renderedScreen = screenId;
@@ -990,5 +1063,7 @@
     // First-season tutorial (Update 15): the intro story for a brand-new
     // dynasty, then one-time tip banners per screen for season one only.
     if (UI.tutorial) UI.tutorial.onShellRender(game, wrapper);
+    // Athlete Career walkthrough and the runner-turned-coach intro (Phase 7).
+    if (UI.athleteTutorial) UI.athleteTutorial.onShellRender(game, wrapper);
   };
 })();

@@ -144,7 +144,7 @@
         addHonor(gameState, champ.athleteId, 'natChamp');
         addHonor(gameState, champ.athleteId, 'Runner of the Year');
         creditStaffHonor(gameState, champ.schoolId, 'indivNatChamp'); // Update 16
-        if (division === (gameState.getPlayerSchool().division || 'DI')) {
+        if (division === ((gameState.getPlayerSchool() || gameState.focusSchool() || {}).division || 'DI')) {
           gameState.logNews(`🏅 ${champ.name} (${yearAwards[gender].runnerOfYear.school}) is the ${label} ${divLabel} ${window.XCD.data.awardLabel('runnerOfYear', 'Runner of the Year')}.`);
         }
       }
@@ -781,11 +781,14 @@
       if (field.length < 10) return;
       // A race score: ability plus genuine race-day variance so upsets happen
       // and it isn't simply the highest-rated recruit every time.
-      const scored = field.map((r) => ({
+      let scored = field.map((r) => ({
         r,
         score: (r.currentOverall * 0.6 + r.potential * 0.4) + rng.gaussian(0, 6) +
                ((r.mentalToughness || 60) - 60) * 0.05
       })).sort((a, b) => b.score - a.score);
+      // Athlete Career: the player's runner races only if they qualified.
+      const AR = window.XCD.engine.AthleteRecruiting;
+      if (AR && gameState.isAthlete && gameState.isAthlete()) scored = AR.onNXN(gameState, gender, scored, rng);
 
       const top = scored.slice(0, 30);
       top.forEach((entry, i) => {

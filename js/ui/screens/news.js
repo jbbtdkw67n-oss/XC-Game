@@ -24,7 +24,7 @@
 
   /* ---------------- shared helpers ---------------- */
   function playerDivision(game) {
-    return (game.getPlayerSchool() && game.getPlayerSchool().division) || 'DI';
+    return (UI.homeSchool(game) && UI.homeSchool(game).division) || 'DI';
   }
   function divisionsPresent(game) {
     const set = new Set();
@@ -48,7 +48,7 @@
     const person = game.getAthlete(x.athleteId) || { name: x.name, gender: opts.gender || 'M' };
     const rankTone = opts.rank === 1 ? ' g1' : opts.rank === 2 ? ' g2' : opts.rank === 3 ? ' g3' : '';
     const rank = opts.rank != null ? `<span class="pc-rank${rankTone}">${opts.badge || opts.rank}</span>` : (opts.badge ? `<span class="pc-rank">${opts.badge}</span>` : '');
-    const mine = x.schoolId && x.schoolId === game.playerSchoolId ? ' mine' : '';
+    const mine = x.schoolId && x.schoolId === UI.homeId(game) ? ' mine' : '';
     const sub = [x.school, opts.showClass && x.classYear ? x.classYear : null].filter(Boolean).join(' • ');
     return `<div class="pcard${mine}" data-ath="${x.athleteId || ''}" data-ath-name="${Utils.escapeHtml(x.name)}">
       ${rank}
@@ -68,7 +68,7 @@
     const school = game.getSchool(t.schoolId) || { name: t.name, conference: t.conference };
     const rankTone = opts.rank === 1 ? ' g1' : opts.rank === 2 ? ' g2' : opts.rank === 3 ? ' g3' : '';
     const rank = opts.rank != null ? `<span class="pc-rank${rankTone}">${opts.badge || opts.rank}</span>` : '';
-    const mine = t.schoolId && t.schoolId === game.playerSchoolId ? ' mine' : '';
+    const mine = t.schoolId && t.schoolId === UI.homeId(game) ? ' mine' : '';
     const sub = school.conference || t.conference || '';
     return `<div class="pcard${mine}" data-school="${t.schoolId || ''}">
       ${rank}
@@ -146,9 +146,12 @@
   const LEAD_ICON = /^((?:\p{Extended_Pictographic}|️|‍|:trophy-[a-z]+:)+)\s*/u;
 
   function newsStories(game) {
-    const school = game.getPlayerSchool();
+    const school = UI.homeSchool(game);
     // The program's name as a whole name ("Colorado", not "Colorado State").
-    const mineRe = new RegExp(`(^|[^A-Za-z])${escRe(school.name)}(?![A-Za-z]| State| Tech| A&M| Christian| Mesa)`);
+    const mineRe = school ? new RegExp(`(^|[^A-Za-z])${escRe(school.name)}(?![A-Za-z]| State| Tech| A&M| Christian| Mesa)`) : null;
+    // Athlete Career: stories that name your runner are "yours" too.
+    const me = game.getPlayerAthlete ? game.getPlayerAthlete() : null;
+    const meRe = me ? new RegExp(escRe(me.fullName)) : null;
     return game.newsLog.map((n) => {
       const lead = LEAD_ICON.exec(n.text);
       const text = lead ? n.text.slice(lead[0].length) : n.text;
@@ -156,13 +159,13 @@
       return {
         n, text, kind,
         icon: lead ? lead[1] : NEWS_KIND[kind].icon,
-        mine: mineRe.test(n.text) || /\b(you|your)\b/i.test(n.text)
+        mine: (mineRe ? mineRe.test(n.text) : false) || (meRe ? meRe.test(n.text) : false) || /\b(you|your)\b/i.test(n.text)
       };
     });
   }
 
   function renderNews(game, body) {
-    const school = game.getPlayerSchool();
+    const school = UI.homeSchool(game);
     const stories = newsStories(game);
     const count = (id) => id === 'all' ? stories.length
       : id === 'mine' ? stories.filter((x) => x.mine).length
@@ -181,8 +184,8 @@
 
     body.innerHTML = `
       <div class="grid cols-4" style="margin-bottom:16px;">
-        ${tile('This Week', thisWeek.length, `${thisWeek.filter((x) => x.mine).length} about ${Utils.escapeHtml(school.name)}`, 'all')}
-        ${tile(Utils.escapeHtml(school.name), count('mine'), 'stories about your program', 'mine')}
+        ${tile('This Week', thisWeek.length, `${thisWeek.filter((x) => x.mine).length} about ${Utils.escapeHtml(school ? school.name : 'you')}`, 'all')}
+        ${tile(Utils.escapeHtml(school ? school.name : 'You'), count('mine'), school ? (game.isAthlete && game.isAthlete() ? 'stories about you and your team' : 'stories about your program') : 'stories about you', 'mine')}
         ${tile('Coaching Carousel', count('coaching'), 'hires, firings and exits', 'coaching')}
         ${tile('Records & Upsets', marks, 'in the feed right now', 'results')}
       </div>

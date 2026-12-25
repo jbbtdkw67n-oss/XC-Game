@@ -78,6 +78,10 @@
         highLoadWeeks: 0,     // consecutive weeks of heavy workload/fatigue
         raceLoad: 0,          // recent race intensity, decays weekly (0-100)
         recentInjuryWeeks: 0, // reinjury window after returning from an injury
+        // Season-form bookkeeping (Update 25). Every read treats a missing
+        // value as 0 / false; listing them here keeps the common resting
+        // values out of the save (save compaction).
+        absorbBank: 0, lastAbsorbed: 0, lastBanked: 0, peakBonus: 0, peakFresh: false,
         morale: 70,        // 0-100
         devProfile: 'normal', // hidden archetype: normal | early | late | bust
         devProgress: 0,    // fractional development accumulator

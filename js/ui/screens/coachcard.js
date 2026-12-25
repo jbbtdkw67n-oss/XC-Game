@@ -15,6 +15,14 @@
       .map((k) => (D.COACH_TENDENCIES.find((t) => t.key === k) || {}).label || k);
   }
 
+  // Athlete Career (Phase 7): the honors a runner-turned-coach brought along.
+  function runnerHonors(fr) {
+    const h = fr.honors || {};
+    const bits = [h.natChamp ? `${h.natChamp}× NCAA champ` : '', h.allAmerican ? `${h.allAmerican}× All-American` : '', h.confChamp ? `${h.confChamp}× conf champ` : '']
+      .filter(Boolean);
+    return bits.length ? ` • ${bits.join(', ')}` : '';
+  }
+
   function philosophyLine(coach) {
     const tp = D.trainingPhilosophy(coach.trainingPhilosophy);
     const rp = D.racePhilosophy(coach.racePhilosophy);
@@ -76,6 +84,7 @@
           </div>
           <div class="sub">${repIcon} ${Utils.escapeHtml(repLabel)} • ${Utils.escapeHtml(coach.archetype || 'Developer')}${coach.role === 'Assistant' ? ` • <span style="color:var(--accent);">${coach.isPlayer ? 'Recruiting Coordinator' : 'Assistant Coach'}</span>` : ''}</div>
           ${(coach.hometown || coach.almaMater) ? `<div class="sub">${coach.hometown ? `🏠 ${Utils.escapeHtml(coach.hometown)}` : ''}${coach.hometown && coach.almaMater ? ' • ' : ''}${coach.almaMater ? `🎓 ${Utils.escapeHtml(coach.almaMater)}` : ''}${coach.careerRecord && coach.careerRecord.seasons ? ` • ${coach.careerRecord.seasons} yr${coach.careerRecord.seasons === 1 ? '' : 's'} experience` : ''}</div>` : ''}
+          ${coach.formerRunner ? `<div class="sub" title="This coach started the dynasty as your runner.">🏃 Former runner: ${Utils.escapeHtml((coach.formerRunner.schools || []).join(' → '))}${coach.formerRunner.years ? ` (${coach.formerRunner.years[0]}–${coach.formerRunner.years[1]})` : ''}${runnerHonors(coach.formerRunner)}</div>` : ''}
           <div class="sub">${philosophyLine(coach)}</div>
           ${(!retired && school && coach.role !== 'Assistant' && coach.reputation !== undefined) ? (() => {
             const st = D.seatStatus(coach.hotSeat || 0);

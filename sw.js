@@ -5,7 +5,7 @@
  * always correct; bump CACHE_VERSION whenever shipped files change to make
  * installed players pick up a new build.
  */
-const CACHE_VERSION = 'xcd-v30';
+const CACHE_VERSION = 'xcd-v37';
 
 const ASSETS = [
   './',
@@ -27,6 +27,10 @@ const ASSETS = [
   './js/data/schools-meta.js',
   './js/data/geography.js',
   './js/data/courses.js',
+  './js/data/athletecareer.js',
+  './js/data/athletedilemmas.js',
+  './js/data/athletecoach.js',
+  './js/data/athletepoints.js',
   './js/models/models.js',
   './js/engine/worldgen.js',
   './js/engine/recruiting.js',
@@ -54,11 +58,21 @@ const ASSETS = [
   './js/engine/settings.js',
   './js/engine/events.js',
   './js/engine/sim.js',
+  './js/engine/athletecareer.js',
+  './js/engine/athleterecruiting.js',
+  './js/engine/athleteweek.js',
+  './js/engine/athletelife.js',
+  './js/engine/athletecoach.js',
+  './js/engine/athleteportal.js',
+  './js/engine/athletepoints.js',
+  './js/engine/athletegrad.js',
   './js/ui/icons.js',
   './js/ui/framework.js',
   './js/ui/avatar.js',
   './js/ui/coachwizard.js',
+  './js/ui/athletewizard.js',
   './js/ui/tutorial.js',
+  './js/ui/athtutorial.js',
   './js/ui/simmenu.js',
   './js/ui/screens/playercard.js',
   './js/ui/screens/coachcard.js',
@@ -83,6 +97,12 @@ const ASSETS = [
   './js/ui/screens/saves.js',
   './js/ui/screens/inbox.js',
   './js/ui/screens/settings.js',
+  './js/ui/screens/athlete.js',
+  './js/ui/screens/athrecruit.js',
+  './js/ui/screens/athlife.js',
+  './js/ui/screens/athcoach.js',
+  './js/ui/screens/athpoints.js',
+  './js/ui/screens/athgrad.js',
   './js/main.js'
 ];
 

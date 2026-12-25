@@ -181,6 +181,128 @@
       title: `Promotion offer: head coach at ${p.name}`,
       body: 'You now out-rate your head coach — the athletic director offers you the job. It is on the job offers board.'
     }),
+    // Athlete Career: the runner's recruitment.
+    'athlete:offer': (p) => ({
+      priority: 2, screen: 'athrecruit', icon: '🎓',
+      title: `Offer: ${p.school}`,
+      body: `${p.division} · ${p.scholarship}${p.nil ? ` · $${Number(p.nil).toLocaleString()} NIL` : ''}${p.onVisit ? ' (offered on your visit)' : ''}`
+    }),
+    'athlete:offerPulled': (p) => ({
+      priority: 2, screen: 'athrecruit', icon: '🚫',
+      title: `${p.school} pulls its offer`,
+      body: `They ${p.reason || 'moved on'}.`
+    }),
+    'athlete:nxnInvite': (p) => ({
+      priority: 2, screen: 'athlete', icon: '👟',
+      title: p.invited ? 'You qualified for Nike Cross Nationals' : 'No NXN this year',
+      body: p.invited ? 'You race the best high-school runners in the country in Nationals week.' : 'You came up short at NXN regionals. College coaches still saw your fall.'
+    }),
+    'athlete:flipPitch': (p) => ({
+      priority: 1, screen: 'athrecruit', icon: '📞',
+      title: `${p.school} is still calling`,
+      body: 'They want to flip your commitment.'
+    }),
+    'athlete:signingDay': (p) => ({
+      priority: 3, screen: 'athrecruit', icon: '✍️',
+      title: 'Signing Day is this week',
+      body: p.offers ? `Commit to one of your ${p.offers} offer${p.offers === 1 ? '' : 's'} before the week advances.` : 'Commit to a school before the week advances.'
+    }),
+    'athlete:grades': (p) => ({
+      priority: p.warn ? 3 : 1, screen: 'athlete', icon: p.warn ? '⚠️' : '📚',
+      title: `${p.kind}: ${p.gpa != null ? p.gpa.toFixed(2) : '—'} (${p.letter})`,
+      body: p.warn ? 'That is close to (or under) the 2.0 you need to stay eligible. Shift time to academics.' : 'Your grades are in good shape.'
+    }),
+    'athlete:ineligible': (p) => ({
+      priority: 3, screen: 'athlete', icon: '📚',
+      title: 'Academically ineligible',
+      body: `${p.reason}. You can't race until ${p.until}.`
+    }),
+    'athlete:reinstated': (p) => ({
+      priority: 2, screen: 'athlete', icon: '✅',
+      title: 'Eligible again',
+      body: `${p.why}. You're cleared to race.`
+    }),
+    'athlete:lineup': (p) => ({
+      priority: 2, screen: 'athlete', icon: p.made ? '🏁' : '🧢',
+      title: p.made ? 'You made the championship Top 7' : 'You missed the championship Top 7',
+      body: p.ineligible ? 'You are academically ineligible for the championships.' : p.injured ? 'You are injured for the championships.'
+        : p.made ? `You're #${p.rank} on the season board. Conference, regionals and nationals are next.` : `You're #${p.rank} on the season board. Only the top seven race the championships.`
+    }),
+    'athlete:dilemma': (p) => ({
+      priority: 2, screen: 'athlete', icon: '🤔',
+      title: p.story ? `${p.story}: ${p.title}` : p.title,
+      body: 'A decision is waiting on My Runner. Answer it before you advance, or the week will decide for you.'
+    }),
+    'athlete:suspended': (p) => ({
+      priority: 3, screen: 'athlete', icon: '⛔',
+      title: `Suspended ${p.weeks} week${p.weeks === 1 ? '' : 's'}`,
+      body: `You can't race for ${p.weeks} week${p.weeks === 1 ? '' : 's'}: ${p.reason}.`
+    }),
+    'athlete:coachLeft': (p) => ({
+      priority: 3, screen: 'athcoach', icon: '🧢',
+      title: `${p.coach} is out at ${p.school}`,
+      body: p.canMove ? 'Your coach is gone. Decide whether to stay or enter the transfer portal.' : `${p.newCoach ? `${p.newCoach} takes over.` : 'The search is on.'} You have no eligibility left to transfer.`
+    }),
+    'athlete:newCoach': (p) => ({
+      priority: 2, screen: 'athcoach', icon: '🧢',
+      title: `${p.coach} is your new coach`,
+      body: `${p.school} has hired ${p.coach}. Your relationship starts from a first impression.`
+    }),
+    'athlete:portal': (p) => ({
+      priority: 3, screen: 'athcoach', icon: '🔁',
+      title: 'You are in the transfer portal',
+      body: `${p.offers} program${p.offers === 1 ? '' : 's'} made an offer right away. Commit or withdraw by Week ${p.deadline}.`
+    }),
+    'athlete:portalOffers': (p) => ({
+      priority: 2, screen: 'athcoach', icon: '📨',
+      title: `${p.count} more portal offer${p.count === 1 ? '' : 's'}`,
+      body: `New offers from ${p.schools.join(', ')}.`
+    }),
+    'athlete:transferCommit': (p) => ({
+      priority: 2, screen: 'athcoach', icon: '✍️',
+      title: `Committed to ${p.school}`,
+      body: p.when === 'now' ? 'You transfer right away, before the season starts.' : 'You transfer at the start of next season.'
+    }),
+    'athlete:transferred': (p) => ({
+      priority: 2, screen: 'athlete', icon: '🎒',
+      title: `Welcome to ${p.school}`,
+      body: `You are now a ${p.division} runner at ${p.school}. New coach, new teammates, a fresh start.`
+    }),
+    'athlete:portalClosed': (p) => ({
+      priority: 2, screen: 'athcoach', icon: '🔒',
+      title: p.why === 'withdrew' ? 'Out of the portal' : 'The portal window closed',
+      body: `You stay at ${p.school}.${p.lost ? ` Your scholarship was cut by ${p.lost}%: that money went to someone else while you were in the portal.` : ''}`
+    }),
+    'athlete:coachingOffers': (p) => ({
+      priority: 3, screen: 'athgrad', icon: '🎓',
+      title: 'Coaching offers are in',
+      body: `${p.count} programs want you on staff as an assistant coach after you graduate${p.alma.length ? `, including ${p.alma.join(' and ')}` : ''}. Choose one before the year ends.`
+    }),
+    'athlete:coaching': (p) => ({
+      priority: 3, screen: 'dashboard', icon: '🧢',
+      title: `Welcome to the staff at ${p.school}`,
+      body: `You are an assistant coach now: you run recruiting, the head coach runs training and races.${p.points ? ` Your ${p.points} saved dynasty point${p.points === 1 ? '' : 's'} carried over to your coach ratings.` : ''}`
+    }),
+    'athlete:points': (p) => ({
+      priority: 1, screen: 'athpoints', icon: '⭐',
+      title: `+${p.pts} dynasty point${p.pts === 1 ? '' : 's'}`,
+      body: `${p.items.join(' · ')}${p.more ? ` and ${p.more} more` : ''}. Spend them on ratings or save them for your coaching career.`
+    }),
+    'athlete:scholarship': (p) => ({
+      priority: 2, screen: 'athcoach', icon: '🎓',
+      title: p.to > p.from ? 'Scholarship raised' : 'Scholarship cut',
+      body: `Your athletic aid is now: ${p.label.toLowerCase()}.`
+    }),
+    'athlete:burnout': () => ({
+      priority: 2, screen: 'athlete', icon: '🥵',
+      title: 'Burning out',
+      body: 'Weeks with no time off are wearing you down. Give yourself some social time.'
+    }),
+    'athlete:signed': (p) => ({
+      priority: 2, screen: 'athlete', icon: '✍️',
+      title: `Signed with ${p.school}`,
+      body: 'Your National Letter of Intent is in. You enroll next season.'
+    }),
     'career:fired': () => ({
       priority: 3, screen: 'jobs', icon: '🚪',
       title: 'You have been let go',

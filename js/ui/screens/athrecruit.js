@@ -1,0 +1,513 @@
+/*
+ * Recruitment (Athlete Career, Phase 2): your senior-fall recruitment.
+ *
+ *   - Status: Signing Day countdown, your commitment, visits left
+ *   - Your Top 5: order it, announce it, and see each school's offer
+ *   - Offers: NIL, scholarship, depth-chart spot and role, philosophy,
+ *     competitiveness and distance, with Details / Visit / Commit
+ *   - Interested programs that haven't offered yet
+ *   - Nike Cross Nationals
+ *
+ * Also defines the school pitch modal (UI.openSchoolPitch), the interactive
+ * official visit (UI.openOfficialVisit) and the recruitment pop-ups shown
+ * after a week advances (UI.athletePopups).
+ */
+(function () {
+  const UI = window.XCD.ui;
+  const Utils = window.XCD.core.Utils;
+  const esc = Utils.escapeHtml;
+  const AR = () => window.XCD.engine.AthleteRecruiting;
+  const ACD = () => window.XCD.data.ATHLETE_CAREER;
+
+  const money = (n) => (n ? `$${Number(n).toLocaleString()}` : '—');
+  const divShort = (d) => ({ DI: 'D1', DII: 'D2', DIII: 'D3' }[d] || d);
+
+  function rerender() { UI.renderShell(); }
+  function save(game) {
+    try { window.XCD.engine.SaveManager.autoSave(game); } catch (e) { /* best-effort */ }
+  }
+
+  function schoolCell(school) {
+    return `<span class="school-cell">${UI.kitSwatch(school, 18)}<span><strong>${esc(school.name)}</strong></span></span>`;
+  }
+
+  function teamLine(game, school, gender) {
+    const row = UI.pollRow(game, school.id, gender);
+    return `${UI.ratingBadge(school.prestige)}${row && row.rank <= 25 ? ` <span class="soft-chip">#${row.rank}</span>` : ''}`;
+  }
+
+  function philoLabel(list, key) {
+    const p = list.find((x) => x.key === key);
+    return p ? `${p.icon} ${p.label}` : key;
+  }
+
+  function fitBadge(score) {
+    const tone = score >= 75 ? 'var(--success)' : score >= 60 ? 'var(--accent)' : score >= 45 ? 'var(--warning)' : 'var(--danger)';
+    return `<b style="color:${tone};">${score}</b>`;
+  }
+
+  /* ---------------- the screen ---------------- */
+  function render(container) {
+    const game = UI.state.game;
+    const D = window.XCD.data;
+    const st = AR().state(game);
+    const rec = AR().runner(game) || game.getPlayerAthlete();
+    if (!st || !rec) {
+      container.innerHTML = `${UI.screenTitle('Recruitment')}<div class="card note-card">Your recruitment is over.</div>`;
+      return;
+    }
+    const live = AR().active(game);
+    const SW = D.RECRUITING.SIGNING_WEEK;
+    const weeksLeft = SW - game.week;
+    const committed = st.committedTo && game.getSchool(st.committedTo);
+    const signed = st.signed && game.getSchool(st.signed.schoolId);
+    const hold = window.XCD.engine.AthleteCareer.blockingDecision(game);
+    const offers = AR().offers(game);
+    const contacts = AR().contacts(game);
+    const liveCount = offers.filter((o) => !o.s.pulled).length;
+    const R = ACD().RECRUITING;
+
+    const status = signed
+      ? `✍️ Signed with <b>${esc(signed.name)}</b>`
+      : committed ? `🤝 Committed to <b>${esc(committed.name)}</b>` : '🔓 Uncommitted';
+
+    container.innerHTML = `
+      ${UI.screenTitle('Recruitment', `Week ${game.week}, ${game.year}`)}
+      ${hold ? `<div class="card ac-hold"><h2>✋ ${esc(hold.title)}</h2><div>${esc(hold.body)}</div></div>` : ''}
+      <div class="grid cols-4" style="margin-bottom:16px;">
+        <div class="stat-tile"><div class="label">Status</div><div class="value" style="font-size:15px;">${status}</div><div class="sub">${st.decommits ? `${st.decommits} decommitment${st.decommits === 1 ? '' : 's'}` : 'your choice, your timing'}</div></div>
+        <div class="stat-tile"><div class="label">Signing Day</div><div class="value">${signed ? 'Done' : weeksLeft > 0 ? `${weeksLeft} wk${weeksLeft === 1 ? '' : 's'}` : 'This week'}</div><div class="sub">Week ${SW}</div></div>
+        <div class="stat-tile"><div class="label">Offers</div><div class="value">${liveCount}</div><div class="sub">${contacts.length} more program${contacts.length === 1 ? '' : 's'} interested</div></div>
+        <div class="stat-tile"><div class="label">Official Visits</div><div class="value">${st.visitsUsed} / ${R.MAX_VISITS}</div><div class="sub">${st.visitWeek === game.week ? 'one this week: done' : 'one per week'}</div></div>
+      </div>
+      ${nxnCard(game, st)}
+      ${top5Card(game, st, rec, live)}
+      ${offersCard(game, st, rec, offers, live)}
+      ${contactsCard(game, st, rec, contacts, live)}
+      ${historyCard(game, st)}`;
+
+    wire(container, game, st);
+  }
+
+  function nxnCard(game, st) {
+    const n = st.nxn;
+    if (!n) {
+      const rec = AR().runner(game);
+      if (!rec || rec.starRating < 4) return '';
+      return `<div class="card"><div class="card-title"><h2>👟 Nike Cross Nationals</h2></div>
+        <div style="color:var(--text-dim);">NXN regionals settle the field in Week ${ACD().RECRUITING.NXN_DECISION_WEEK}. Five-star runners are in; some four-stars qualify.</div></div>`;
+    }
+    if (!n.invited) return `<div class="card"><div class="card-title"><h2>👟 Nike Cross Nationals</h2></div><div style="color:var(--text-dim);">You didn't qualify this year.</div></div>`;
+    if (!n.place) return `<div class="card"><div class="card-title"><h2>👟 Nike Cross Nationals</h2><span class="soft-chip">Qualified</span></div><div style="color:var(--text-dim);">You race in Nationals week (Week ${window.XCD.data.CALENDAR.NATIONAL_WEEK}).</div></div>`;
+    return `<div class="card"><div class="card-title"><h2>👟 Nike Cross Nationals</h2><span class="soft-chip">${n.place === 1 ? '🏆 Champion' : n.allAmerican ? 'All-American' : 'Finisher'}</span></div>
+      <div>${Utils.ordinal(n.place)} of ${n.field} in ${esc(n.time)}${n.gap ? ` (${n.gap}s behind the winner)` : ''}. <button class="btn small" id="nxn-results">Results</button></div></div>`;
+  }
+
+  function offerSummary(o) {
+    if (!o) return '<span style="color:var(--text-faint);">No offer yet</span>';
+    return `${esc(o.scholarship.label)}${o.nil ? ` · <b>${money(o.nil)}</b> NIL` : ''}`;
+  }
+
+  function top5Card(game, st, rec, live) {
+    const rows = st.top5.map((sid, i) => {
+      const school = game.getSchool(sid);
+      const s = st.schools[sid];
+      if (!school || !s) return '';
+      const fit = AR().fitFor(game, school, rec, s).score;
+      const intr = AR().interestLabel(s.want);
+      return `<tr>
+        <td class="num">${i + 1}</td>
+        <td class="col-grow clickable" data-pitch="${sid}">${schoolCell(school)}${st.committedTo === sid ? ' <span class="soft-chip">🤝 Committed</span>' : ''}</td>
+        <td>${divShort(school.division || 'DI')}</td>
+        <td>${offerSummary(s.offer && !s.pulled ? s.offer : null)}</td>
+        <td class="num">${fitBadge(fit)}</td>
+        <td>${intr.icon} ${intr.label}</td>
+        <td>${s.visit ? `<b>${s.visit.grade}</b>` : '—'}</td>
+        <td class="ac-row-ctl">${live ? `
+          <button class="btn small" data-t5-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">▲</button>
+          <button class="btn small" data-t5-down="${i}" ${i === st.top5.length - 1 ? 'disabled' : ''} aria-label="Move down">▼</button>
+          <button class="btn small ghost" data-t5-rm="${sid}" aria-label="Remove">✕</button>` : ''}</td>
+      </tr>`;
+    }).join('');
+    const announced = st.announced ? `Announced Week ${st.announced.week}` : 'Not announced yet';
+    return `
+      <div class="card">
+        <div class="card-title"><h2>5️⃣ Your Top 5</h2>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <span class="soft-chip">${announced}</span>
+            ${live ? `<button class="btn small" id="t5-auto" title="Fill your list with your best fits">Auto-fill by fit</button>
+            <button class="btn small primary" id="t5-announce" ${AR().canAnnounce(game) ? '' : 'disabled'} title="Go public: schools on your list push harder, the rest back off. Once every 3 weeks.">📣 Announce</button>` : ''}
+          </div>
+        </div>
+        ${rows ? `<div class="table-wrap"><table class="data">
+          <thead><tr><th class="num">#</th><th class="col-grow">School</th><th>Div</th><th>Offer</th><th class="num">Your fit</th><th>Their interest</th><th>Visit</th><th></th></tr></thead>
+          <tbody>${rows}</tbody></table></div>`
+        : '<div style="color:var(--text-dim);">Add schools from your offers and interested programs below. Schools on your list recruit you harder and offer sooner; from Week 8, schools left off it start to move on.</div>'}
+      </div>`;
+  }
+
+  function offersCard(game, st, rec, offers, live) {
+    const D = window.XCD.data;
+    const rows = offers.map(({ sid, s, school }) => {
+      const o = s.offer;
+      const spot = AR().projectedSpot(game, school, rec);
+      const role = ACD().depthRole(spot);
+      const fit = AR().fitFor(game, school, rec, s).score;
+      const pulled = !!s.pulled;
+      const canV = AR().canVisit(game, sid);
+      return `<tr class="${pulled ? 'ac-pulled' : ''}">
+        <td class="col-grow clickable" data-pitch="${sid}">${schoolCell(school)}${st.committedTo === sid ? ' <span class="soft-chip">🤝</span>' : ''}${pulled ? `<div class="ac-note">Pulled Week ${s.pulled.week}: ${esc(s.pulled.reason)}</div>` : ''}</td>
+        <td>${divShort(o.division)}</td>
+        <td>${esc(o.scholarship.label)}</td>
+        <td class="num">${money(o.nil)}</td>
+        <td title="${esc(role.desc)}">#${spot} · ${esc(role.label)}</td>
+        <td>${philoLabel(D.TRAINING_PHILOSOPHIES, o.trainingPhilosophy)}<div class="ac-note">${philoLabel(D.RACE_PHILOSOPHIES, o.racePhilosophy)}</div></td>
+        <td>${teamLine(game, school, rec.gender)}</td>
+        <td class="num">${o.distance.toLocaleString()} mi</td>
+        <td class="num">${fitBadge(fit)}</td>
+        <td class="ac-row-ctl">${!pulled && live ? `
+          ${st.top5.includes(sid) ? '' : `<button class="btn small" data-t5-add="${sid}" ${st.top5.length >= ACD().RECRUITING.TOP5_SIZE ? 'disabled' : ''}>+ Top 5</button>`}
+          ${canV.ok ? `<button class="btn small" data-visit="${sid}">🛫 Visit</button>` : ''}
+          ${st.committedTo === sid ? '' : `<button class="btn small primary" data-commit="${sid}">Commit</button>`}` : ''}</td>
+      </tr>`;
+    }).join('');
+    return `
+      <div class="card">
+        <div class="card-title"><h2>🎓 Offers</h2><span class="ac-note">Click a school for the full pitch.</span></div>
+        ${rows ? `<div class="table-wrap"><table class="data ac-offers">
+          <thead><tr><th class="col-grow">School</th><th>Div</th><th>Scholarship</th><th class="num">NIL / yr</th><th>Depth chart</th><th>Philosophy</th><th>Team</th><th class="num">From home</th><th class="num">Your fit</th><th></th></tr></thead>
+          <tbody>${rows}</tbody></table></div>`
+        : '<div style="color:var(--text-dim);">No offers yet. Programs reach out first, then offer. Strong races, a top-10 list and official visits speed it up.</div>'}
+      </div>`;
+  }
+
+  function contactsCard(game, st, rec, contacts, live) {
+    if (!contacts.length) return '';
+    const rows = contacts.map(({ sid, s, school }) => {
+      const intr = AR().interestLabel(s.want);
+      const fit = AR().fitFor(game, school, rec, s).score;
+      const spot = AR().projectedSpot(game, school, rec);
+      const canV = AR().canVisit(game, sid);
+      return `<tr>
+        <td class="col-grow clickable" data-pitch="${sid}">${schoolCell(school)}</td>
+        <td>${divShort(school.division || 'DI')}</td>
+        <td>${intr.icon} ${intr.label}${s.planOffer ? ' <span class="ac-note">· offer likely</span>' : ''}</td>
+        <td title="${esc(ACD().depthRole(spot).desc)}">#${spot}</td>
+        <td>${teamLine(game, school, rec.gender)}</td>
+        <td class="num">${fitBadge(fit)}</td>
+        <td class="ac-row-ctl">${live ? `
+          ${st.top5.includes(sid) ? '' : `<button class="btn small" data-t5-add="${sid}" ${st.top5.length >= ACD().RECRUITING.TOP5_SIZE ? 'disabled' : ''}>+ Top 5</button>`}
+          ${canV.ok ? `<button class="btn small" data-visit="${sid}">🛫 Visit</button>` : ''}` : ''}</td>
+      </tr>`;
+    }).join('');
+    return `
+      <div class="card">
+        <div class="card-title"><h2>👀 Interested Programs</h2><span class="ac-note">Recruiting you, no offer yet.</span></div>
+        <div class="table-wrap"><table class="data">
+          <thead><tr><th class="col-grow">School</th><th>Div</th><th>Their interest</th><th>Proj. spot</th><th>Team</th><th class="num">Your fit</th><th></th></tr></thead>
+          <tbody>${rows}</tbody></table></div>
+      </div>`;
+  }
+
+  function historyCard(game, st) {
+    const items = st.history.slice(-12).reverse();
+    if (!items.length) return '';
+    const label = (h) => {
+      const school = h.sid && game.getSchool(h.sid);
+      const name = school ? esc(school.name) : '';
+      return {
+        offer: `🎓 Offer from ${name}`, pulled: `🚫 ${name} pulled its offer`, visit: `🛫 Official visit to ${name} (${h.grade || ''})`,
+        commit: `🤝 Committed to ${name}`, decommit: `💔 Decommitted from ${name}`, top5: '📣 Announced your top 5', top10: '📣 Announced your top list'
+      }[h.type] || h.type;
+    };
+    return `<div class="card"><div class="card-title"><h2>🗓️ Recruiting Timeline</h2></div>
+      ${items.map((h) => `<div class="attr-row"><span class="attr-name">Week ${h.week}</span><span>${label(h)}</span></div>`).join('')}</div>`;
+  }
+
+  function wire(container, game, st) {
+    const q = (sel) => container.querySelectorAll(sel);
+    const move = (i, d) => {
+      const list = st.top5.slice();
+      const j = i + d;
+      if (j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      AR().setTop5(game, list);
+      save(game); rerender();
+    };
+    q('[data-t5-up]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.t5Up), -1)));
+    q('[data-t5-down]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.t5Down), 1)));
+    q('[data-t5-rm]').forEach((b) => b.addEventListener('click', () => {
+      AR().setTop5(game, st.top5.filter((x) => x !== b.dataset.t5Rm)); save(game); rerender();
+    }));
+    q('[data-t5-add]').forEach((b) => b.addEventListener('click', () => {
+      AR().setTop5(game, st.top5.concat([b.dataset.t5Add])); save(game); rerender();
+    }));
+    const auto = container.querySelector('#t5-auto');
+    if (auto) auto.addEventListener('click', () => {
+      const rec = AR().runner(game);
+      const ids = Object.keys(st.schools).filter((sid) => !st.schools[sid].pulled && game.getSchool(sid))
+        .map((sid) => ({ sid, f: AR().fitFor(game, game.getSchool(sid), rec, st.schools[sid]).score + (st.schools[sid].offer ? 8 : 0) }))
+        .sort((a, b) => b.f - a.f).map((x) => x.sid);
+      const keep = st.committedTo ? [st.committedTo] : [];
+      AR().setTop5(game, keep.concat(ids.filter((x) => !keep.includes(x))));
+      save(game); rerender();
+    });
+    const ann = container.querySelector('#t5-announce');
+    if (ann) ann.addEventListener('click', () => {
+      if (AR().announceTop5(game)) { UI.toast('Your top 5 is public. The schools on it are fired up.', 'success'); save(game); rerender(); }
+    });
+    q('[data-pitch]').forEach((el) => el.addEventListener('click', () => UI.openSchoolPitch(game, el.dataset.pitch)));
+    q('[data-visit]').forEach((b) => b.addEventListener('click', () => UI.openOfficialVisit(game, b.dataset.visit)));
+    q('[data-commit]').forEach((b) => b.addEventListener('click', () => confirmCommit(game, b.dataset.commit)));
+    const nx = container.querySelector('#nxn-results');
+    if (nx) nx.addEventListener('click', () => showNxn(game, AR().state(game).nxn));
+  }
+
+  /* ---------------- commit / decommit ---------------- */
+  function confirmCommit(game, sid) {
+    const st = AR().state(game);
+    const school = game.getSchool(sid);
+    const o = st.schools[sid] && st.schools[sid].offer;
+    if (!school || !o) return;
+    const flipping = st.committedTo && game.getSchool(st.committedTo);
+    UI.showModal(`
+      <h2>🤝 Commit to ${esc(school.name)}?</h2>
+      <div class="ac-offer-box">
+        <div><b>${esc(o.scholarship.label)}</b>${o.nil ? ` · ${money(o.nil)} NIL a year` : ''}</div>
+        <div>Projected #${o.spot} · ${esc(ACD().depthRole(o.spot).label)} · ${o.distance.toLocaleString()} miles from home</div>
+      </div>
+      <p class="ac-note" style="margin:10px 0;">${flipping
+        ? `You'll decommit from ${esc(flipping.name)} first. Programs remember decommitments: a second one usually costs that offer, and NIL numbers drop.`
+        : 'A verbal commitment holds until Signing Day. Other programs mostly back off; some will keep calling. You can still decommit, but programs remember.'}</p>
+      <div style="display:flex; gap:10px;">
+        <button class="btn" data-modal-close>Not yet</button>
+        <button class="btn primary" id="do-commit" style="flex:1;">Commit to ${esc(school.name)}</button>
+      </div>`, (m) => {
+      m.querySelector('#do-commit').addEventListener('click', () => {
+        const r = AR().commit(game, sid);
+        UI.closeModal();
+        if (r.ok) UI.toast(`You're committed to ${school.name}!`, 'success', 3000);
+        else UI.toast(r.why, 'error');
+        save(game); rerender();
+      });
+    });
+  }
+
+  function confirmDecommit(game) {
+    const st = AR().state(game);
+    const school = game.getSchool(st.committedTo);
+    if (!school) return;
+    UI.showModal(`
+      <h2>💔 Decommit from ${esc(school.name)}?</h2>
+      <p style="margin:10px 0; line-height:1.5;">Your recruitment reopens and other programs come back hard. ${esc(school.name)} won't take it well.
+      ${st.decommits >= 1 ? '<b>This is your second decommitment: they will almost certainly pull the offer, and NIL offers from everyone drop.</b>' : 'If they cool off enough, they may pull the offer.'}</p>
+      <div style="display:flex; gap:10px;">
+        <button class="btn" data-modal-close>Stay committed</button>
+        <button class="btn" id="do-decommit" style="flex:1; border-color:var(--danger); color:var(--danger);">Decommit</button>
+      </div>`, (m) => {
+      m.querySelector('#do-decommit').addEventListener('click', () => {
+        AR().decommit(game);
+        UI.closeModal();
+        UI.toast(`You decommitted from ${school.name}.`, 'warning');
+        save(game); rerender();
+      });
+    });
+  }
+
+  /* ---------------- the school pitch ---------------- */
+  UI.openSchoolPitch = function (game, sid) {
+    const D = window.XCD.data;
+    const p = AR().pitch(game, sid);
+    if (!p) return;
+    const st = AR().state(game);
+    const rec = AR().runner(game) || game.getPlayerAthlete();
+    const { school, coach, s } = p;
+    const live = AR().active(game);
+    const o = s && s.offer;
+    const prefs = (game.athleteCareer.spec || {}).prefs || {};
+    const prefRows = ACD().RECRUITING_PREFS.slice()
+      .sort((a, b) => (prefs[b.key] ?? b.def) - (prefs[a.key] ?? a.def))
+      .map((pr) => {
+        const part = p.fit.parts[pr.key];
+        if (!part) return '';
+        return `<div class="ac-rating">
+          <div class="ac-rating-head"><span>${pr.icon} ${esc(pr.label)} <span class="ac-note">· you care ${prefs[pr.key] ?? pr.def}</span></span>
+          <b>${part.hidden ? '<span title="Visit to find out">?</span>' : part.v}</b></div>
+          ${part.hidden ? '<div class="ac-note">Visit to find out (' + (pr.key === 'development' ? 'meet the coach' : 'run with the team or spend a night out') + ').</div>' : UI.meter(part.v)}
+        </div>`;
+      }).join('');
+    // The depth chart with you slotted in.
+    const depth = p.roster.slice();
+    const youAt = Math.min(depth.length, p.spot - 1);
+    const depthRows = depth.map((a) => `<div class="attr-row"><span class="attr-name">${esc(a.name)} <span class="ac-note">${esc(a.cls)}</span></span><span>${a.ovr}</span></div>`);
+    depthRows.splice(youAt, 0, `<div class="attr-row ac-you"><span class="attr-name"><b>You (projected)</b></span><span><b>${p.projOverall}</b></span></div>`);
+    const canV = AR().canVisit(game, sid);
+    const cc = AR().canCommit(game, sid);
+    const v = s && s.visit;
+
+    UI.showModal(`
+      <button class="btn small modal-close" data-modal-close>✕ Close</button>
+      <div class="ac-pitch-head">
+        ${UI.kitSwatch(school, 36)}
+        <div>
+          <h2 style="margin:0;">${esc(school.name)}</h2>
+          <div class="ac-note">${esc(D.divisionFor(school).label)} · ${esc(school.conference)} · ${esc(school.city || '')}${school.city ? ', ' : ''}${esc(school.state)} · ${p.distance.toLocaleString()} miles from home</div>
+        </div>
+      </div>
+      <div class="grid cols-4" style="margin:12px 0;">
+        <div class="stat-tile"><div class="label">Prestige</div><div class="value">${school.prestige}</div><div class="sub">${p.rank ? `#${p.rank} of ${p.divisionSize} in the poll` : 'unranked'}</div></div>
+        <div class="stat-tile"><div class="label">Your spot</div><div class="value">#${p.spot}</div><div class="sub">${esc(p.role.label)}</div></div>
+        <div class="stat-tile"><div class="label">Your fit</div><div class="value">${fitBadge(p.fit.score)}</div><div class="sub">by your priorities</div></div>
+        <div class="stat-tile"><div class="label">Their interest</div><div class="value" style="font-size:15px;">${p.interest ? `${p.interest.icon} ${p.interest.label}` : '—'}</div><div class="sub">${s && s.visit ? `visit grade ${s.visit.grade}` : 'no visit yet'}</div></div>
+      </div>
+      ${o ? `<div class="ac-offer-box ${s.pulled ? 'ac-pulled' : ''}">
+        <div class="wizard-summary-title">${s.pulled ? 'Offer pulled' : 'The offer'}</div>
+        <div><b>${esc(o.scholarship.label)}</b>${o.nil ? ` · <b>${money(o.nil)}</b> NIL a year` : D.divisionFor(school).nil ? ' · no NIL' : ' · no NIL at this level'}${o.nilRaised ? ' <span class="soft-chip">raised on your visit</span>' : ''}</div>
+        <div>${esc(p.role.desc)}</div>
+        <div class="ac-note">Offered Week ${o.week}${s.pulled ? ` · pulled Week ${s.pulled.week}: ${esc(s.pulled.reason)}` : ''}</div>
+      </div>` : `<div class="ac-offer-box"><div class="wizard-summary-title">No offer yet</div><div>${s && s.planOffer ? 'The staff is close to offering.' : 'They\'re recruiting you but haven\'t offered.'}</div></div>`}
+      ${s && p.why.length ? `<div class="wizard-summary-box" style="margin-top:10px;"><div class="wizard-summary-title">Why they want you</div>${p.why.map((w) => `<div>• ${esc(w)}</div>`).join('')}</div>` : ''}
+      <div class="grid cols-2" style="margin-top:10px;">
+        <div class="wizard-summary-box">
+          <div class="wizard-summary-title">The coach</div>
+          <div><b>${esc(coach ? coach.fullName : 'Vacant')}</b>${coach ? ` · ${coach.yearsAtSchool || 0} yr${coach.yearsAtSchool === 1 ? '' : 's'} here` : ''}</div>
+          ${p.tp ? `<div style="margin-top:4px;">${p.tp.icon} <b>${p.tp.label}</b> <span class="ac-note">${esc(p.tp.short || '')}</span></div>` : ''}
+          ${p.rp ? `<div style="margin-top:4px;">${p.rp.icon} <b>${p.rp.label}</b> <span class="ac-note">${p.rp.desc || ''}</span></div>` : ''}
+        </div>
+        <div class="wizard-summary-box">
+          <div class="wizard-summary-title">Next year's depth chart</div>
+          ${depthRows.join('') || '<div class="ac-note">No returning runners.</div>'}
+        </div>
+      </div>
+      <div class="wizard-summary-box" style="margin-top:10px;">
+        <div class="wizard-summary-title">How they match what you want</div>
+        ${prefRows}
+      </div>
+      ${v ? `<div class="wizard-summary-box" style="margin-top:10px;"><div class="wizard-summary-title">Your official visit (Week ${v.week}) · ${v.grade}</div>${v.acts.map((a) => `<div style="margin:4px 0;">${a.icon} <b>${esc(a.label)}</b><div class="ac-note">${esc(a.line)}</div></div>`).join('')}</div>` : ''}
+      <div class="ac-pitch-actions">
+        ${live && s && !s.pulled && !st.top5.includes(sid) ? `<button class="btn" id="p-t5" ${st.top5.length >= ACD().RECRUITING.TOP5_SIZE ? 'disabled' : ''}>+ Top 5</button>` : ''}
+        ${live && st.top5.includes(sid) && st.committedTo !== sid ? '<button class="btn" id="p-t5rm">Remove from Top 5</button>' : ''}
+        ${live && s ? (canV.ok ? '<button class="btn" id="p-visit">🛫 Official visit</button>' : `<span class="ac-note">${esc(canV.why)}</span>`) : ''}
+        ${live && st.committedTo === sid ? '<button class="btn" id="p-decommit" style="border-color:var(--danger); color:var(--danger);">Decommit</button>' : ''}
+        ${live && cc.ok ? `<button class="btn primary" id="p-commit">🤝 Commit${st.committedTo ? ' (flip)' : ''}</button>` : ''}
+      </div>`, (m) => {
+      const on = (id, fn) => { const el = m.querySelector(id); if (el) el.addEventListener('click', fn); };
+      on('#p-t5', () => { AR().setTop5(game, st.top5.concat([sid])); save(game); rerender(); });
+      on('#p-t5rm', () => { AR().setTop5(game, st.top5.filter((x) => x !== sid)); save(game); rerender(); });
+      on('#p-visit', () => UI.openOfficialVisit(game, sid));
+      on('#p-commit', () => confirmCommit(game, sid));
+      on('#p-decommit', () => confirmDecommit(game));
+    });
+  };
+  UI.confirmAthleteDecommit = confirmDecommit;
+
+  /* ---------------- official visit ---------------- */
+  UI.openOfficialVisit = function (game, sid) {
+    const chk = AR().canVisit(game, sid);
+    const school = game.getSchool(sid);
+    if (!chk.ok || !school) { UI.toast(chk.why || 'You can\'t visit right now.', 'error'); return; }
+    const picks = [];
+    const need = ACD().VISIT_PICKS;
+    const draw = (m) => {
+      m.innerHTML = `
+        <button class="btn small modal-close" data-close>✕ Close</button>
+        <h2>🛫 Official visit: ${esc(school.name)}</h2>
+        <p class="ac-note" style="margin-bottom:10px;">A 48-hour weekend on campus. Choose ${need} things to do. Each one tells you something you can't learn from home, and your weekend shapes how the staff feels about you.</p>
+        <div class="archetype-grid">
+          ${ACD().VISIT_ACTIVITIES.map((a) => `
+            <div class="archetype-card ${picks.includes(a.key) ? 'selected' : ''} ${!picks.includes(a.key) && picks.length >= need ? 'blocked' : ''}" data-act="${a.key}">
+              <div class="arch-name">${a.icon} ${esc(a.label)}</div>
+              <div class="arch-desc">${esc(a.desc)}</div>
+            </div>`).join('')}
+        </div>
+        <div style="display:flex; gap:10px; margin-top:14px;">
+          <button class="btn" data-close>Cancel</button>
+          <button class="btn primary" id="v-go" style="flex:1;" ${picks.length === need ? '' : 'disabled'}>Start the visit (${picks.length}/${need})</button>
+        </div>`;
+      m.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', UI.closeModal));
+      m.querySelectorAll('[data-act]').forEach((c) => c.addEventListener('click', () => {
+        const k = c.dataset.act;
+        const i = picks.indexOf(k);
+        if (i >= 0) picks.splice(i, 1);
+        else if (picks.length < need) picks.push(k);
+        draw(m);
+      }));
+      m.querySelector('#v-go').addEventListener('click', () => {
+        const r = AR().visit(game, sid, picks.slice());
+        if (!r.ok) { UI.toast(r.why, 'error'); return; }
+        save(game);
+        showResult(m, r);
+      });
+    };
+    const showResult = (m, r) => {
+      m.innerHTML = `
+        <h2>🛫 ${esc(school.name)}: your weekend</h2>
+        ${r.acts.map((a, i) => `
+          <div class="ac-visit-act" style="animation-delay:${i * 0.25}s;">
+            <div class="ac-rating-head"><span>${a.icon} <b>${esc(a.label)}</b></span><b>${a.score}</b></div>
+            ${UI.meter(a.score)}
+            <div style="margin-top:4px; line-height:1.45;">${esc(a.line)}</div>
+          </div>`).join('')}
+        <div class="ac-visit-grade" style="animation-delay:${r.acts.length * 0.25}s;">
+          <div class="ac-grade">${r.grade}</div>
+          <div><b>Your visit grade</b><div class="ac-note">How the weekend fit what you care about. Their interest: ${esc(AR().interestLabel(r.wantBefore).label)} → <b>${esc(AR().interestLabel(r.wantAfter).label)}</b></div></div>
+        </div>
+        ${r.effects.length ? `<div class="wizard-summary-box" style="margin-top:10px;">${r.effects.map((e) => `<div>• ${esc(e)}</div>`).join('')}</div>` : ''}
+        <button class="btn primary" id="v-done" style="width:100%; margin-top:14px;">Head home</button>`;
+      m.querySelector('#v-done').addEventListener('click', () => { UI.closeModal(); rerender(); });
+    };
+    UI.showModal('<div id="visit-root"></div>', (m) => draw(m));
+  };
+
+  /* ---------------- pop-ups after a week ---------------- */
+  function showNxn(game, n, onClose) {
+    if (!n || !n.place) return;
+    const rec = game.getPlayerAthlete();
+    UI.showModal(`
+      <div class="ac-popup-hero">👟</div>
+      <h2 style="text-align:center;">Nike Cross Nationals</h2>
+      <div class="ac-popup-big">${n.place === 1 ? '🏆 National Champion!' : `${Utils.ordinal(n.place)} place`}</div>
+      <div style="text-align:center; color:var(--text-dim); margin-bottom:12px;">${esc(rec ? rec.fullName : 'You')} · ${esc(n.time)} · ${n.field} runners${n.allAmerican && n.place > 1 ? ' · All-American' : ''}</div>
+      <div class="table-wrap"><table class="data">
+        <thead><tr><th class="num">Pl</th><th class="col-grow">Runner</th><th>State</th><th class="num">Time</th></tr></thead>
+        <tbody>${n.top.map((r) => `<tr ${r.me ? 'style="background:var(--accent-soft);"' : ''}><td class="num">${r.place}</td><td class="col-grow">${esc(r.name)}</td><td>${esc(r.state)}</td><td class="num">${esc(r.time)}</td></tr>`).join('')}
+        ${n.place > 10 ? `<tr style="background:var(--accent-soft);"><td class="num">${n.place}</td><td class="col-grow">${esc(rec ? rec.fullName : 'You')}</td><td>${esc(rec ? rec.hometownState : '')}</td><td class="num">${esc(n.time)}</td></tr>` : ''}</tbody>
+      </table></div>
+      <p class="ac-note" style="margin-top:10px;">${n.place <= 15 ? 'College coaches noticed. Expect your phone to ring.' : n.place <= 50 ? 'A solid national race. It helps your recruitment.' : 'A tough day against the best in the country.'}${n.starBump ? ' You are now a five-star recruit.' : ''}</p>
+      <button class="btn primary" data-modal-close style="width:100%; margin-top:8px;">Continue</button>`, (m) => {
+      if (onClose) m.querySelector('[data-modal-close]').addEventListener('click', onClose);
+    });
+  }
+
+  function showSigned(game, sg) {
+    const school = game.getSchool(sg.schoolId);
+    const c = game.athleteCareer.contract;
+    UI.showModal(`
+      <div class="ac-popup-hero">${school ? UI.kitSwatch(school, 64) : '✍️'}</div>
+      <h2 style="text-align:center;">Signing Day</h2>
+      <div class="ac-popup-big">You signed with ${esc(school ? school.name : 'your school')}!</div>
+      ${c ? `<div class="ac-offer-box" style="text-align:center;"><b>${esc(c.scholarship.label)}</b>${c.nil ? ` · ${money(c.nil)} NIL a year` : ''}<div class="ac-note">Projected #${c.spot} · ${esc(ACD().depthRole(c.spot).label)}</div></div>` : ''}
+      <p class="ac-note" style="margin-top:10px; text-align:center;">You enroll as a freshman next season with five seasons of eligibility.</p>
+      <button class="btn primary" data-modal-close style="width:100%; margin-top:8px;">Let's go</button>`);
+  }
+
+  // Shows the next pending recruitment pop-up. Returns true if one opened.
+  UI.athletePopups = function (game) {
+    if (!game || !game.isAthlete || !game.isAthlete()) return false;
+    const st = game.athleteCareer && game.athleteCareer.recruiting;
+    if (!st) return false;
+    if (st.nxn && st.nxn.place && !st.nxn.seen) {
+      st.nxn.seen = true;
+      showNxn(game, st.nxn);
+      return true;
+    }
+    if (st.signed && !st.signed.seen) {
+      st.signed.seen = true;
+      showSigned(game, st.signed);
+      return true;
+    }
+    return false;
+  };
+
+  UI.screens.athrecruit = { render };
+})();

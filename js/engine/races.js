@@ -476,18 +476,28 @@
   }
 
   /* ================================================================ *
-   * Race-day lineup (Update 24): the Top 7
+   * Race-day lineups (Update 24, reworked for Athlete Career Phase 3)
    * ================================================================ */
   /*
-   * Who toes the line for a team. CPU staffs pick their seven most
-   * race-ready runners for the distance. The player's squads follow the
-   * Top 7 set on the Roster screen: the "Highest Overall" preset (the
-   * default) races the seven best healthy runners by overall, while a custom
-   * lineup races exactly the runners the coach picked. A custom pick who is
-   * injured (or no longer on the roster) is replaced by the best healthy
-   * runner by overall, so a team never races short-handed.
+   * Regular-season invitationals: the whole healthy squad races (a coach
+   * rests anyone running on fumes), and only each team's first seven
+   * finishers count in the scoring. Championships (conference, regional,
+   * nationals) and Pre-Nationals: each team races its Top 7.
+   *
+   * The Top 7 is picked from SEASON PERFORMANCE: how each runner has
+   * finished against their own teammates this fall, recent races weighted
+   * a little more. Before anyone has raced, overall stands in. CPU staffs
+   * always pick this way. The player's squads choose a preset on the Roster
+   * screen: Season Performance (the default), Highest Overall, or a custom
+   * seven (an injured or departed pick is covered by the next runner on the
+   * Season Performance board, so a team never races short-handed).
    */
   const LINEUP_SIZE = 7;
+  const LINEUP_MODES = ['season', 'overall', 'custom'];
+  // Invitational rest: a runner this tired sits the weekend out.
+  const REST_FATIGUE = 78;
+  // How many races of evidence it takes before results outweigh overall.
+  const PERF_PRIOR_WEIGHT = 1.5;
   const byOverall = (a, b) => (b.currentOverall - a.currentOverall) || (b.fitness - a.fitness);
 
   // Championship-day variance (Update 24): a whole team's good/bad day
@@ -496,13 +506,22 @@
   const CHAMP_TEAM_DAY_SD = 0.0055;
   const CHAMP_DAY_FORM_MULT = 1.3;
 
+  // Does this meet race only the Top 7?
+  function isTopSevenMeet(meet) {
+    if (!meet) return true;
+    return meet.type === 'conference' || meet.type === 'regional' || meet.type === 'national' || !!meet.preNationals;
+  }
+
   function lineupSettings(gameState, gender) {
     const t = gameState.training;
-    if (!t) return { mode: 'overall', ids: [] };
+    if (!t) return { mode: 'season', ids: [] };
     t.lineup = t.lineup || {};
-    const lu = t.lineup[gender] = t.lineup[gender] || { mode: 'overall', ids: [] };
+    const lu = t.lineup[gender] = t.lineup[gender] || { mode: 'season', ids: [], v: 2 };
     if (!Array.isArray(lu.ids)) lu.ids = [];
-    if (lu.mode !== 'custom') lu.mode = 'overall';
+    // Saves from before season-performance lineups defaulted to Highest
+    // Overall; they move to the new default once.
+    if (lu.v !== 2) { if (lu.mode !== 'custom') lu.mode = 'season'; lu.v = 2; }
+    if (!LINEUP_MODES.includes(lu.mode)) lu.mode = 'season';
     return lu;
   }
 
@@ -513,32 +532,96 @@
       (!gameState.controlsTraining || gameState.controlsTraining());
   }
 
-  function raceSquad(gameState, school, gender, distanceM = 8000) {
-    const healthy = (gender === 'M' ? school.rosterM : school.rosterW)
-      .map((id) => gameState.world.athletes[id])
-      .filter((a) => a && !a.injury);
-    if (!usesPlayerLineup(gameState, school)) {
-      // Rate each runner once, not once per comparison.
-      return healthy
-        .map((a) => ({ a, v: raceRating(a, distanceM) + a.fitness * 0.1 }))
-        .sort((x, y) => y.v - x.v)
-        .slice(0, LINEUP_SIZE)
-        .map((x) => x.a);
-    }
+  // One race's verdict for each finisher: where they ran among their own
+  // squad (100 = first on the team, 0 = last), counting teammates who didn't
+  // race as behind them. A DNF scores 0.
+  function recordSeasonPerformance(gameState, finishers, dnfs) {
+    const byTeam = {};
+    finishers.forEach((f) => { (byTeam[f.schoolId] = byTeam[f.schoolId] || []).push(f.athleteId); });
+    Object.entries(byTeam).forEach(([sid, ids]) => {
+      const school = gameState.getSchool(sid);
+      ids.forEach((id, i) => {
+        const a = gameState.world.athletes[id];
+        if (!a || !school) return;
+        const size = Math.max(2, (a.gender === 'W' ? school.rosterW : school.rosterM).length);
+        addPerf(gameState, a, 100 * (1 - Math.min(1, i / (size - 1))));
+        if (a.raceLog && a.raceLog[0] && a.raceLog[0].y === gameState.year && !a.raceLog[0].tp) a.raceLog[0].tp = i + 1;
+      });
+    });
+    (dnfs || []).forEach((d) => { const a = gameState.world.athletes[d.athleteId]; if (a) addPerf(gameState, a, 0); });
+  }
+  function addPerf(gameState, a, score) {
+    const p = a.seasonPerf && a.seasonPerf.y === gameState.year ? a.seasonPerf : { y: gameState.year, n: 0, avg: 0, last: null };
+    // Recent races count a little more than early-season ones.
+    p.avg = p.n === 0 ? score : p.avg * 0.62 + score * 0.38;
+    p.n += 1;
+    p.last = Math.round(score);
+    a.seasonPerf = p;
+  }
+
+  // The season-performance board for a squad: every runner (healthy or not)
+  // with a score blending their results this fall with an overall-based
+  // prior. Sorted best first.
+  function seasonBoard(gameState, school, gender) {
+    const roster = (gender === 'M' ? school.rosterM : school.rosterW)
+      .map((id) => gameState.world.athletes[id]).filter(Boolean);
+    const ranked = roster.slice().sort(byOverall);
+    const n = Math.max(2, ranked.length);
+    return ranked.map((a, i) => {
+      const prior = 100 * (1 - i / (n - 1));
+      const p = a.seasonPerf && a.seasonPerf.y === gameState.year ? a.seasonPerf : null;
+      const races = p ? p.n : 0;
+      let score = races ? (prior * PERF_PRIOR_WEIGHT + p.avg * races) / (PERF_PRIOR_WEIGHT + races) : prior;
+      // Athlete Career (Phase 5): your coach's trust (or the doghouse).
+      if (a.isPlayerAthlete && window.XCD.engine.AthleteCoach) score += window.XCD.engine.AthleteCoach.boardBias(gameState, a);
+      return { athlete: a, score: Math.round(score * 10) / 10, races, avg: p ? Math.round(p.avg) : null, last: p ? p.last : null };
+    }).sort((x, y) => (y.score - x.score) || byOverall(x.athlete, y.athlete));
+  }
+
+  // The Top 7 for championships.
+  function topSeven(gameState, school, gender) {
+    const board = seasonBoard(gameState, school, gender).filter((r) => !r.athlete.injury && eligibleToRace(gameState, r.athlete));
+    const bySeason = board.map((r) => r.athlete);
+    if (!usesPlayerLineup(gameState, school)) return bySeason.slice(0, LINEUP_SIZE);
     const lu = lineupSettings(gameState, gender);
-    const best = healthy.slice().sort(byOverall);
-    if (lu.mode !== 'custom') return best.slice(0, LINEUP_SIZE);
-    const picked = lu.ids.map((id) => healthy.find((a) => a.id === id)).filter(Boolean).slice(0, LINEUP_SIZE);
-    best.forEach((a) => { if (picked.length < LINEUP_SIZE && !picked.includes(a)) picked.push(a); });
+    if (lu.mode === 'overall') return bySeason.slice().sort(byOverall).slice(0, LINEUP_SIZE);
+    if (lu.mode === 'season') return bySeason.slice(0, LINEUP_SIZE);
+    const picked = lu.ids.map((id) => bySeason.find((a) => a.id === id)).filter(Boolean).slice(0, LINEUP_SIZE);
+    bySeason.forEach((a) => { if (picked.length < LINEUP_SIZE && !picked.includes(a)) picked.push(a); });
     return picked;
   }
 
+  // Academic eligibility and other holds (Athlete Career): a runner marked
+  // ineligible sits out every race.
+  function eligibleToRace(gameState, a) {
+    const AW = window.XCD.engine.AthleteWeek;
+    const Life = window.XCD.engine.AthleteLife;
+    if (Life && a && a.id === gameState.playerAthleteId && Life.isSuspended(gameState, a)) return false;
+    return !(AW && AW.isIneligible && AW.isIneligible(gameState, a));
+  }
+
+  /*
+   * Who toes the line for a team at a meet. Championships race the Top 7;
+   * invitationals race everyone healthy and rested. With no meet given this
+   * returns the Top 7.
+   */
+  function raceSquad(gameState, school, gender, distanceM = 8000, meet = null) {
+    if (isTopSevenMeet(meet)) return topSeven(gameState, school, gender);
+    const healthy = (gender === 'M' ? school.rosterM : school.rosterW)
+      .map((id) => gameState.world.athletes[id])
+      .filter((a) => a && !a.injury && eligibleToRace(gameState, a));
+    const top = new Set(topSeven(gameState, school, gender).map((a) => a.id));
+    // The varsity always races; anyone else running on fumes rests.
+    const Coach = window.XCD.engine.AthleteCoach;
+    return healthy.filter((a) => (top.has(a.id) || (a.fatigue || 0) < REST_FATIGUE) && !(Coach && Coach.skipsMeet(gameState, a, meet)));
+  }
+
   // The player's planned Top 7 for a squad: { mode, ids, filled } where
-  // `filled` holds the open custom spots filled by overall.
+  // `filled` holds the open custom spots filled from the season board.
   function playerLineup(gameState, gender) {
     const school = gameState.getPlayerSchool();
     const lu = lineupSettings(gameState, gender);
-    const squad = school ? raceSquad(gameState, school, gender) : [];
+    const squad = school ? topSeven(gameState, school, gender) : [];
     const ids = squad.map((a) => a.id);
     return {
       mode: lu.mode,
@@ -547,18 +630,19 @@
     };
   }
 
-  // Switch a squad between the Highest Overall preset and a custom Top 7.
-  // Going custom starts from the current Top 7 so the coach only swaps.
+  // Switch a squad between the Season Performance and Highest Overall
+  // presets and a custom Top 7. Going custom starts from the current Top 7
+  // so the coach only swaps.
   function setLineupMode(gameState, gender, mode) {
     const lu = lineupSettings(gameState, gender);
     if (mode === 'custom') {
       if (lu.mode !== 'custom') {
         const school = gameState.getPlayerSchool();
-        lu.ids = school ? raceSquad(gameState, school, gender).map((a) => a.id) : [];
+        lu.ids = school ? topSeven(gameState, school, gender).map((a) => a.id) : [];
       }
       lu.mode = 'custom';
     } else {
-      lu.mode = 'overall';
+      lu.mode = mode === 'overall' ? 'overall' : 'season';
       lu.ids = [];
     }
     return lu;
@@ -584,7 +668,7 @@
     return {
       ok: true, added: true,
       message: a.injury
-        ? `${a.fullName} is in the Top 7 — but injured, so the best healthy runner races until they're back.`
+        ? `${a.fullName} is in the Top 7 — but injured, so the next runner on the season board races until they're back.`
         : `${a.fullName} is in the Top 7.`
     };
   }
@@ -629,7 +713,21 @@
   // How well an athlete handles hilly courses (hidden hill adaptation from
   // Hills training + economy + strength-speed).
   function hillAbility(a) {
-    return (a.hillAdaptation ?? 40) * 0.45 + a.runningEconomy * 0.35 + a.speed * 0.20;
+    // Hill Specialist (Athlete Career tendency): loses far less on climbs.
+    const spec = a.tendencies && a.tendencies.includes('hills') ? 12 : 0;
+    return (a.hillAdaptation ?? 40) * 0.45 + a.runningEconomy * 0.35 + a.speed * 0.20 + spec;
+  }
+
+  // Kicker (Athlete Career tendency): a 30% stronger finish (positive kicks only).
+  function kickPowerMult(a) {
+    return a.tendencies && a.tendencies.includes('kicker') ? 1.3 : 1;
+  }
+
+  // Athlete Career tendencies that widen or narrow race-day swings.
+  function swingMult(a) {
+    const t = a.tendencies;
+    if (!t || !t.length) return 1;
+    return t.includes('consistent') ? 0.7 : t.includes('inconsistent') ? 1.45 : 1;
   }
 
   function conditionsMultiplier(gameState, a, meet, gender) {
@@ -766,13 +864,13 @@
     const distanceM = meet.distances[gender];
     const hillSegs = new Set([3, 7]); // where the course's hills live
 
-    // Field: top 7 healthy runners per team, readiness-weighted selection,
-    // plus any individually-qualified athletes (nationals).
+    // Field: each team's squad for this meet (everyone at invitationals,
+    // the Top 7 at championships), plus individually-qualified athletes.
     const entries = [];
     meet.schoolIds.forEach((schoolId) => {
       const school = gameState.getSchool(schoolId);
       if (!school) return;
-      raceSquad(gameState, school, gender, distanceM).forEach((a) => entries.push({ athlete: a, schoolId }));
+      raceSquad(gameState, school, gender, distanceM, meet).forEach((a) => entries.push({ athlete: a, schoolId }));
     });
     (meet.individualEntries && meet.individualEntries[gender] || []).forEach((athId) => {
       const a = gameState.world.athletes[athId];
@@ -827,15 +925,22 @@
       if (teamDay[schoolId] && !individual) total *= 1 + teamDay[schoolId];
       const chem = gameState.getSchool(schoolId)?.chemistry?.[gender];
       if (chem !== undefined) total *= 1 + (55 - chem) * 0.0002;
+      // Athlete mode: gear bought with NIL money (Phase 4).
+      if (a.id === gameState.playerAthleteId && window.XCD.engine.AthleteLife) total *= window.XCD.engine.AthleteLife.raceMult(gameState, a);
       // A strong captain steadies the team on race day — a small edge that
       // grows at championships (up to ~0.3%, ~0.45% in the postseason).
       const capLead = gameState.getSchool(schoolId)?.captainLeadership?.[gender];
       if (capLead > 70 && !individual) total *= 1 - Math.min(25, capLead - 70) * 0.00012 * (isChampMeet ? 1.5 : 1);
-      const tactic = tacticFor(schoolId);
+      let tactic = tacticFor(schoolId);
+      // Athlete Career: the player's runner can run their own race plan.
+      if (a.id === gameState.playerAthleteId && window.XCD.engine.AthleteWeek) tactic = window.XCD.engine.AthleteWeek.raceTactic(gameState, a, tactic);
       // Day form: consistent runners have narrower swings. Even-pace and
       // pack-running staffs damp the swing further (steadier team scoring).
       const evennessDamp = tactic.evenness ? 0.72 : tactic.teamPack ? 0.82 : 1;
-      total *= 1 + rng.gaussian(0, 0.015 * (1.45 - a.consistency / 100) * evennessDamp * dayFormSpread);
+      total *= 1 + rng.gaussian(0, 0.015 * (1.45 - a.consistency / 100) * evennessDamp * dayFormSpread * swingMult(a));
+      // Big-Meet Performer (Athlete Career tendency): ~0.8% faster when the
+      // stakes are highest.
+      if (isChampMeet && a.tendencies && a.tendencies.includes('bigmeet')) total *= 0.992;
 
       // The energy tank: Stamina + current fitness + freshness. A 12-segment
       // race costs ~66-78 depending on Lactate Threshold, so tired or
@@ -996,10 +1101,11 @@
           // The final 800-1000m: Speed + Running Economy + whatever's left.
           // Sit-and-kick philosophies unleash a bigger finish; aggressive
           // front-runners have less left to give.
-          const kickPower = Utils.clamp(
+          let kickPower = Utils.clamp(
             (((a.speed * 0.50 + a.runningEconomy * 0.30 + a.confidence * 0.20) / 100 - 0.40) * 0.095 +
             Utils.clamp((r.reserve - 10) / 300, 0, 0.018)) * (tac.kick || 1),
             -0.015, 0.07) * (s === SEGMENTS - 1 ? 1 : 0.5);
+          if (kickPower > 0) kickPower *= kickPowerMult(a);
           t *= 1 - kickPower;
           cost += 2.5;
           if (s === SEGMENTS - 1) {
@@ -1024,7 +1130,7 @@
         }
 
         // Segment-level noise: races breathe.
-        t *= 1 + rng.gaussian(0, 0.008 * (1.45 - a.consistency / 100));
+        t *= 1 + rng.gaussian(0, 0.008 * (1.45 - a.consistency / 100) * swingMult(a));
 
         r.segTimes.push(t);
       });
@@ -1117,6 +1223,8 @@
     // race-log entry).
     applyRaceEffects(gameState, meet, gender, finishers, teamScores, distanceM);
     applyDNFEffects(gameState, meet, gender, dnfs, rng);
+    // Season performance (the Top 7 board) and team places in the race log.
+    recordSeasonPerformance(gameState, finishers, dnfs);
 
     return result;
   }
@@ -1583,7 +1691,7 @@
 
     if (champId === gameState.playerSchoolId) {
       gameState.logNews(`:trophy-conference: CONFERENCE CHAMPIONS! Your ${gender === 'M' ? 'men' : 'women'} win the ${meet.conference} title!`);
-    } else if (meet.conference === gameState.getPlayerSchool().conference) {
+    } else if (meet.conference === ((gameState.getPlayerSchool() || gameState.focusSchool() || {}).conference)) {
       gameState.logNews(`${school.name} wins the ${meet.conference} ${gender === 'M' ? "men's" : "women's"} title.`);
     }
   }
@@ -2261,6 +2369,7 @@
     setLineupMode,
     toggleLineup,
     LINEUP_SIZE,
+    isTopSevenMeet, topSeven, seasonBoard, recordSeasonPerformance, REST_FATIGUE,
     conditionsMultiplier,
     formatTime,
     kmSplits,
@@ -2271,6 +2380,8 @@
     CONFERENCE_WEEK,
     REGIONAL_WEEK,
     NATIONAL_WEEK,
-    SEGMENTS
+    SEGMENTS,
+    // Athlete Career tendency multipliers (exposed for tests and the UI).
+    tendencyMods: { hillAbility, kickPowerMult, swingMult }
   };
 })();

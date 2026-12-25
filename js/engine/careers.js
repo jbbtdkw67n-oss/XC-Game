@@ -1449,6 +1449,8 @@
       hometown: old.hometown || '',
       almaMater: old.almaMater || '',
       retiredYear: year,
+      // Athlete Career: a coach who started as your runner keeps that record.
+      formerRunner: old.formerRunner ? JSON.parse(JSON.stringify(old.formerRunner)) : null,
       dynastyCareer: JSON.parse(JSON.stringify(gameState.career))
     });
     // The tutorial belongs to the dynasty's first coach alone (Update 15):
@@ -1571,7 +1573,7 @@
     gameState.training.overrides = {};
     gameState.training.mileage = { M: D.MILEAGE.DEFAULT.M, W: D.MILEAGE.DEFAULT.W };
     gameState.training.mileageOverrides = {};
-    gameState.training.lineup = { M: { mode: 'overall', ids: [] }, W: { mode: 'overall', ids: [] } };
+    gameState.training.lineup = { M: { mode: 'season', ids: [], v: 2 }, W: { mode: 'season', ids: [], v: 2 } };
     gameState.culture.captains = { M: [], W: [] };
     gameState.recruiting.board = { M: [], W: [] };
     gameState.recruiting.auto = false;

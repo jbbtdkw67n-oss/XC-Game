@@ -376,6 +376,11 @@
    * fitness, recovery state (fatigue), and injury history, so an elite,
    * durable woman comfortably out-absorbs a fragile man.
    */
+  // Athlete Career tendencies (js/data/athletecareer.js) carried by a runner.
+  function tend(athlete, key) {
+    return !!(athlete && athlete.tendencies && athlete.tendencies.includes(key));
+  }
+
   function safeMileage(athlete) {
     const men = athlete.gender !== 'W';
     const base = men ? 64 : 52;              // gendered baseline tolerance
@@ -389,6 +394,8 @@
     // permanently shave what the legs can handle.
     if ((athlete.recentInjuryWeeks || 0) > 0) safe -= 8;
     safe -= majorInjuryCount(athlete) * 3;
+    // High-Mileage Runner tendency: the body absorbs 12% more.
+    if (tend(athlete, 'mileage')) safe *= 1.12;
     return Math.round(Utils.clamp(safe, D.MILEAGE.MIN + 5, cap));
   }
 
@@ -868,6 +875,13 @@
     if (w.stamina) w.stamina *= aeroBias;
     // Threshold is a slow-arriving adaptation — develop it at ~half rate.
     if (w.lactateThreshold) w.lactateThreshold *= 0.5;
+    // Athlete Career tendencies: Aerobic Monsters build the engine faster,
+    // Speed-Based runners the foot speed.
+    if (tend(athlete, 'aerobic')) {
+      if (w.vo2Max) w.vo2Max *= 1.2;
+      if (w.stamina) w.stamina *= 1.2;
+    }
+    if (tend(athlete, 'speed') && w.speed) w.speed *= 1.2;
     return w;
   }
 
@@ -1262,6 +1276,11 @@
     // per-week chance — only lightly softened by durability and the weight
     // room, never to zero — keeps every season genuinely unpredictable and
     // means a good program still loses runners to bad luck now and then.
+    // Athlete Career tendencies: Injury-Prone bodies break down 35% more;
+    // High-Mileage runners carry heavy weeks with 20% less risk.
+    if (tend(athlete, 'fragile')) chance *= 1.35;
+    if (tend(athlete, 'mileage') && (loadWeeks > 0 || (mMeta && excess > -10))) chance *= 0.8;
+
     const freak = 0.0062 * (1.25 - athlete.injuryResistance / 200)
       * (1.1 - school.facilities.weightRoom / 500);
     chance += Math.max(0.0018, freak);
@@ -1864,7 +1883,7 @@
 
     // Hills adaptation: builds with hill work, slowly fades without it.
     if (planMeta.hillsDays > 0) {
-      athlete.hillAdaptation = Utils.clamp((athlete.hillAdaptation || 40) + 1.2 * planMeta.hillsDays * (philo.hillMult ?? 1), 0, 95);
+      athlete.hillAdaptation = Utils.clamp((athlete.hillAdaptation || 40) + 1.2 * planMeta.hillsDays * (philo.hillMult ?? 1) * (tend(athlete, 'hills') ? 1.5 : 1), 0, 95);
     } else {
       // ...back down to the runner's natural hill strength, never below it.
       const hillBase = naturalLevel(athlete, 'hills', 36, 12, 12, 70);
@@ -1981,6 +2000,18 @@
       // Natural aptitude + slow-threshold realism (Update 21): bias growth
       // toward the athlete's gift and hold lactate threshold to a slow climb.
       weights = biasWeightsForAthlete(weights, athlete);
+      // Athlete Career "do my own thing": the chosen focus areas develop
+      // about twice as fast as the plan would have them.
+      if (planMeta.focusWeights) {
+        const tot = Object.values(weights).reduce((t, v) => t + v, 0) || 1;
+        const ftot = Object.values(planMeta.focusWeights).reduce((t, v) => t + v, 0) || 1;
+        const mixed = Object.assign({}, weights);
+        Object.keys(planMeta.focusWeights).forEach((k) => {
+          const share = planMeta.focusWeights[k] / ftot;
+          mixed[k] = (mixed[k] || 0) * (1 + 1.2 * share) + tot * 0.06 * share;
+        });
+        weights = mixed;
+      }
       // Indoor track (facilities overhaul): speed work on a real indoor
       // facility develops Speed noticeably faster than a cinder loop.
       if ((planMeta.speedDays || 0) > 0 && weights.speed) {
@@ -2095,7 +2126,9 @@
       (athlete.lastDelta >= 2 ? 6 : athlete.lastDelta <= 0 ? -3 : 0) +
       (athlete.health === 'Injured' ? -8 : 0) +
       (athlete.fatigue > 80 ? -4 : 0) +
-      ((athlete.morale ?? 70) - 65) * 0.12, 10, 95);
+      ((athlete.morale ?? 70) - 65) * 0.12 +
+      // Athlete Career (Phase 5): your buy-in, grades, conduct and talks.
+      (athlete.isPlayerAthlete && window.XCD.engine.AthleteCoach ? window.XCD.engine.AthleteCoach.targetBonus(gameState, athlete) : 0), 10, 95);
     let coachRel = (athlete.coachRelationship ?? 60) + (coachTarget - (athlete.coachRelationship ?? 60)) * 0.10;
     if (coach) {
       const key = `${athlete.id}|${coach.id}|${gameState.year}|${gameState.week}`;
@@ -2219,7 +2252,7 @@
         // In season, who's racing: the coach's Top 7 earns the bond, the rest
         // of the depth chart feels the cold shoulder (see the relationship drift).
         if (gameState.week >= CAL.REGULAR_SEASON_START && gameState.week <= CAL.NATIONAL_WEEK && roster.length) {
-          const squad = window.XCD.engine.Races.raceSquad(gameState, school, gender);
+          const squad = window.XCD.engine.Races.topSeven(gameState, school, gender);
           culture.lineup = new Set(squad.map((a) => a.id));
           culture.lineupFloor = squad.length ? Math.min(...squad.map((a) => a.currentOverall)) : 0;
         }
@@ -2245,7 +2278,13 @@
             meta.phaseFit = baseMeta.phaseFit;
             meta.holdPeak = baseMeta.holdPeak;
           }
-          const miles = mileageFor(gameState, school, gender, athlete, coach);
+          let miles = mileageFor(gameState, school, gender, athlete, coach);
+          // Athlete Career: the player's runner shapes their own week (time
+          // budget, follow / push / ease / own plan). See athleteweek.js.
+          if (id === gameState.playerAthleteId && window.XCD.engine.AthleteWeek) {
+            const o = window.XCD.engine.AthleteWeek.trainingMods(gameState, athlete, meta, miles, normalizePlan(plan));
+            meta = o.meta; miles = o.miles;
+          }
           const mMeta = mileageMeta(miles, athlete.chronicMileage, athlete);
           processAthlete(gameState, athlete, coach, school, meta, mMeta, rng, isPlayer, culture, philo);
         });
@@ -2338,6 +2377,8 @@
           if (a.fatigue > 70) pts *= 0.65;                  // burnout eats the summer
           pts *= 0.7 + rng.next() * 0.6;
           if (!isPlayerSchool) pts *= cpuDevMult(gameState); // CPU base rate + difficulty
+          // Athlete Career: the runner's spring running share shapes the summer.
+          if (id === gameState.playerAthleteId && window.XCD.engine.AthleteWeek) pts *= window.XCD.engine.AthleteWeek.summerMult(gameState, a);
           // One summer can't remake a runner: ~30 points is a +5/+6 ceiling,
           // so stacked late-bloomer multipliers never produce a +15 jump —
           // except a raw talent with a huge gap, whose summer cap stretches

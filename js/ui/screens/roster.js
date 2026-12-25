@@ -32,16 +32,22 @@
         lead > 70 ? `race-day edge (bigger in the postseason)` : ''
       ].filter(Boolean).join(' · ');
 
-    // Race-day Top 7 (Update 24): the Highest Overall preset or the coach's
-    // own picks — the seven who race every meet.
+    // Championship Top 7: the Season Performance preset (default), Highest
+    // Overall, or the coach's own picks. Everyone healthy races the
+    // regular-season invitationals.
     const Races = window.XCD.engine.Races;
     const lineup = Races.playerLineup(game, activeGender);
     const custom = lineup.mode === 'custom';
+    const board = Races.seasonBoard(game, school, activeGender);
+    const boardById = {};
+    board.forEach((r, i) => { boardById[r.athlete.id] = Object.assign({ rank: i + 1 }, r); });
     const lineupChips = lineup.ids.map((id) => {
       const a = game.getAthlete(id);
       if (!a) return '';
       const auto = lineup.filled.has(id);
-      return `<span class="lineup-chip${auto ? ' auto' : ''}" title="${auto ? 'Open spot — filled by the best healthy runner by overall' : 'In the Top 7'}">${Utils.escapeHtml(a.lastName)} <b>${Math.round(a.currentOverall)}</b></span>`;
+      const br = boardById[id];
+      const form = br && br.races ? ` · form ${Math.round(br.score)}` : '';
+      return `<span class="lineup-chip${auto ? ' auto' : ''}" title="${auto ? 'Open spot, filled from the season board' : 'In the Top 7'}${br && br.races ? ` · ${br.races} race${br.races > 1 ? 's' : ''} this season` : ''}">${Utils.escapeHtml(a.lastName)} <b>${Math.round(a.currentOverall)}</b>${form}</span>`;
     }).join('');
 
     // The squad at a glance: size, the race-day seven, health, and who
@@ -90,14 +96,17 @@
       <div class="card lineup-card" style="margin-bottom:14px;">
         <div class="lineup-head">
           <div>
-            <div class="lead-title">🏃 Race-Day Top 7</div>
-            <div class="lead-sub">${custom
-              ? 'Your picks race every meet. Tap Top 7 on any runner to swap them in or out — an injured pick is covered by the best healthy runner until they\'re back.'
-              : 'The seven best healthy runners by overall race every meet. Pick Custom, or tap Top 7 on any runner, to choose your own.'}</div>
+            <div class="lead-title">🏃 Championship Top 7</div>
+            <div class="lead-sub">Everyone healthy races the regular-season invitationals (a runner past ${Races.REST_FATIGUE} fatigue rests), and only your first seven finishers score. Conference, regionals, nationals and Pre-Nationals race the Top 7. ${custom
+              ? 'Your picks race them. Tap Top 7 on any runner to swap them in or out; an injured pick is covered by the next runner on the season board.'
+              : lineup.mode === 'overall'
+                ? 'Highest Overall races the seven best healthy runners by overall.'
+                : 'Season Performance races the seven who have run best against their teammates this fall (overall decides it before the first race).'}</div>
           </div>
           ${canManage ? `
           <div class="pill-tabs lineup-modes">
-            <button id="lineup-overall" class="${custom ? '' : 'active'}" title="Race the seven best healthy runners by overall">Highest Overall</button>
+            <button id="lineup-season" class="${lineup.mode === 'season' ? 'active' : ''}" title="Race the seven who have run best against their teammates this season">Season Performance</button>
+            <button id="lineup-overall" class="${lineup.mode === 'overall' ? 'active' : ''}" title="Race the seven best healthy runners by overall">Highest Overall</button>
             <button id="lineup-custom" class="${custom ? 'active' : ''}" title="Choose your own seven">Custom</button>
           </div>` : ''}
         </div>
@@ -115,7 +124,7 @@
       ${UI.sectionLabel(`${activeGender === 'M' ? "Men's" : "Women's"} Squad`)}
       <div class="card">
         <div id="roster-table"></div>
-        <div class="foot-note">Click a column to sort and a runner for the full profile. FTG is fatigue (lower is fresher), MOR is morale, and Risk is how likely a runner is to enter the transfer portal. “wo” marks a walk-on.</div>
+        <div class="foot-note">Click a column to sort and a runner for the full profile. Form is the runner's place on the season performance board (* means no races yet). FTG is fatigue (lower is fresher), MOR is morale, and Risk is how likely a runner is to enter the transfer portal. “wo” marks a walk-on.</div>
       </div>`;
 
     const roster = game.getRoster(school.id, activeGender);
@@ -127,11 +136,11 @@
       const inSeven = lineup.ids.includes(a.id);
       const injuredPick = custom && pickedIds.includes(a.id) && !inSeven;
       if (injuredPick) {
-        return `<button class="btn small" data-lineup="${a.id}" style="border-color:var(--warning); color:var(--warning);" title="Picked, but injured — the best healthy runner races in their place. Tap to remove.">🩼 ${long ? 'Top 7 (injured)' : '7'}</button>`;
+        return `<button class="btn small" data-lineup="${a.id}" style="border-color:var(--warning); color:var(--warning);" title="Picked, but injured. The next runner on the season board races in their place. Tap to remove.">🩼 ${long ? 'Top 7 (injured)' : '7'}</button>`;
       }
       if (inSeven) {
         const auto = lineup.filled.has(a.id);
-        return `<button class="btn small lineup-in${auto ? ' auto' : ''}" data-lineup="${a.id}" title="${auto ? 'Filling an open Top 7 spot by overall — tap to lock them in' : 'Racing in the Top 7 — tap to take them out'}">${auto ? (long ? 'Top 7 (auto)' : 'auto') : (long ? '✓ Top 7' : '✓ 7')}</button>`;
+        return `<button class="btn small lineup-in${auto ? ' auto' : ''}" data-lineup="${a.id}" title="${auto ? 'Filling an open Top 7 spot from the season board. Tap to lock them in' : 'Racing in the Top 7 — tap to take them out'}">${auto ? (long ? 'Top 7 (auto)' : 'auto') : (long ? '✓ Top 7' : '✓ 7')}</button>`;
       }
       return `<button class="btn small" data-lineup="${a.id}" title="Put ${Utils.escapeHtml(a.fullName)} in the Top 7">${long ? '+ Top 7' : '+'}</button>`;
     };
@@ -190,6 +199,15 @@
         { key: 'hometownState', label: 'From', render: (a) => `${Utils.escapeHtml(a.hometownCity)}, ${a.hometownState}` },
         { key: 'currentOverall', label: 'OVR', numeric: true, render: (a) => UI.ratingBadge(a.currentOverall) },
         { key: 'potential', label: 'POT', numeric: true, render: (a) => UI.ratingBadge(a.potential) },
+        {
+          key: 'seasonForm', label: 'Form', numeric: true,
+          sortValue: (a) => (boardById[a.id] ? boardById[a.id].score : -1),
+          render: (a) => {
+            const br = boardById[a.id];
+            if (!br) return '—';
+            return `<span title="#${br.rank} on the season board${br.races ? ` · ${br.races} race${br.races > 1 ? 's' : ''}` : ' · no races yet (overall stands in)'}">#${br.rank}${br.races ? '' : '<span style="color:var(--text-faint);">*</span>'}</span>`;
+          }
+        },
         { key: 'vo2Max', label: 'VO₂', numeric: true, render: (a) => UI.ratingBadge(a.vo2Max) },
         { key: 'stamina', label: 'STA', numeric: true, render: (a) => UI.ratingBadge(a.stamina) },
         { key: 'speed', label: 'SPD', numeric: true, render: (a) => UI.ratingBadge(a.speed) },
@@ -311,11 +329,14 @@
       Races.setLineupMode(game, activeGender, mode);
       UI.toast(mode === 'custom'
         ? 'Custom Top 7 — tap Top 7 on any runner to swap them in or out.'
-        : 'Top 7 set to the seven highest-overall healthy runners.', 'success');
+        : mode === 'overall' ? 'Top 7 set to the seven highest-overall healthy runners.'
+          : 'Top 7 set by season performance.', 'success');
       render(container);
     };
     const luOverall = container.querySelector('#lineup-overall');
     if (luOverall) luOverall.addEventListener('click', () => setMode('overall'));
+    const luSeason = container.querySelector('#lineup-season');
+    if (luSeason) luSeason.addEventListener('click', () => setMode('season'));
     const luCustom = container.querySelector('#lineup-custom');
     if (luCustom) luCustom.addEventListener('click', () => setMode('custom'));
     container.querySelector('#tab-m').addEventListener('click', () => { activeGender = 'M'; render(container); });

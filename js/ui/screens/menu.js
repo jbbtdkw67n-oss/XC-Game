@@ -21,6 +21,7 @@
           <p class="hero-tagline">Recruit. Train. Race. Build the greatest program in collegiate history.</p>
           <div class="menu-buttons">
             <button class="btn primary" id="btn-new">New Dynasty</button>
+            <button class="btn primary" id="btn-new-athlete" title="Start as a high-school runner and build a career into coaching">🏃 New Athlete Career</button>
             <button class="btn" id="btn-load">Load Dynasty</button>
             <button class="btn" id="btn-custom">Custom League${customLeagueSpec ? ' <span style="color:var(--success);">•</span>' : ''}</button>
           </div>
@@ -30,6 +31,7 @@
       </div>`;
 
     root.querySelector('#btn-new').addEventListener('click', () => renderNewGame(root));
+    root.querySelector('#btn-new-athlete').addEventListener('click', () => renderNewAthlete(root));
     root.querySelector('#btn-load').addEventListener('click', () => renderLoadMenu(root));
     root.querySelector('#btn-custom').addEventListener('click', () => renderCustomLeague(root));
   }
@@ -50,6 +52,34 @@
     const world = window.XCD.engine.WorldGenerator.generate(seed);
     if (customLeagueSpec) window.XCD.engine.WorldGenerator.applyCustomLeague(world, customLeagueSpec, seed);
     renderCoachCreation(root, seed, world);
+  }
+
+  /*
+   * Athlete Career (Phase 1): create a runner, then the dynasty starts with
+   * their senior fall. The world is generated first (as for a coach) so the
+   * custom league, if any, applies.
+   */
+  function renderNewAthlete(root, prev = {}) {
+    const seed = (Math.random() * 0xFFFFFFFF) >>> 0;
+    window.XCD.data.applyCustomLeague(customLeagueSpec);
+    const world = window.XCD.engine.WorldGenerator.generate(seed);
+    if (customLeagueSpec) window.XCD.engine.WorldGenerator.applyCustomLeague(world, customLeagueSpec, seed);
+    UI.athleteWizard(root, { initial: prev }, async (spec) => {
+      const game = window.XCD.engine.GameState.newGame({
+        athleteSpec: spec,
+        dynastyName: spec.dynName || `The ${spec.last} Story`,
+        seed,
+        world,
+        customLeague: customLeagueSpec
+      });
+      // The Athlete Career walkthrough is offered on the first screen.
+      game.athleteTutorial = { pending: true };
+      UI.state.game = game;
+      UI.state.currentScreen = 'athlete';
+      try { await window.XCD.engine.SaveManager.autoSave(game); } catch (err) { /* best-effort */ }
+      UI.renderShell();
+      UI.toast(`Your senior fall begins, ${spec.first}. The recruiters are watching.`, 'success', 3200);
+    }, () => renderMainMenu(root));
   }
 
   /*

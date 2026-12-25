@@ -124,8 +124,8 @@
   /* ---------------- Summary tiles ---------------- */
   function summaryTiles(game) {
     const sum = Courses().summary(game);
-    const school = game.getPlayerSchool();
-    const prog = Courses().programStats(game, school.id);
+    const school = UI.homeSchool(game);
+    const prog = school ? Courses().programStats(game, school.id) : null;
     const tile = (label, value, sub, goto) => `
       <div class="stat-tile${goto ? ' clickable' : ''}"${goto ? ` data-cr-goto="${goto}" style="cursor:pointer;"` : ''}>
         <div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div>
@@ -134,14 +134,14 @@
       <div class="grid cols-4" style="margin-bottom:16px;">
         ${tile('Courses', sum.courses, `${sum.withRecords} with a record on the books`, 'all')}
         ${tile('Records Broken', sum.brokenThisSeason, `this season • ${sum.brokenAllTime} all-time`, 'log')}
-        ${tile(`${esc(school.name)} Holds`, prog.current, prog.everSet ? `${prog.everSet} broken all-time • peak ${prog.peak}` : 'current course records', 'mine')}
+        ${school ? tile(`${esc(school.name)} Holds`, prog.current, prog.everSet ? `${prog.everSet} broken all-time • peak ${prog.peak}` : 'current course records', 'mine') : tile('Your Records', 0, 'set one in college', '')}
         ${tile('Oldest Record', sum.oldest ? sum.oldest.year : '—', sum.oldest ? esc(sum.oldest.courseName) : 'no records set yet', '')}
       </div>`;
   }
 
   /* ---------------- Tab: My Program ---------------- */
   function mineTab(game, el, descs) {
-    const school = game.getPlayerSchool();
+    const school = UI.homeSchool(game);
     const book = Courses().book(game);
 
     // Home course: the registered book entry, or its descriptor before the
@@ -325,11 +325,11 @@
 
   /* ---------------- Tab: Record Log ---------------- */
   function logTab(game, el, rerender) {
-    const school = game.getPlayerSchool();
+    const school = UI.homeSchool(game);
     const log = game.history.courseRecordLog || [];
-    const mineCount = log.filter((e) => e.schoolId === school.id).length;
+    const mineCount = school ? log.filter((e) => e.schoolId === school.id).length : 0;
     const rows = log.filter((e) => logFilter === 'all' ? true
-      : logFilter === 'mine' ? e.schoolId === school.id
+      : logFilter === 'mine' ? !!school && e.schoolId === school.id
       : e.gender === logFilter);
     const shown = rows.slice(0, logShown);
 
@@ -356,7 +356,7 @@
     el.innerHTML = `
       <div class="cr-filters">
         <div class="pill-tabs">
-          ${pill('all', 'All')}${pill('M', 'Men')}${pill('W', 'Women')}${pill('mine', `${esc(school.name)}${mineCount ? ` (${mineCount})` : ''}`)}
+          ${pill('all', 'All')}${pill('M', 'Men')}${pill('W', 'Women')}${school ? pill('mine', `${esc(school.name)}${mineCount ? ` (${mineCount})` : ''}`) : ''}
         </div>
         <span class="cr-count">${rows.length} record${rows.length === 1 ? '' : 's'} broken</span>
       </div>
@@ -377,6 +377,10 @@
   function render(container) {
     const game = UI.state.game;
     if (!TABS.some(([id]) => id === activeTab)) activeTab = 'mine';
+    // A high-school recruit (Athlete Career) has no program tab yet.
+    const noHome = !UI.homeSchool(game);
+    if (noHome && activeTab === 'mine') activeTab = 'featured';
+    const shownTabs = noHome ? TABS.filter(([id]) => id !== 'mine') : TABS;
     // Course descriptors for cards whose course isn't in the book yet (a
     // scheduled course nobody has raced), so they still open a profile.
     const descs = {};
@@ -386,7 +390,7 @@
         ${UI.screenTitle('Course Records', 'Every course keeps its own record book')}
         <div class="actions">
           <div class="pill-tabs" id="cr-tabs">
-            ${TABS.map(([id, label]) => `<button data-cr-tab="${id}" class="${activeTab === id ? 'active' : ''}">${label}</button>`).join('')}
+            ${shownTabs.map(([id, label]) => `<button data-cr-tab="${id}" class="${activeTab === id ? 'active' : ''}">${label}</button>`).join('')}
           </div>
         </div>
       </div>

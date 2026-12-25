@@ -148,8 +148,10 @@
       lastSaveType: type, // 'auto' | 'manual' — whichever wrote last
       year: gameState.year,
       week: gameState.week,
-      schoolName: gameState.getPlayerSchool()?.name || '',
-      coachName: gameState.getPlayerCoach()?.fullName || '',
+      schoolName: gameState.getPlayerSchool()?.name ||
+        (gameState.isAthlete && gameState.isAthlete() ? (gameState.focusSchool()?.name || 'Recruit') : ''),
+      coachName: gameState.getPlayerCoach()?.fullName ||
+        (gameState.isAthlete && gameState.isAthlete() ? (gameState.getPlayerAthlete()?.fullName || '') : ''),
       teamWins: teamWinsOf(gameState),
       data: gameState.toJSON()
     };
@@ -411,7 +413,7 @@
         reader.onload = () => {
           try {
             const obj = JSON.parse(reader.result);
-            if (!obj.world || !obj.playerSchoolId) {
+            if (!obj.world || (!obj.playerSchoolId && !obj.playerAthleteId)) {
               throw new Error('Not a valid Cross Country Dynasty save file.');
             }
             const game = window.XCD.engine.GameState.fromJSON(obj);

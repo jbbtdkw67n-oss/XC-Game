@@ -350,7 +350,7 @@
   function setTransferPoints(gameState, athleteId, points) {
     const portal = gameState.portal;
     if (!portal || !portal.open) return { ok: false, message: 'The portal is closed.' };
-    if (portal.summer && (gameState.getPlayerSchool().division || 'DI') === 'DI') {
+    if (portal.summer && ((gameState.getPlayerSchool() || {}).division || 'DI') === 'DI') {
       return { ok: false, message: 'The summer window is exclusive to Division II and III programs.' };
     }
     const entry = portal.entries.find((e) => e.athleteId === athleteId);
@@ -464,10 +464,13 @@
     let buried = false, benched = false;
     if (!a.injury && a.currentOverall > 45) {
       if (school.id === gameState.playerSchoolId && Races && Races.playerLineup) {
-        const ids = Races.playerLineup(gameState, a.gender).ids;
+        const lu = Races.playerLineup(gameState, a.gender);
+        const ids = lu.ids;
         if (!ids.includes(a.id)) {
           buried = true;
-          benched = ids.some((id) => { const t = gameState.getAthlete(id); return t && t.currentOverall < a.currentOverall; });
+          // Benched: the coach hand-picked lower-rated runners over them. A
+          // runner who lost the spot on the season board earned the result.
+          benched = lu.mode === 'custom' && ids.some((id) => { const t = gameState.getAthlete(id); return t && t.currentOverall < a.currentOverall; });
         }
       } else {
         const roster = gameState.getRoster(school.id, a.gender).sort((x, y) => y.currentOverall - x.currentOverall);
@@ -670,6 +673,9 @@
         school[key].forEach((id) => {
           const a = gameState.world.athletes[id];
           if (!a || a.eligibilityRemaining < 2) return;
+          // Athlete Career: the player's runner enters the portal only by
+          // the player's own choice.
+          if (a.isPlayerAthlete) return;
           // A first-season athlete stays put — they just got here.
           if (newToProgram(gameState, a)) return;
           const { u, reason } = unhappiness(gameState, a, school);
@@ -1089,7 +1095,7 @@
     const portal = gameState.portal;
     if (!portal || !portal.open) return { ok: false, message: 'The portal is closed.' };
     // The summer window is a DII/DIII-only market (Update 11).
-    if (portal.summer && (gameState.getPlayerSchool().division || 'DI') === 'DI') {
+    if (portal.summer && ((gameState.getPlayerSchool() || {}).division || 'DI') === 'DI') {
       return { ok: false, message: 'The summer window is exclusive to Division II and III programs.' };
     }
     const entry = portal.entries.find((e) => e.athleteId === athleteId);
@@ -1251,7 +1257,7 @@
     }));
     gameState.portal = { year: gameState.year, entries, open: true, summer: true };
     // A DII/DIII player works the summer market on transfer points too.
-    if ((gameState.getPlayerSchool().division || 'DI') !== 'DI') ensurePlayerPoints(gameState);
+    if (gameState.getPlayerSchool() && (gameState.getPlayerSchool().division || 'DI') !== 'DI') ensurePlayerPoints(gameState);
     const impact = cuts.filter(({ athlete }) => athlete.currentOverall >= 55).length;
     gameState.logNews(`☀️ SUMMER WINDOW: the transfer portal reopens for Division II and III — ${entries.length} Division I roster cuts hit the market${impact ? ` (${impact} rated 55+ overall)` : ''}.`);
   }
@@ -1557,7 +1563,10 @@
         while (school[key].length > DI_ROSTER_LIMIT) {
           const roster = school[key].map((id) => gameState.world.athletes[id]).filter(Boolean);
           if (roster.length <= DI_ROSTER_LIMIT) { school[key] = roster.map((x) => x.id); break; }
-          const cut = roster.sort((x, y) => keepScore(x) - keepScore(y))[0];
+          // The player's own runner (Athlete Career) is never the one cut.
+          const cut = roster.filter((x) => !x.isPlayerAthlete)
+            .sort((x, y) => keepScore(x) - keepScore(y))[0];
+          if (!cut) break;
           school[key] = school[key].filter((id) => id !== cut.id);
           cut.schoolId = null;
           cuts.push({ athlete: cut, from: school });

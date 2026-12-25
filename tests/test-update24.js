@@ -37,11 +37,16 @@ async function run() {
     const ids = (arr) => arr.map((a) => a.id);
     const out = {};
     out.defaultMode = R.playerLineup(g, 'M').mode;
-    const top7 = ids(healthy().sort((a, b) => b.currentOverall - a.currentOverall).slice(0, 7));
+    // An old save's Highest Overall default moves to Season Performance.
+    g.training.lineup.W = { mode: 'overall', ids: [] };
+    out.migrated = R.playerLineup(g, 'W').mode === 'season';
+    // The game's own order: overall, then fitness as the tie-break.
+    const byOvr = (a, b) => (b.currentOverall - a.currentOverall) || (b.fitness - a.fitness);
+    const top7 = ids(healthy().sort(byOvr).slice(0, 7));
     out.presetMatches = JSON.stringify(R.raceSquad(g, school, 'M').map((a) => a.id).sort()) === JSON.stringify(top7.slice().sort());
 
     // Custom: bench the #1 runner, race the 8th instead.
-    const ranked = healthy().sort((a, b) => b.currentOverall - a.currentOverall);
+    const ranked = healthy().sort(byOvr);
     const star = ranked[0], eighth = ranked[7];
     // A first-season runner is graced (never at risk), so judge a returner.
     star.yearsOnCampus = Math.max(2, star.yearsOnCampus || 1); star.transferGraceYear = null;
@@ -69,11 +74,21 @@ async function run() {
     delete pa.injury;
 
     // Actually racing: a meet with the player's school fields the custom seven.
-    const meet = Object.values(g.season.meets).find((m) => m.schoolIds.includes(school.id) && m.distances);
+    // Championships field the Top 7; invitationals race the whole healthy squad.
+    const meet = Object.values(g.season.meets).find((m) => m.schoolIds.includes(school.id) && m.distances && m.type === 'conference');
     if (meet) {
       const res = R.simulateRace(g, meet, 'M', new window.XCD.core.SeededRNG(7), true);
       const mine = [...res.finishers, ...(res.dnfs || [])].filter((f) => f.schoolId === school.id).map((f) => f.athleteId);
       out.meetUsesLineup = mine.length === 7 && mine.includes(eighth.id) && !mine.includes(star.id);
+    }
+    const invite = Object.values(g.season.meets).find((m) => m.schoolIds.includes(school.id) && m.distances && m.type === 'invite' && !m.preNationals);
+    if (invite) {
+      g.getRoster(school.id, 'M').forEach((a) => { a.fatigue = Math.min(a.fatigue, 40); });
+      const res = R.simulateRace(g, invite, 'M', new window.XCD.core.SeededRNG(8), true);
+      const mine = [...res.finishers, ...(res.dnfs || [])].filter((f) => f.schoolId === school.id).map((f) => f.athleteId);
+      out.inviteRacesAll = mine.length === healthy().length && mine.includes(star.id);
+      const team = res.teamScores.find((t) => t.schoolId === school.id);
+      out.inviteScoresSeven = !team || res.finishers.filter((f) => f.schoolId === school.id && f.scoringPlace).length <= 7;
     }
 
     // Save round-trip keeps the custom lineup.
@@ -87,15 +102,18 @@ async function run() {
     return out;
   });
   console.log('lineup:', JSON.stringify(lineup));
-  ok(lineup.defaultMode === 'overall', 'the Top 7 should default to the Highest Overall preset');
-  ok(lineup.presetMatches, 'the preset should race the seven highest-overall healthy runners');
+  ok(lineup.defaultMode === 'season', 'the Top 7 should default to the Season Performance preset');
+  ok(lineup.migrated, 'an old save\'s Highest Overall default should move to Season Performance');
+  ok(lineup.presetMatches, 'before any races the season board should follow overall');
+  ok(lineup.inviteRacesAll, 'an invitational should race the whole healthy squad');
+  ok(lineup.inviteScoresSeven, 'only a team\'s first seven finishers should score');
   ok(lineup.customStartsFromTop7, 'switching to Custom should start from the current Top 7');
   ok(lineup.toggles, 'toggling should take a runner out and put another in');
   ok(lineup.customRaces, 'a custom lineup should race exactly the coach\'s picks');
   ok(lineup.fullRefused, 'an eighth pick should be refused while the Top 7 is full');
   ok(lineup.starBuried, 'a benched top runner should carry the racing transfer reason');
   ok(lineup.injuredCovered, 'an injured pick should be covered by the best healthy runner');
-  ok(lineup.meetUsesLineup === true, 'a real race should field the custom lineup');
+  ok(lineup.meetUsesLineup === true, 'a championship should field the custom lineup');
   ok(lineup.saveRoundTrip, 'the custom lineup should survive a save round-trip');
   ok(lineup.backToPreset, 'Highest Overall should clear the custom picks');
 
