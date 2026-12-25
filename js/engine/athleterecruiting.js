@@ -13,7 +13,7 @@
  *     roster spot), your projected depth-chart spot and role, the coach's
  *     training and race philosophies, how competitive the team is, and how
  *     far it is from home.
- *   - Your Top 10 tells programs where they stand: schools on it push harder
+ *   - Your Top 5 tells programs where they stand: schools on it push harder
  *     and offer sooner; schools left off it cool off and can pull offers.
  *   - Up to five interactive official visits: pick three activities, learn
  *     what you can't see from home, and leave with a grade for the school.
@@ -26,7 +26,7 @@
  *   AthleteRecruiting.state(gs)                     the recruiting state
  *   AthleteRecruiting.offers(gs) / contacts(gs)     school records, sorted
  *   AthleteRecruiting.pitch(gs, sid)                full detail for one school
- *   AthleteRecruiting.setTop10(gs, ids) / announceTop10(gs)
+ *   AthleteRecruiting.setTop5(gs, ids) / announceTop5(gs)
  *   AthleteRecruiting.canVisit(gs, sid) / visit(gs, sid, activityKeys)
  *   AthleteRecruiting.commit(gs, sid) / decommit(gs)
  *   AthleteRecruiting.onNXN(gs, rng, scoredByGender) hook from Awards.runNXN
@@ -46,7 +46,7 @@
     if (!ac.recruiting) {
       ac.recruiting = {
         schools: {},
-        top10: [],
+        top5: [],
         announced: null,
         visitsUsed: 0,
         visitWeek: null,
@@ -58,6 +58,11 @@
         signed: null,
         plan: null
       };
+    }
+    // Saves from before the list became a Top 5 carried a Top 10.
+    if (ac.recruiting.top10) {
+      if (!ac.recruiting.top5 || !ac.recruiting.top5.length) ac.recruiting.top5 = ac.recruiting.top10.slice(0, R().TOP5_SIZE);
+      delete ac.recruiting.top10;
     }
     return ac.recruiting;
   }
@@ -229,7 +234,7 @@
     s.pulled = { week: gs.week, reason };
     const ist = rec.getSchoolState(sid, false);
     if (ist) ist.offered = false;
-    st.top10 = st.top10.filter((x) => x !== sid);
+    st.top5 = st.top5.filter((x) => x !== sid);
     st.history.push({ week: gs.week, type: 'pulled', sid });
     const school = gs.getSchool(sid);
     Events().emit(gs, 'athlete:offerPulled', { schoolId: sid, school: school ? school.name : '?', reason });
@@ -347,7 +352,7 @@
     const n = contactsThisWeek(gs, rec, rng);
     if (n) pickContacts(gs, rec, n, rng).forEach((sid) => addContact(gs, sid, rng, 'contact'));
 
-    const top = st.top10;
+    const top = st.top5;
     const committed = st.committedTo;
     for (const [sid, s] of Object.entries(st.schools)) {
       if (s.pulled) continue;
@@ -359,9 +364,9 @@
           Events().emit(gs, 'athlete:flipPitch', { schoolId: sid, school: school ? school.name : '?' });
         }
       } else if (idx >= 0) {
-        if (s.want < 90) s.want = Math.min(90, s.want + (idx < 3 ? 2 : 1));
+        if (s.want < 90) s.want = Math.min(90, s.want + (idx < 2 ? 2 : 1));
         if (!s.offer && !s.planOffer && s.want >= 58) s.planOffer = week + rng.int(1, 3);
-      } else if (week >= 8 && top.length >= 5) {
+      } else if (week >= 8 && top.length >= 3) {
         s.want = Math.max(0, s.want - 2.5);
         if (s.offer && s.want < 38 && rng.bool(0.25)) pullOffer(gs, sid, 'moved on to other targets');
         if (s.planOffer && s.want < 45) s.planOffer = null;
@@ -410,36 +415,36 @@
     return Object.keys(st.schools).filter((sid) => st.schools[sid].offer && !st.schools[sid].pulled);
   }
 
-  /* ---------------- Top 10 ---------------- */
-  function setTop10(gs, ids) {
+  /* ---------------- Top 5 ---------------- */
+  function setTop5(gs, ids) {
     const st = state(gs);
     if (!st) return [];
     const seen = new Set();
-    st.top10 = (ids || []).filter((sid) => st.schools[sid] && !st.schools[sid].pulled && !seen.has(sid) && seen.add(sid))
-      .slice(0, R().TOP10_SIZE);
-    return st.top10;
+    st.top5 = (ids || []).filter((sid) => st.schools[sid] && !st.schools[sid].pulled && !seen.has(sid) && seen.add(sid))
+      .slice(0, R().TOP5_SIZE);
+    return st.top5;
   }
 
   function canAnnounce(gs) {
     const st = state(gs);
-    if (!active(gs) || st.top10.length < 3) return false;
+    if (!active(gs) || st.top5.length < 3) return false;
     return !st.announced || gs.week - st.announced.week >= 3;
   }
 
   // Going public with your list: schools on it push harder, the rest back off.
-  function announceTop10(gs) {
+  function announceTop5(gs) {
     const st = state(gs);
     const rec = runner(gs);
     if (!canAnnounce(gs)) return false;
-    st.announced = { week: gs.week, list: st.top10.slice() };
+    st.announced = { week: gs.week, list: st.top5.slice() };
     for (const [sid, s] of Object.entries(st.schools)) {
       if (s.pulled) continue;
-      if (st.top10.includes(sid)) s.want = Math.min(99, s.want + 6);
+      if (st.top5.includes(sid)) s.want = Math.min(99, s.want + 6);
       else s.want = Math.max(0, s.want - 8);
     }
-    const names = st.top10.map((sid) => (gs.getSchool(sid) || {}).name).filter(Boolean);
+    const names = st.top5.map((sid) => (gs.getSchool(sid) || {}).name).filter(Boolean);
     gs.logNews(`📋 ${rec.fullName} (${'★'.repeat(rec.starRating)}) releases a top ${names.length}: ${names.join(', ')}.`);
-    st.history.push({ week: gs.week, type: 'top10' });
+    st.history.push({ week: gs.week, type: 'top5' });
     return true;
   }
 
@@ -466,8 +471,8 @@
     rec.commitWeek = gs.week;
     const s = st.schools[sid];
     s.want = Math.max(s.want, 85);
-    if (!st.top10.includes(sid)) st.top10.unshift(sid);
-    st.top10 = [sid].concat(st.top10.filter((x) => x !== sid)).slice(0, R().TOP10_SIZE);
+    if (!st.top5.includes(sid)) st.top5.unshift(sid);
+    st.top5 = [sid].concat(st.top5.filter((x) => x !== sid)).slice(0, R().TOP5_SIZE);
     const school = gs.getSchool(sid);
     st.history.push({ week: gs.week, type: 'commit', sid });
     gs.logNews(flipFrom
@@ -732,7 +737,7 @@
       why: whyLines(gs, school, rec, wantFor(gs, school, rec)),
       interest: s ? interestLabel(s.want) : null,
       committed: st.committedTo === sid,
-      inTop10: st.top10.indexOf(sid)
+      inTop5: st.top5.indexOf(sid)
     };
   }
 
@@ -863,7 +868,7 @@
   window.XCD.engine.AthleteRecruiting = {
     state, runner, active, processWeek, liveOffers,
     projectedSpot, wantFor, interestLabel, prefScores, fitFor, pitch, offers, contacts,
-    setTop10, canAnnounce, announceTop10,
+    setTop5, canAnnounce, announceTop5,
     canCommit, commit, decommit,
     canVisit, visit,
     onNXN, blockingDecision,

@@ -33,7 +33,7 @@
     const offers = AR.offers(game).filter((o) => !o.s.pulled);
     const committed = st.committedTo && game.getSchool(st.committedTo);
     const signed = st.signed && game.getSchool(st.signed.schoolId);
-    const top = st.top10.slice(0, 3).map((sid) => game.getSchool(sid)).filter(Boolean);
+    const top = st.top5.slice(0, 3).map((sid) => game.getSchool(sid)).filter(Boolean);
     const best = offers.slice().sort((a, b) => (b.s.offer.nil || 0) - (a.s.offer.nil || 0))[0];
     const weeks = window.XCD.data.RECRUITING.SIGNING_WEEK - game.week;
     return `

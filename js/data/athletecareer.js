@@ -341,7 +341,7 @@
    * ================================================================ */
   AC.RECRUITING = {
     MAX_VISITS: 5,              // official visits in the fall
-    TOP10_SIZE: 10,
+    TOP5_SIZE: 5,
     NXN_DECISION_WEEK: 12,      // NXN regionals settle who's invited
     NXN_FIELD: 200,
     FALLBACK_WEEK: 14,          // a runner short on offers hears from walk-on programs

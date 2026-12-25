@@ -7,7 +7,7 @@
 //   - Every offer carries NIL (DI only), a scholarship / walk-on / roster
 //     spot that fits the division, a projected depth-chart spot and role,
 //     the coach's philosophies, the team's standing and the distance home
-//   - Top 10: schools on it gain interest, announcing it boosts them and
+//   - Top 5: schools on it gain interest, announcing it boosts them and
 //     cools the rest, and late in the fall schools left off can pull offers
 //   - Official visits: three activities, a grade, revealed info, rising
 //     interest, a raised NIL number, a five-visit limit, one per week
@@ -83,7 +83,7 @@ async function run() {
   ok(falls[5].nxn && falls[5].nxn.invited && falls[5].nxn.place >= 1 && /\d+:\d\d/.test(falls[5].nxn.time), '5★ races NXN: ' + JSON.stringify(falls[5].nxn));
   ok(!falls[2].nxn || !falls[2].nxn.invited, '2★ does not race NXN');
 
-  // ---- 2) Top 10, visits, commit, decommit, signing (engine) ----
+  // ---- 2) Top 5, visits, commit, decommit, signing (engine) ----
   const flow = await page.evaluate(() => {
     const X = window.XCD, AR = X.engine.AthleteRecruiting, AC = X.engine.AthleteCareer;
     const spec = AC.defaultSpec(); spec.stars = 4; spec.sandbox = true; spec.potential = 82;
@@ -93,14 +93,22 @@ async function run() {
     while (g.week < 6) g.advanceWeek();
     const st = AR.state(g);
     const ids = Object.keys(st.schools);
-    // Top 10 raises interest; announcing helps listed schools and cools the rest.
+    // Top 5 raises interest; announcing helps listed schools and cools the rest.
     const listed = ids.slice(0, 4);
-    AR.setTop10(g, listed.concat(['nope', listed[0]]));
-    out.top10Clean = st.top10.length === 4;
+    AR.setTop5(g, listed.concat(['nope', listed[0]]));
+    out.top5Clean = st.top5.length === 4;
+    // The list holds five schools at most.
+    const saved = st.top5.slice();
+    AR.setTop5(g, ids.slice(0, 8));
+    out.top5Cap = st.top5.length === Math.min(5, ids.length);
+    // An older save's Top 10 becomes a Top 5.
+    st.top10 = ids.slice(0, 8); st.top5 = [];
+    out.migrated = AR.state(g).top5.length === Math.min(5, ids.length) && !('top10' in AR.state(g));
+    AR.setTop5(g, saved);
     const offList = ids.find((sid) => !listed.includes(sid));
     const before = { on: st.schools[listed[2]].want, off: offList ? st.schools[offList].want : null };
-    out.announced = AR.announceTop10(g);
-    out.announceAgain = AR.announceTop10(g);
+    out.announced = AR.announceTop5(g);
+    out.announceAgain = AR.announceTop5(g);
     out.annOn = st.schools[listed[2]].want > before.on || before.on >= 90;
     out.annOff = offList ? st.schools[offList].want < before.off || before.off === 0 : true;
     // Visits.
@@ -129,7 +137,7 @@ async function run() {
     while (AR.liveOffers(g).length < 3 && g.week < 17) g.advanceWeek();
     const live = AR.liveOffers(g);
     out.noOfferCommit = AR.commit(g, ids.find((sid) => !st.schools[sid].offer) || 'x').ok;
-    out.commit = AR.commit(g, live[0]).ok && g.world.recruits[g.playerAthleteId].committedTo === live[0] && st.top10[0] === live[0];
+    out.commit = AR.commit(g, live[0]).ok && g.world.recruits[g.playerAthleteId].committedTo === live[0] && st.top5[0] === live[0];
     out.flip = AR.commit(g, live[1]).ok && st.committedTo === live[1] && st.decommits === 1;
     out.decommit = AR.decommit(g).ok && st.decommits === 2 && !!st.schools[live[1]].pulled;
     out.pulledCommit = AR.commit(g, live[1]).ok;
@@ -150,7 +158,9 @@ async function run() {
     out.enrolled = a && a.schoolId === pick && a.classYear === 'Freshman' && a.eligibilityRemaining === 5 && g.athleteCareer.phase === 'college';
     return out;
   });
-  ok(flow.top10Clean, 'top 10 drops unknown and duplicate schools');
+  ok(flow.top5Clean, 'top 5 drops unknown and duplicate schools');
+  ok(flow.top5Cap, 'the list holds five schools at most');
+  ok(flow.migrated, 'an old save\'s Top 10 becomes a Top 5');
   ok(flow.announced && !flow.announceAgain, 'announce works once per three weeks');
   ok(flow.annOn && flow.annOff, 'announcing boosts listed schools and cools the rest');
   ok(flow.visitable >= 1 && flow.visit, 'an official visit runs three activities with a grade');
@@ -164,7 +174,7 @@ async function run() {
   ok(flow.roundTrip, 'recruiting state survives a save round-trip');
   ok(flow.enrolled, 'enrolls as a freshman with five seasons at the signed school');
 
-  // ---- 3) Late-fall pulls for schools left off the Top 10 ----
+  // ---- 3) Late-fall pulls for schools left off the Top 5 ----
   const pulls = await page.evaluate(() => {
     const X = window.XCD, AR = X.engine.AthleteRecruiting, AC = X.engine.AthleteCareer;
     const spec = AC.defaultSpec(); spec.stars = 4; spec.sandbox = true; spec.potential = 82;
@@ -172,13 +182,13 @@ async function run() {
     while (g.week < 8) g.advanceWeek();
     const st = AR.state(g);
     const offered = AR.liveOffers(g);
-    AR.setTop10(g, offered.slice(0, 5));
+    AR.setTop5(g, offered.slice(0, 5));
     const outside = offered.slice(5);
     outside.forEach((sid) => { st.schools[sid].want = 30; });
     for (let i = 0; i < 6; i++) g.advanceWeek();
     return { outside: outside.length, pulled: outside.filter((sid) => st.schools[sid].pulled).length, kept: offered.slice(0, 5).filter((sid) => !st.schools[sid].pulled).length };
   });
-  ok(pulls.outside === 0 || pulls.pulled >= 1, 'cooling schools left off the top 10 pull offers: ' + JSON.stringify(pulls));
+  ok(pulls.outside === 0 || pulls.pulled >= 1, 'cooling schools left off the top 5 pull offers: ' + JSON.stringify(pulls));
   ok(pulls.kept === 5 || pulls.outside === 0, 'top-10 schools keep their offers: ' + JSON.stringify(pulls));
 
   // ---- 4) The UI ----
@@ -194,10 +204,10 @@ async function run() {
   const nav = await page.$$eval('#sidebar [data-nav]', (els) => els.map((e) => e.dataset.nav));
   ok(nav.includes('athrecruit'), 'Recruitment is in the athlete nav: ' + nav);
   ok(await page.$('.ac-offers'), 'Recruitment shows the offers table');
-  await page.click('#t10-auto');
-  ok((await page.$$('[data-t10-rm]')).length >= 3, 'auto-fill builds a top 10');
-  await page.click('[data-t10-down="0"]');
-  await page.click('#t10-announce');
+  await page.click('#t5-auto');
+  ok((await page.$$('[data-t5-rm]')).length >= 3, 'auto-fill builds a top 5');
+  await page.click('[data-t5-down="0"]');
+  await page.click('#t5-announce');
   await page.click('.ac-offers [data-pitch]');
   await page.waitForSelector('.ac-pitch-head');
   ok(await page.$('.ac-offer-box'), 'the pitch shows the offer');

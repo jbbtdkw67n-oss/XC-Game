@@ -2,7 +2,7 @@
  * Recruitment (Athlete Career, Phase 2): your senior-fall recruitment.
  *
  *   - Status: Signing Day countdown, your commitment, visits left
- *   - Your Top 10: order it, announce it, and see each school's offer
+ *   - Your Top 5: order it, announce it, and see each school's offer
  *   - Offers: NIL, scholarship, depth-chart spot and role, philosophy,
  *     competitiveness and distance, with Details / Visit / Commit
  *   - Interested programs that haven't offered yet
@@ -81,7 +81,7 @@
         <div class="stat-tile"><div class="label">Official Visits</div><div class="value">${st.visitsUsed} / ${R.MAX_VISITS}</div><div class="sub">${st.visitWeek === game.week ? 'one this week: done' : 'one per week'}</div></div>
       </div>
       ${nxnCard(game, st)}
-      ${top10Card(game, st, rec, live)}
+      ${top5Card(game, st, rec, live)}
       ${offersCard(game, st, rec, offers, live)}
       ${contactsCard(game, st, rec, contacts, live)}
       ${historyCard(game, st)}`;
@@ -108,8 +108,8 @@
     return `${esc(o.scholarship.label)}${o.nil ? ` · <b>${money(o.nil)}</b> NIL` : ''}`;
   }
 
-  function top10Card(game, st, rec, live) {
-    const rows = st.top10.map((sid, i) => {
+  function top5Card(game, st, rec, live) {
+    const rows = st.top5.map((sid, i) => {
       const school = game.getSchool(sid);
       const s = st.schools[sid];
       if (!school || !s) return '';
@@ -124,19 +124,19 @@
         <td>${intr.icon} ${intr.label}</td>
         <td>${s.visit ? `<b>${s.visit.grade}</b>` : '—'}</td>
         <td class="ac-row-ctl">${live ? `
-          <button class="btn small" data-t10-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">▲</button>
-          <button class="btn small" data-t10-down="${i}" ${i === st.top10.length - 1 ? 'disabled' : ''} aria-label="Move down">▼</button>
-          <button class="btn small ghost" data-t10-rm="${sid}" aria-label="Remove">✕</button>` : ''}</td>
+          <button class="btn small" data-t5-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">▲</button>
+          <button class="btn small" data-t5-down="${i}" ${i === st.top5.length - 1 ? 'disabled' : ''} aria-label="Move down">▼</button>
+          <button class="btn small ghost" data-t5-rm="${sid}" aria-label="Remove">✕</button>` : ''}</td>
       </tr>`;
     }).join('');
     const announced = st.announced ? `Announced Week ${st.announced.week}` : 'Not announced yet';
     return `
       <div class="card">
-        <div class="card-title"><h2>🔟 Your Top 10</h2>
+        <div class="card-title"><h2>5️⃣ Your Top 5</h2>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             <span class="soft-chip">${announced}</span>
-            ${live ? `<button class="btn small" id="t10-auto" title="Fill your list with your best fits">Auto-fill by fit</button>
-            <button class="btn small primary" id="t10-announce" ${AR().canAnnounce(game) ? '' : 'disabled'} title="Go public: schools on your list push harder, the rest back off. Once every 3 weeks.">📣 Announce</button>` : ''}
+            ${live ? `<button class="btn small" id="t5-auto" title="Fill your list with your best fits">Auto-fill by fit</button>
+            <button class="btn small primary" id="t5-announce" ${AR().canAnnounce(game) ? '' : 'disabled'} title="Go public: schools on your list push harder, the rest back off. Once every 3 weeks.">📣 Announce</button>` : ''}
           </div>
         </div>
         ${rows ? `<div class="table-wrap"><table class="data">
@@ -166,7 +166,7 @@
         <td class="num">${o.distance.toLocaleString()} mi</td>
         <td class="num">${fitBadge(fit)}</td>
         <td class="ac-row-ctl">${!pulled && live ? `
-          ${st.top10.includes(sid) ? '' : `<button class="btn small" data-t10-add="${sid}" ${st.top10.length >= 10 ? 'disabled' : ''}>+ Top 10</button>`}
+          ${st.top5.includes(sid) ? '' : `<button class="btn small" data-t5-add="${sid}" ${st.top5.length >= ACD().RECRUITING.TOP5_SIZE ? 'disabled' : ''}>+ Top 5</button>`}
           ${canV.ok ? `<button class="btn small" data-visit="${sid}">🛫 Visit</button>` : ''}
           ${st.committedTo === sid ? '' : `<button class="btn small primary" data-commit="${sid}">Commit</button>`}` : ''}</td>
       </tr>`;
@@ -196,7 +196,7 @@
         <td>${teamLine(game, school, rec.gender)}</td>
         <td class="num">${fitBadge(fit)}</td>
         <td class="ac-row-ctl">${live ? `
-          ${st.top10.includes(sid) ? '' : `<button class="btn small" data-t10-add="${sid}" ${st.top10.length >= 10 ? 'disabled' : ''}>+ Top 10</button>`}
+          ${st.top5.includes(sid) ? '' : `<button class="btn small" data-t5-add="${sid}" ${st.top5.length >= ACD().RECRUITING.TOP5_SIZE ? 'disabled' : ''}>+ Top 5</button>`}
           ${canV.ok ? `<button class="btn small" data-visit="${sid}">🛫 Visit</button>` : ''}` : ''}</td>
       </tr>`;
     }).join('');
@@ -217,7 +217,7 @@
       const name = school ? esc(school.name) : '';
       return {
         offer: `🎓 Offer from ${name}`, pulled: `🚫 ${name} pulled its offer`, visit: `🛫 Official visit to ${name} (${h.grade || ''})`,
-        commit: `🤝 Committed to ${name}`, decommit: `💔 Decommitted from ${name}`, top10: '📣 Announced your top 10'
+        commit: `🤝 Committed to ${name}`, decommit: `💔 Decommitted from ${name}`, top5: '📣 Announced your top 5', top10: '📣 Announced your top list'
       }[h.type] || h.type;
     };
     return `<div class="card"><div class="card-title"><h2>🗓️ Recruiting Timeline</h2></div>
@@ -227,34 +227,34 @@
   function wire(container, game, st) {
     const q = (sel) => container.querySelectorAll(sel);
     const move = (i, d) => {
-      const list = st.top10.slice();
+      const list = st.top5.slice();
       const j = i + d;
       if (j < 0 || j >= list.length) return;
       [list[i], list[j]] = [list[j], list[i]];
-      AR().setTop10(game, list);
+      AR().setTop5(game, list);
       save(game); rerender();
     };
-    q('[data-t10-up]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.t10Up), -1)));
-    q('[data-t10-down]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.t10Down), 1)));
-    q('[data-t10-rm]').forEach((b) => b.addEventListener('click', () => {
-      AR().setTop10(game, st.top10.filter((x) => x !== b.dataset.t10Rm)); save(game); rerender();
+    q('[data-t5-up]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.t5Up), -1)));
+    q('[data-t5-down]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.t5Down), 1)));
+    q('[data-t5-rm]').forEach((b) => b.addEventListener('click', () => {
+      AR().setTop5(game, st.top5.filter((x) => x !== b.dataset.t5Rm)); save(game); rerender();
     }));
-    q('[data-t10-add]').forEach((b) => b.addEventListener('click', () => {
-      AR().setTop10(game, st.top10.concat([b.dataset.t10Add])); save(game); rerender();
+    q('[data-t5-add]').forEach((b) => b.addEventListener('click', () => {
+      AR().setTop5(game, st.top5.concat([b.dataset.t5Add])); save(game); rerender();
     }));
-    const auto = container.querySelector('#t10-auto');
+    const auto = container.querySelector('#t5-auto');
     if (auto) auto.addEventListener('click', () => {
       const rec = AR().runner(game);
       const ids = Object.keys(st.schools).filter((sid) => !st.schools[sid].pulled && game.getSchool(sid))
         .map((sid) => ({ sid, f: AR().fitFor(game, game.getSchool(sid), rec, st.schools[sid]).score + (st.schools[sid].offer ? 8 : 0) }))
         .sort((a, b) => b.f - a.f).map((x) => x.sid);
       const keep = st.committedTo ? [st.committedTo] : [];
-      AR().setTop10(game, keep.concat(ids.filter((x) => !keep.includes(x))));
+      AR().setTop5(game, keep.concat(ids.filter((x) => !keep.includes(x))));
       save(game); rerender();
     });
-    const ann = container.querySelector('#t10-announce');
+    const ann = container.querySelector('#t5-announce');
     if (ann) ann.addEventListener('click', () => {
-      if (AR().announceTop10(game)) { UI.toast('Your top 10 is public. The schools on it are fired up.', 'success'); save(game); rerender(); }
+      if (AR().announceTop5(game)) { UI.toast('Your top 5 is public. The schools on it are fired up.', 'success'); save(game); rerender(); }
     });
     q('[data-pitch]').forEach((el) => el.addEventListener('click', () => UI.openSchoolPitch(game, el.dataset.pitch)));
     q('[data-visit]').forEach((b) => b.addEventListener('click', () => UI.openOfficialVisit(game, b.dataset.visit)));
@@ -385,15 +385,15 @@
       </div>
       ${v ? `<div class="wizard-summary-box" style="margin-top:10px;"><div class="wizard-summary-title">Your official visit (Week ${v.week}) · ${v.grade}</div>${v.acts.map((a) => `<div style="margin:4px 0;">${a.icon} <b>${esc(a.label)}</b><div class="ac-note">${esc(a.line)}</div></div>`).join('')}</div>` : ''}
       <div class="ac-pitch-actions">
-        ${live && s && !s.pulled && !st.top10.includes(sid) ? `<button class="btn" id="p-t10" ${st.top10.length >= 10 ? 'disabled' : ''}>+ Top 10</button>` : ''}
-        ${live && st.top10.includes(sid) && st.committedTo !== sid ? '<button class="btn" id="p-t10rm">Remove from Top 10</button>' : ''}
+        ${live && s && !s.pulled && !st.top5.includes(sid) ? `<button class="btn" id="p-t5" ${st.top5.length >= ACD().RECRUITING.TOP5_SIZE ? 'disabled' : ''}>+ Top 5</button>` : ''}
+        ${live && st.top5.includes(sid) && st.committedTo !== sid ? '<button class="btn" id="p-t5rm">Remove from Top 5</button>' : ''}
         ${live && s ? (canV.ok ? '<button class="btn" id="p-visit">🛫 Official visit</button>' : `<span class="ac-note">${esc(canV.why)}</span>`) : ''}
         ${live && st.committedTo === sid ? '<button class="btn" id="p-decommit" style="border-color:var(--danger); color:var(--danger);">Decommit</button>' : ''}
         ${live && cc.ok ? `<button class="btn primary" id="p-commit">🤝 Commit${st.committedTo ? ' (flip)' : ''}</button>` : ''}
       </div>`, (m) => {
       const on = (id, fn) => { const el = m.querySelector(id); if (el) el.addEventListener('click', fn); };
-      on('#p-t10', () => { AR().setTop10(game, st.top10.concat([sid])); save(game); rerender(); });
-      on('#p-t10rm', () => { AR().setTop10(game, st.top10.filter((x) => x !== sid)); save(game); rerender(); });
+      on('#p-t5', () => { AR().setTop5(game, st.top5.concat([sid])); save(game); rerender(); });
+      on('#p-t5rm', () => { AR().setTop5(game, st.top5.filter((x) => x !== sid)); save(game); rerender(); });
       on('#p-visit', () => UI.openOfficialVisit(game, sid));
       on('#p-commit', () => confirmCommit(game, sid));
       on('#p-decommit', () => confirmDecommit(game));

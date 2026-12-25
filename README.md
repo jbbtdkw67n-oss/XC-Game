@@ -48,7 +48,7 @@ Signing Day.
 
   Some scores stay hidden until you visit: development until you meet the
   coach, culture until you run or go out with the team.
-- **Your Top 10.** Order it yourself or auto-fill it by fit.
+- **Your Top 5.** Rank up to five schools yourself or auto-fill by fit.
   - Schools on the list push harder and offer sooner.
   - From Week 8, schools left off it cool off and can pull their offers.
   - **Announce** it, once every three weeks: listed schools get fired up and
@@ -75,7 +75,7 @@ Signing Day.
   No one reaches Signing Day empty-handed: if you're short on offers late in
   the fall, walk-on and roster-spot programs near home step in.
 - **Recruitment screen.** It shows your status, a Signing Day countdown, your
-  offers, your official visits, NXN, your Top 10, the offers table,
+  offers, your official visits, NXN, your Top 5, the offers table,
   interested programs and a timeline. My Runner shows a summary. Offers,
   pulled offers, NXN, flip calls and Signing Day land in the Inbox.
 
