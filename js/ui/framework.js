@@ -739,6 +739,7 @@
     { id: 'athlete', label: 'My Runner', icon: '🏃', group: 'week', mobile: true, short: 'Me' },
     { id: 'athrecruit', label: 'Recruitment', icon: '🎯', group: 'week', mobile: true, short: 'Offers' },
     { id: 'athlife', label: 'Life & NIL', icon: '💸', group: 'week', mobile: true, short: 'Life' },
+    { id: 'athcoach', label: 'Coach', icon: '🧢', group: 'week' },
     { id: 'inbox', label: 'Inbox', icon: '📥', group: 'week' },
     { id: 'news', label: 'News', icon: '📰', group: 'league', mobile: true, short: 'News' },
     { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league', short: 'Polls' },

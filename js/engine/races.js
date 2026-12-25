@@ -571,7 +571,9 @@
       const prior = 100 * (1 - i / (n - 1));
       const p = a.seasonPerf && a.seasonPerf.y === gameState.year ? a.seasonPerf : null;
       const races = p ? p.n : 0;
-      const score = races ? (prior * PERF_PRIOR_WEIGHT + p.avg * races) / (PERF_PRIOR_WEIGHT + races) : prior;
+      let score = races ? (prior * PERF_PRIOR_WEIGHT + p.avg * races) / (PERF_PRIOR_WEIGHT + races) : prior;
+      // Athlete Career (Phase 5): your coach's trust (or the doghouse).
+      if (a.isPlayerAthlete && window.XCD.engine.AthleteCoach) score += window.XCD.engine.AthleteCoach.boardBias(gameState, a);
       return { athlete: a, score: Math.round(score * 10) / 10, races, avg: p ? Math.round(p.avg) : null, last: p ? p.last : null };
     }).sort((x, y) => (y.score - x.score) || byOverall(x.athlete, y.athlete));
   }
@@ -610,7 +612,8 @@
       .filter((a) => a && !a.injury && eligibleToRace(gameState, a));
     const top = new Set(topSeven(gameState, school, gender).map((a) => a.id));
     // The varsity always races; anyone else running on fumes rests.
-    return healthy.filter((a) => top.has(a.id) || (a.fatigue || 0) < REST_FATIGUE);
+    const Coach = window.XCD.engine.AthleteCoach;
+    return healthy.filter((a) => (top.has(a.id) || (a.fatigue || 0) < REST_FATIGUE) && !(Coach && Coach.skipsMeet(gameState, a, meet)));
   }
 
   // The player's planned Top 7 for a squad: { mode, ids, filled } where

@@ -293,6 +293,8 @@
   function onRollover(gs) {
     const ac = gs.athleteCareer;
     if (!ac) return;
+    // A transfer committed in the offseason portal moves now (Phase 5).
+    if (window.XCD.engine.AthletePortal) window.XCD.engine.AthletePortal.onRollover(gs);
     const a = gs.world.athletes[gs.playerAthleteId];
     if (a && a.schoolId) {
       if (ac.schoolId !== a.schoolId) {
@@ -317,7 +319,10 @@
   function blockingDecision(gs) {
     if (!gs || !gs.isAthlete || !gs.isAthlete()) return null;
     const AR = window.XCD.engine.AthleteRecruiting;
-    return AR ? AR.blockingDecision(gs) : null;
+    const rec = AR ? AR.blockingDecision(gs) : null;
+    if (rec) return rec;
+    const Coach = window.XCD.engine.AthleteCoach;
+    return Coach ? Coach.blockingDecision(gs) : null;
   }
 
   function has(athlete, key) {

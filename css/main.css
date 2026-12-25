@@ -2855,3 +2855,20 @@ td.num.neg { color: var(--danger); }
   .ac-life-strip { gap: 8px 16px; }
   .ac-life-strip .btn { margin-left: 0; width: 100%; }
 }
+
+/* ---------- Athlete Career, Phase 5: your coach ---------- */
+.ac-driver { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.ac-driver:last-of-type { border-bottom: 0; }
+.ac-driver b.pos, .ac-list b { font-variant-numeric: tabular-nums; }
+.ac-driver b.pos { color: var(--success); }
+.ac-driver b.neg { color: var(--danger); }
+.ac-list { margin: 4px 0 0 18px; padding: 0; font-size: 13px; line-height: 1.6; }
+.ac-talk b { display: flex; align-items: center; gap: 6px; }
+.ac-odds { margin-left: auto; font-size: 11.5px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 999px; }
+.ac-why { color: var(--warning) !important; font-weight: 600; }
+.ac-talk.disabled { opacity: 0.55; cursor: not-allowed; }
+.ac-talk.disabled:hover { border-color: var(--border); }
+.ac-portal { border-color: var(--warning); }
+.ac-portal-table td { vertical-align: top; white-space: normal; }
+.ac-coach-strip b { font-size: 15px; }
+.ac-portal-table .ac-portal-go { text-align: right; vertical-align: middle; }

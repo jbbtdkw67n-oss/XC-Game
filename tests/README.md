@@ -51,6 +51,7 @@ node tests/test-athlete-phase1.js  # Athlete Career Phase 1: the runner creator,
 node tests/test-athlete-phase2.js  # Athlete Career Phase 2: offers across divisions, offer details, Top 5 + announce, official visits, commit/flip/decommit, NXN, Signing Day, enrollment
 node tests/test-athlete-phase3.js  # Athlete Career Phase 3: season-performance Top 7 and whole-squad invitationals (all modes), time budget, GPA and eligibility, coach's plan choices, race strategy, My Runner hub
 node tests/test-athlete-phase4.js  # Athlete Career Phase 4: 40 dilemmas and 10 storylines (romance included), NIL wallet and shop, fame, suspensions, decision pop-up and Life & NIL screen
+node tests/test-athlete-phase5.js  # Athlete Career Phase 5: coach relationship (drivers and effects), 10 talks and 10 meetings, goals and scholarship, coaching change -> stay or transfer portal (offseason and summer moves, withdraw, deadline), Coach screen
 ```
 
 Each script prints `PASS` or `FAIL` with details and exits non-zero on failure.

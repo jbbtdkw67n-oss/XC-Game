@@ -238,6 +238,46 @@
       title: `Suspended ${p.weeks} week${p.weeks === 1 ? '' : 's'}`,
       body: `You can't race for ${p.weeks} week${p.weeks === 1 ? '' : 's'}: ${p.reason}.`
     }),
+    'athlete:coachLeft': (p) => ({
+      priority: 3, screen: 'athcoach', icon: '🧢',
+      title: `${p.coach} is out at ${p.school}`,
+      body: p.canMove ? 'Your coach is gone. Decide whether to stay or enter the transfer portal.' : `${p.newCoach ? `${p.newCoach} takes over.` : 'The search is on.'} You have no eligibility left to transfer.`
+    }),
+    'athlete:newCoach': (p) => ({
+      priority: 2, screen: 'athcoach', icon: '🧢',
+      title: `${p.coach} is your new coach`,
+      body: `${p.school} has hired ${p.coach}. Your relationship starts from a first impression.`
+    }),
+    'athlete:portal': (p) => ({
+      priority: 3, screen: 'athcoach', icon: '🔁',
+      title: 'You are in the transfer portal',
+      body: `${p.offers} program${p.offers === 1 ? '' : 's'} made an offer right away. Commit or withdraw by Week ${p.deadline}.`
+    }),
+    'athlete:portalOffers': (p) => ({
+      priority: 2, screen: 'athcoach', icon: '📨',
+      title: `${p.count} more portal offer${p.count === 1 ? '' : 's'}`,
+      body: `New offers from ${p.schools.join(', ')}.`
+    }),
+    'athlete:transferCommit': (p) => ({
+      priority: 2, screen: 'athcoach', icon: '✍️',
+      title: `Committed to ${p.school}`,
+      body: p.when === 'now' ? 'You transfer right away, before the season starts.' : 'You transfer at the start of next season.'
+    }),
+    'athlete:transferred': (p) => ({
+      priority: 2, screen: 'athlete', icon: '🎒',
+      title: `Welcome to ${p.school}`,
+      body: `You are now a ${p.division} runner at ${p.school}. New coach, new teammates, a fresh start.`
+    }),
+    'athlete:portalClosed': (p) => ({
+      priority: 2, screen: 'athcoach', icon: '🔒',
+      title: p.why === 'withdrew' ? 'Out of the portal' : 'The portal window closed',
+      body: `You stay at ${p.school}.`
+    }),
+    'athlete:scholarship': (p) => ({
+      priority: 2, screen: 'athcoach', icon: '🎓',
+      title: p.to > p.from ? 'Scholarship raised' : 'Scholarship cut',
+      body: `Your athletic aid is now: ${p.label.toLowerCase()}.`
+    }),
     'athlete:burnout': () => ({
       priority: 2, screen: 'athlete', icon: '🥵',
       title: 'Burning out',

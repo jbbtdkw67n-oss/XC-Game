@@ -14,6 +14,89 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.4 — Athlete Career, Phase 5: Your Coach
+
+Your college coach is now a relationship you manage. How much they trust you
+decides where you sit on the season board, how well the plan fits you, and
+whether your scholarship grows. A coaching change can send you into the
+transfer portal.
+
+### The relationship
+
+- **One score, 10–99**, shown on the new **Coach** screen (in the menu) and
+  on My Runner. It drifts each week toward a target set by:
+  - **Buy-in.** Following the plan and the race plan raises it.
+  - **Your training choices.** Doing your own thing more than about a third
+    of the time costs trust.
+  - **Grades.** Strong grades help; low grades, and above all academic
+    ineligibility, hurt.
+  - **Conduct.** A suspension hurts badly.
+  - **Talks and meetings**, which add standing that fades over a few weeks.
+  - Your racing, health, morale and the coach's own style, as for every
+    runner.
+- **What trust does:**
+  - **Season board (Top 7).** A strong relationship adds up to about four
+    points; your case for the Top 7 adds five for the season. Below 28
+    you're **in the doghouse**, and the coach buries you on the board.
+  - **Development.** Up to 6% better with a coach who believes in you, and
+    up to 6% worse in the doghouse.
+  - **Talk odds** and **scholarship money** at the end of the season.
+
+### 20 coach interactions
+
+- **10 talks you start** on the Coach screen, one a week. Each has a
+  cooldown and shows your odds of it going your way. Odds rise with your
+  relationship and with a coach who is good with people.
+  - Ask for feedback.
+  - Make your case for the Top 7.
+  - Ask for a down week. The coach can excuse it, so it doesn't count
+    against your buy-in.
+  - Ask for more scholarship money. This is offseason only, once a year.
+  - Pitch your own training ideas. With the coach's blessing, doing your
+    own thing costs nothing for four weeks and works a little better.
+  - Ask for study flexibility.
+  - Push back on a coaching decision. High risk, high reward.
+  - Talk about your confidence.
+  - Ask to rest through an invitational. Championships always count.
+  - Say thank you.
+- **10 meetings the coach calls**, which arrive as decisions like Phase 4's:
+  - **Preseason goal-setting:** All-American, make the Top 7, develop, or
+    grades.
+  - **Midseason review.**
+  - **After a bad race**, and **after a great one.**
+  - **Mentor a freshman.**
+  - **A grades check-in.**
+  - **A conduct meeting** after a suspension.
+  - **The championship call:** you're in the Top 7, or you're not.
+  - **The end-of-season meeting.** Commit to next year, ask for more money,
+    or say you're thinking about transferring. In the doghouse with two or
+    more years left, the coach tells you you're not in their plans: fight
+    for your spot and lose your scholarship, or enter the portal.
+  - **Job rumors** about your coach.
+- **Goals and scholarship.** Meet your season goal with a strong
+  relationship and the end-of-season meeting can raise your aid, up to what
+  your division allows. DIII gives no athletic aid.
+
+### Coaching changes and the transfer portal
+
+- If your coach is **fired or leaves**, the week holds until you choose:
+  - **Stay.** The new staff starts from a first impression and gives credit
+    for loyalty.
+  - **Enter the transfer portal.** Programs from **every division** that
+    have room for you make offers over the next week or two. Each offer
+    shows your projected spot on their roster, the aid, NIL where the
+    division allows it, and the head coach.
+- **Commit to an offer:**
+  - After nationals, you transfer at the start of next season.
+  - After a change at the year rollover, you transfer right away, and a
+    walk-on fills your old spot.
+- **Withdraw**, or let the window close, and you stay.
+- With no eligibility left, a coaching change is news only.
+- A transfer starts you fresh: a new coach relationship and new teammates.
+  It is recorded as a stop in your career and in the transfer ledger.
+- Coaching changes, portal offers, commits, transfers and scholarship changes
+  all reach the Inbox.
+
 ## Version 16.3 — Athlete Career, Phase 4: Life Off the Course
 
 Your runner now has a life outside practice: decisions every couple of

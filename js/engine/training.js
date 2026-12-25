@@ -2125,7 +2125,9 @@
       (athlete.lastDelta >= 2 ? 6 : athlete.lastDelta <= 0 ? -3 : 0) +
       (athlete.health === 'Injured' ? -8 : 0) +
       (athlete.fatigue > 80 ? -4 : 0) +
-      ((athlete.morale ?? 70) - 65) * 0.12, 10, 95);
+      ((athlete.morale ?? 70) - 65) * 0.12 +
+      // Athlete Career (Phase 5): your buy-in, grades, conduct and talks.
+      (athlete.isPlayerAthlete && window.XCD.engine.AthleteCoach ? window.XCD.engine.AthleteCoach.targetBonus(gameState, athlete) : 0), 10, 95);
     let coachRel = (athlete.coachRelationship ?? 60) + (coachTarget - (athlete.coachRelationship ?? 60)) * 0.10;
     if (coach) {
       const key = `${athlete.id}|${coach.id}|${gameState.year}|${gameState.week}`;

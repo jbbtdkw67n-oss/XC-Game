@@ -337,7 +337,7 @@
       </div>`;
     const life = window.XCD.engine.AthleteLife;
     const decision = UI.athleteDecisionCard ? UI.athleteDecisionCard(game) : '';
-    const strip = UI.athleteLifeStrip ? UI.athleteLifeStrip(game) : '';
+    const strip = (UI.athleteLifeStrip ? UI.athleteLifeStrip(game) : '') + (UI.athleteCoachStrip ? UI.athleteCoachStrip(game) : '');
     const sus = life && life.isSuspended(game, a) ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ Suspended</h2></div><div>${esc(life.summary(game).suspension.reason)}: you can't race for ${life.summary(game).suspension.weeks} more week${life.summary(game).suspension.weeks === 1 ? '' : 's'}.</div></div>` : '';
     return `
       ${sus}${decision}

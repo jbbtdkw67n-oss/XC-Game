@@ -202,6 +202,9 @@
     // Off-course life (Phase 4): dilemmas and NIL purchases.
     const Life = window.XCD.engine.AthleteLife;
     if (Life) { dev *= Life.devMod(gs); inj *= Life.injMod(gs); }
+    // Your coach (Phase 5): trust shapes the plan.
+    const Coach = window.XCD.engine.AthleteCoach;
+    if (Coach) dev *= Coach.devMult(gs, a);
     m.devMult = (m.devMult ?? 1) * dev;
     m.fatigue = (m.fatigue || 0) + fat;
     m.injuryMult = (m.injuryMult ?? 1) * inj;
@@ -209,7 +212,8 @@
     life.lastPlan = { y: gs.year, w: gs.week, days: days || null, miles: outMiles, teamMiles: miles, label: meta.quality ? meta.quality.label : null, choice: choice.key, focus: own ? focus.key : null };
     // Buy-in: the coach notices what you do with the plan.
     life.counts[choice.key] = (life.counts[choice.key] || 0) + 1;
-    life.buyIn = Utils.clamp(life.buyIn + choice.compliance, 0, 100);
+    const comp = Coach ? Coach.compliance(gs, choice.key, choice.compliance) : choice.compliance;
+    life.buyIn = Utils.clamp(life.buyIn + comp, 0, 100);
     return { meta: m, miles: outMiles };
   }
 

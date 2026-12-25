@@ -1,0 +1,173 @@
+/*
+ * XC Dynasty - Athlete Career, Phase 5: you and your coach.
+ *
+ *   AC.COACH_TALKS     10 conversations you start (one a week, each with a
+ *                      cooldown). Success odds rise with your relationship,
+ *                      the coach's Relationships rating and the situation.
+ *   AC.COACH_MEETINGS  10 meetings your coach calls, delivered like a
+ *                      dilemma (pop-up + My Runner card).
+ *   AC.COACH_GOALS     season goals set at the preseason meeting and judged
+ *                      at the exit meeting.
+ *
+ * A talk: { key, icon, label, desc, cooldown (weeks), base (success odds),
+ *   win: fx, lose: fx }  - extra conditions and odds live in
+ *   js/engine/athletecoach.js (talkStatus / talkOdds).
+ * Meeting choices use the dilemma fx keys (js/data/athletedilemmas.js) plus:
+ *   rel: change to your coach relationship now
+ *   standing: lasting credit with the coach (fades slowly)
+ *   coach: an engine action ('goal:top7', 'exit', 'exitAsk', 'portal', ...)
+ * Text tokens: {coach} {teammate} {note} {goal} {spot} {freshman}.
+ */
+(function () {
+  'use strict';
+  const AC = window.XCD.data.ATHLETE_CAREER;
+
+  AC.COACH = {
+    STANDING_DECAY: 0.93,  // lasting credit fades ~7% a week
+    STANDING_MAX: 20,
+    CASE_BONUS: 5,         // a Top 7 case that lands: season-board points
+    DOGHOUSE: 28,          // below this the coach buries you on the board
+    TALKS_PER_WEEK: 1
+  };
+
+  AC.COACH_GOALS = [
+    { key: 'allamerican', icon: '🏅', label: 'All-American', desc: 'Finish top 40 at the NCAA Championships.' },
+    { key: 'top7', icon: '7️⃣', label: 'Make the Top 7', desc: 'Race in the championship Top 7.' },
+    { key: 'develop', icon: '📈', label: 'Develop', desc: 'Raise your overall by 3 or more this year.' },
+    { key: 'grades', icon: '📚', label: 'Grades first', desc: 'Post a 3.0 or better in the fall.' }
+  ];
+
+  /* ================= 10 talks you start ================= */
+  AC.COACH_TALKS = [
+    { key: 'feedback', icon: '🗣️', label: 'Ask for feedback', cooldown: 3, base: 0.85,
+      desc: 'Ask how they think you are doing. Shows how they read your training, and a good talk sharpens the next few weeks.',
+      win: { rel: 2, dev: [1.04, 3], text: '{coach} walked you through your last few weeks. {note}' },
+      lose: { text: '{coach} was slammed and told you to keep doing what you are doing.' } },
+    { key: 'top7', icon: '7️⃣', label: 'Make your case for the Top 7', cooldown: 4, base: 0.3,
+      desc: 'Outside the Top 7? Ask for a shot. Lands best when you are close on the season board and the coach trusts you.',
+      win: { rel: 2, coach: 'case', text: '{coach} agreed you have earned a look. You get the benefit of the doubt on the season board.' },
+      lose: { rel: -3, text: '{coach} told you to earn it in races, not in their office.' } },
+    { key: 'downweek', icon: '🛌', label: 'Ask for a down week', cooldown: 4, base: 0.55,
+      desc: 'Ask to back off this week. Easier to get when you are actually tired.',
+      win: { rel: 1, fatigue: -10, coach: 'excuseEase', text: '{coach} agreed. Easy miles this week, no questions asked.' },
+      lose: { rel: -2, text: '{coach} wants you on the plan this week.' } },
+    { key: 'scholarship', icon: '🎓', label: 'Ask for more scholarship money', cooldown: 21, base: 0.12,
+      desc: 'Offseason only, once a year. Needs a strong relationship and a season to point to.',
+      win: { rel: 1, coach: 'raise', text: '{coach} went to bat for you. Your scholarship goes up next year.' },
+      lose: { rel: -4, text: '{coach} said the money just isn\'t there this year.' } },
+    { key: 'pitch', icon: '🧭', label: 'Pitch your own training ideas', cooldown: 6, base: 0.4,
+      desc: 'Win them over and "Do my own thing" costs you nothing with the coach for four weeks, and works a little better.',
+      win: { rel: 2, coach: 'bless', text: '{coach} liked your thinking. Run your own plan for a month, with their blessing.' },
+      lose: { rel: -3, buyIn: -2, text: '{coach} wasn\'t having it. "I write the plan."' } },
+    { key: 'study', icon: '📚', label: 'Ask for study flexibility', cooldown: 6, base: 0.75,
+      desc: 'Lighter training around a heavy stretch of classes: better grades for four weeks, slightly less development.',
+      win: { rel: 1, gpa: [0.25, 4], dev: [0.96, 4], text: '{coach} moved a couple of sessions so you can study.' },
+      lose: { rel: -1, text: '{coach} told you to manage your time better.' } },
+    { key: 'disagree', icon: '✋', label: 'Push back on a coaching decision', cooldown: 6, base: 0.32,
+      desc: 'Tell them you think they are wrong about something. High risk, high reward.',
+      win: { rel: 3, standing: 6, text: '{coach} heard you out and changed course. They respect that you spoke up.' },
+      lose: { rel: -7, standing: -4, text: '{coach} did not take it well.' } },
+    { key: 'confidence', icon: '💪', label: 'Talk about your confidence', cooldown: 4, base: 0.8,
+      desc: 'Open up about doubts or a slump.',
+      win: { rel: 2, confidence: 5, morale: 3, text: '{coach} told you exactly what they see in you. You walked out taller.' },
+      lose: { confidence: 1, text: '{coach} said the right things, but it didn\'t quite land.' } },
+    { key: 'skip', icon: '⏭️', label: 'Ask to skip the next invitational', cooldown: 5, base: 0.45,
+      desc: 'Rest through the next regular-season meet. Easier when you are tired or banged up; championships are off the table.',
+      win: { fatigue: -4, coach: 'skip', text: '{coach} agreed. You\'ll rest through the next invitational.' },
+      lose: { rel: -3, text: '{coach} needs you on the line.' } },
+    { key: 'thanks', icon: '🙏', label: 'Thank your coach', cooldown: 6, base: 0.95,
+      desc: 'A small thank-you goes a long way.',
+      win: { rel: 2, standing: 1, text: '{coach} didn\'t say much, but they were smiling all practice.' },
+      lose: { text: '{coach} nodded and moved on.' } }
+  ];
+
+  /* ================= 10 meetings your coach calls ================= */
+  AC.COACH_MEETINGS = [
+    { key: 'preseason', icon: '🎯', title: 'Season goals', ignore: 1,
+      text: '{coach} wants to set a goal for your season. They will hold you to it at the end of the year.',
+      choices: [
+        { label: 'All-American', hint: 'Top 40 at the NCAA Championships', fx: { coach: 'goal:allamerican', rel: 1, confidence: 2, text: 'Big goal. {coach} likes the ambition.' } },
+        { label: 'Make the Top 7', hint: 'Race the championships', fx: { coach: 'goal:top7', rel: 1, text: 'A clear target. {coach} wrote it on the whiteboard.' } },
+        { label: 'Develop', hint: '+3 overall this year', fx: { coach: 'goal:develop', rel: 1, text: '{coach} nodded. "Get better every week."' } },
+        { label: 'Grades first', hint: '3.0+ this fall', fx: { coach: 'goal:grades', rel: 1, text: '{coach} respects that you have your priorities straight.' } }
+      ] },
+    { key: 'midseason', icon: '📋', title: 'Midseason review', ignore: 0,
+      text: '{coach} sits you down halfway through the season. {note}',
+      choices: [
+        { label: 'Recommit to the plan', hint: 'Buy-in up', fx: { buyIn: 5, rel: 2, coach: 'follow', text: 'You told {coach} you are all in. Back on the plan.' } },
+        { label: 'Explain your approach', hint: 'Depends on trust', fx: {}, outcomes: [
+          { p: 0.5, fx: { rel: 2, standing: 3, text: '{coach} understood where you are coming from.' } },
+          { p: 0.5, fx: { rel: -3, text: '{coach} heard excuses.' } }] },
+        { label: 'Ask what to fix', hint: 'Better training', fx: { dev: [1.05, 4], rel: 1, text: '{coach} gave you two things to work on. You are on it.' } }
+      ] },
+    { key: 'bad_race', icon: '😤', title: 'A hard conversation', ignore: 0,
+      text: 'That race was well below what {coach} expects from you. They want to talk.',
+      choices: [
+        { label: 'Own it', hint: 'Accountability', fx: { rel: 3, confidence: -1, ratings: { mentalToughness: 1 }, text: 'You took responsibility. {coach} respected it.' } },
+        { label: 'Blame the conditions', hint: 'Excuses', fx: { rel: -3, text: '{coach} has heard that one before.' } },
+        { label: 'Ask for a plan to fix it', hint: 'Learn', fx: { rel: 1, ratings: { raceIQ: 1 }, text: 'You left with a race plan for next time.' } }
+      ] },
+    { key: 'great_race', icon: '🌟', title: 'Coach is impressed', ignore: 2,
+      text: '{coach} pulls you aside after your race. "That is what I have been waiting for."',
+      choices: [
+        { label: 'Credit the team', hint: 'Bonds', fx: { bond: 3, rel: 2, text: 'You pointed at your teammates. {coach} loved it.' } },
+        { label: 'Ask for a bigger role', hint: 'Leadership, trust', fx: {}, outcomes: [
+          { p: 0.6, fx: { ratings: { leadership: 1 }, standing: 3, text: '{coach} said you will be leading workouts from now on.' } },
+          { p: 0.4, fx: { rel: -1, text: '{coach} said one race does not make a leader.' } }] },
+        { label: 'Keep it short', hint: 'Quiet confidence', fx: { confidence: 2, text: 'A nod and a handshake.' } }
+      ] },
+    { key: 'mentor', icon: '🧑‍🤝‍🧑', title: 'Mentor a freshman', ignore: 1,
+      text: '{coach} asks you to take {freshman}, a freshman who is struggling with the jump to college, under your wing.',
+      choices: [
+        { label: 'Take them under your wing', hint: 'Leadership, a little tired', fx: { ratings: { leadership: 2 }, bond: 4, rel: 3, fatigue: 2, text: '{freshman} is settling in, and {coach} noticed who made it happen.' } },
+        { label: 'Not right now', hint: 'Focus on yourself', fx: { rel: -2, text: '{coach} found someone else.' } }
+      ] },
+    { key: 'grades', icon: '📉', title: 'Your grades', ignore: 1,
+      text: '{coach} has seen your grades. "{note}" They want to know how you will fix it.',
+      choices: [
+        { label: 'Go to study hall', hint: 'Student First week', fx: { coach: 'studyHall', rel: 2, text: 'Study hall every night. Your week now leans toward class.' } },
+        { label: 'Hire a tutor', cost: 600, hint: '−$600, grades up', fx: { money: -600, gpa: [0.3, 6], rel: 1, text: 'A tutor twice a week. {coach} is relieved.' } },
+        { label: "I've got it handled", hint: 'Coach unconvinced', fx: { rel: -2, text: '{coach} said they will be checking.' } }
+      ] },
+    { key: 'conduct', icon: '🚨', title: 'In the office', ignore: 0,
+      text: '{coach} closes the door. They heard about what happened, and they are not happy.',
+      choices: [
+        { label: 'Accept the consequences', hint: 'Extra miles, trust back', fx: { fatigue: 5, rel: 3, standing: 2, text: 'Punishment miles at dawn for a week. You did every one.' } },
+        { label: 'Apologize to the team', hint: 'Bonds', fx: { bond: 4, rel: 2, text: 'You stood up in front of the team. It mattered.' } },
+        { label: 'Argue', hint: 'Risky', fx: { rel: -6, text: '{coach} ended the meeting early.' } }
+      ] },
+    { key: 'lineup', icon: '📣', title: 'The championship call', ignore: 0,
+      text: '{note}',
+      variants: {
+        in: [
+          { label: "I'm ready", hint: 'Confidence', fx: { confidence: 2, text: 'You will be on the line for the championships.' } },
+          { label: 'Ask for a race role', hint: 'Race smarts', fx: { ratings: { raceIQ: 1 }, rel: 1, text: '{coach} gave you a job for the race: cover the early moves.' } }],
+        out: [
+          { label: 'Accept the alternate role', hint: 'Team first', fx: { bond: 4, rel: 3, text: 'You will travel as the alternate and help the team any way you can.' } },
+          { label: 'Demand a spot', hint: 'Long shot', fx: {}, outcomes: [
+            { p: 0.25, fx: { coach: 'case', standing: 2, text: '{coach} changed their mind. You are in.' } },
+            { p: 0.75, fx: { rel: -8, text: '{coach} did not appreciate the ultimatum.' } }] },
+          { label: 'Stay quiet', hint: 'Swallow it', fx: { morale: -3, text: 'You nodded and walked out.' } }]
+      },
+      choices: [] },
+    { key: 'exit', icon: '🗓️', title: 'End-of-season meeting', ignore: 0,
+      text: '{coach} looks back at your season. {note}',
+      variants: {
+        ok: [
+          { label: 'Commit to next season', hint: 'Loyalty', fx: { coach: 'exit', rel: 2, text: 'You told {coach} you are all in for next year.' } },
+          { label: 'Ask for a bigger scholarship', hint: 'Needs trust and a good year', fx: { coach: 'exitAsk' } },
+          { label: "Say you're thinking about transferring", hint: 'Relationship takes a hit', fx: { rel: -10, flag: 'portalIntent', coach: 'exit', text: '{coach} went quiet. "I hope you stay."' } }],
+        cut: [
+          { label: 'Fight for your spot', hint: 'Stay, but lose your scholarship', fx: { coach: 'exitCut', rel: 6, standing: 5, text: 'You told {coach} you will prove them wrong. They said, "Show me."' } },
+          { label: 'Enter the transfer portal', hint: 'Find a fresh start', fx: { coach: 'portal', text: 'You put your name in the portal.' } }]
+      },
+      choices: [] },
+    { key: 'job_rumor', icon: '📰', title: 'Coaching rumors', ignore: 1,
+      text: 'Word is going around that {coach} is a candidate for another job.',
+      choices: [
+        { label: 'Ask them directly', hint: 'Trust', fx: { rel: 1, text: '{coach} said they are focused on this team. For now.' } },
+        { label: 'Stay focused on running', hint: 'Composure', fx: { confidence: 1, text: 'Rumors are rumors.' } },
+        { label: 'Start looking around', hint: 'Relationship takes a hit', fx: { rel: -3, flag: 'portalIntent', text: 'You started looking at other programs, just in case.' } }
+      ] }
+  ];
+})();

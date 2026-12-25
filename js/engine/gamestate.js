@@ -701,12 +701,16 @@
       if (this.isAthlete() && window.XCD.engine.AthleteWeek) window.XCD.engine.AthleteWeek.processWeek(this, rng);
       // Athlete Career: life off the course (dilemmas, NIL money, fame).
       if (this.isAthlete() && window.XCD.engine.AthleteLife) window.XCD.engine.AthleteLife.processWeek(this, rng);
+      // Athlete Career: your coach (relationship, coaching changes, the portal).
+      if (this.isAthlete() && window.XCD.engine.AthleteCoach) window.XCD.engine.AthleteCoach.processWeek(this, rng);
 
       this.week += 1;
       if (this.week > WEEKS_PER_YEAR) {
         this.week = 1;
         this.year += 1;
         this.rolloverYear();
+        // Athlete Career: a coaching change at the carousel opens a decision.
+        if (this.isAthlete() && window.XCD.engine.AthleteCoach) window.XCD.engine.AthleteCoach.afterRollover(this);
         if (Events) Events.emit(this, 'season:started', { year: this.year });
       }
 

@@ -202,7 +202,8 @@ async function run() {
     const snap = JSON.stringify(g.toJSON());
     const run = (choice, focusKey) => {
       let speed = 0;
-      for (let k = 0; k < 3; k++) {
+      // Ratings move in whole points, so average enough runs to see it.
+      for (let k = 0; k < 6; k++) {
         const h = X.engine.GameState.fromJSON(JSON.parse(snap));
         h.seed += k * 37;
         AW.setTraining(h, choice, focusKey);
@@ -210,7 +211,7 @@ async function run() {
         while (h.week <= 12) h.advanceWeek();
         speed += h.getPlayerAthlete().speed - s0;
       }
-      return speed / 3;
+      return speed / 6;
     };
     return { follow: run('follow'), speed: run('own', 'speed') };
   });

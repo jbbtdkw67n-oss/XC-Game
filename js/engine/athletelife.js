@@ -153,7 +153,7 @@
       major: ((a && a.major) || 'Undecided').toLowerCase() === 'undecided' ? 'intro' : (a.major || ''),
       deal: vars && vars.deal != null ? money(vars.deal) : 'a deal'
     };
-    return String(text).replace(/\{(\w+)\}/g, (m, k) => (map[k] != null ? map[k] : m));
+    return String(text).replace(/\{(\w+)\}/g, (m, k) => (map[k] != null ? map[k] : vars && vars[k] != null && typeof vars[k] !== 'object' ? vars[k] : m));
   }
 
   /* ---------------- definitions ---------------- */
@@ -161,8 +161,17 @@
   function storyDef(key) { return AC().STORYLINES.find((s) => s.key === key) || null; }
 
   // The stage or dilemma object behind a pending item.
+  // Coach meetings (Phase 5) pick their choices from a variant.
+  function meetingOf(key, variant) {
+    const C = window.XCD.engine.AthleteCoach;
+    const m = C ? C.meetingDef(key) : null;
+    if (!m) return null;
+    return m.variants ? Object.assign({}, m, { choices: m.variants[variant] || Object.values(m.variants)[0] }) : m;
+  }
+
   function defOf(p) {
     if (!p) return null;
+    if (p.kind === 'coach') return meetingOf(p.key, p.stage);
     if (p.kind === 'story') {
       const st = storyDef(p.key);
       return st ? Object.assign({ icon: st.icon, storyTitle: st.title }, st.stages[p.stage]) : null;
@@ -210,11 +219,11 @@
 
   function present(gs, kind, key, stage, rng, storyVars) {
     const s = state(gs);
-    const def = kind === 'story' ? Object.assign({}, storyDef(key).stages[stage]) : dilemmaDef(key);
+    const def = kind === 'story' ? Object.assign({}, storyDef(key).stages[stage]) : kind === 'coach' ? meetingOf(key, stage) : dilemmaDef(key);
     s.seq += 1;
     s.pending = { id: s.seq, kind, key, stage: stage || null, y: gs.year, w: gs.week, vars: makeVars(gs, def, rng, storyVars), shown: false };
     if (kind === 'dilemma') s.seen[key] = gs.year;
-    Events().emit(gs, 'athlete:dilemma', { title: def.title, story: kind === 'story' ? storyDef(key).title : null });
+    Events().emit(gs, 'athlete:dilemma', { title: def.title, story: kind === 'story' ? storyDef(key).title : kind === 'coach' ? 'Coach' : null });
     return s.pending;
   }
 
@@ -269,6 +278,10 @@
     }
     if (fx.flag) s.flags[fx.flag] = gs.year;
     if (fx.unflag) delete s.flags[fx.unflag];
+    // Coach relationship, standing and coach actions (Phase 5).
+    const C = window.XCD.engine.AthleteCoach;
+    if (C && (fx.rel || fx.standing || fx.coach)) return C.coachFx(gs, fx, vars, lines);
+    return null;
   }
 
   // Can the runner afford this choice?
@@ -298,13 +311,13 @@
     const rng = new window.XCD.core.SeededRNG((gs.seed + p.id * 7919 + gs.year * 31) >>> 0);
     const lines = [];
     const label = fill(gs, def.title, p.vars);
-    applyFx(gs, choice.fx, p.vars, idx, lines, label);
-    let text = choice.fx && choice.fx.text;
+    const over = applyFx(gs, choice.fx, p.vars, idx, lines, label);
+    let text = (choice.fx && choice.fx.text) || over;
     let next = choice.next || null;
     if (choice.outcomes && choice.outcomes.length) {
       const o = rng.weightedChoice(choice.outcomes, (x) => x.p);
-      applyFx(gs, o.fx, p.vars, idx, lines, label);
-      if (o.fx && o.fx.text) text = o.fx.text;
+      const over2 = applyFx(gs, o.fx, p.vars, idx, lines, label);
+      if (o.fx && o.fx.text) text = o.fx.text; else if (over2) text = over2;
       if (o.next) next = o.next;
     }
     text = fill(gs, text || 'Done.', p.vars);
@@ -377,7 +390,14 @@
     if (L) s.fame += (L.budget.social - 25) * 0.03;
     s.fame = Utils.clamp(s.fame, 0, 100);
 
-    // 5) A storyline stage that is due, or a new dilemma.
+    // 5) A meeting the coach calls (Phase 5), a storyline stage that is
+    //    due, or a new dilemma.
+    const Coach = window.XCD.engine.AthleteCoach;
+    const meet = Coach ? Coach.dueMeeting(gs, rng) : null;
+    if (meet) {
+      present(gs, 'coach', meet.key, meet.variant || null, rng, meet.vars || null);
+      return;
+    }
     const due = Object.entries(s.stories).find(([, st]) => !st.done && st.stage && st.at != null && st.at <= t);
     if (due) {
       present(gs, 'story', due[0], due[1].stage, rng, due[1].vars);
@@ -487,7 +507,7 @@
     if (!def) return null;
     return {
       id: p.id, kind: p.kind, key: p.key, stage: p.stage,
-      icon: def.icon, story: p.kind === 'story' ? storyDef(p.key).title : null,
+      icon: def.icon, story: p.kind === 'story' ? storyDef(p.key).title : p.kind === 'coach' ? 'Coach meeting' : null,
       title: fill(gs, def.title, p.vars),
       text: fill(gs, def.text, p.vars),
       ignore: def.ignore || 0,
