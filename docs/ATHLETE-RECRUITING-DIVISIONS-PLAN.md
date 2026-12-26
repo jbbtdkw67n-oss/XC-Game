@@ -1,6 +1,6 @@
 # Athlete Career recruiting: divisions, one recruiting board, and offers that matter
 
-Status: **Not started.** This is the implementation prompt for the next Athlete
+Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phases 1–5 not started.** This is the implementation prompt for the next Athlete
 Career recruiting update. Work through it phase by phase. Each phase should
 ship on its own, with its tests passing, before the next one starts.
 

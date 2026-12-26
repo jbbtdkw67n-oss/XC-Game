@@ -552,6 +552,10 @@
 
     // Optional per-row class (e.g. 'mine' to highlight the player's own).
     const rowCls = (row) => (config.rowClass ? config.rowClass(row) || '' : '');
+    // Each row carries its record's id, so the Athlete Career "You"
+    // highlighter can tell your row from a same-named runner's.
+    const rowIdAttr = (row) => (row && row.id != null && row.id !== ''
+      ? ` data-row-id="${Utils.escapeHtml(String(row.id))}"` : '');
 
     function getSortValue(row, col) {
       if (col.sortValue) return col.sortValue(row);
@@ -643,7 +647,7 @@
         cardsBody.innerHTML = `
           <div class="m-cards${gridCls}">
             ${rows.length
-              ? rows.map((row, i) => `<div class="m-card ${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}">${cardRenderer(row, i)}</div>`).join('')
+              ? rows.map((row, i) => `<div class="m-card ${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}"${rowIdAttr(row)}>${cardRenderer(row, i)}</div>`).join('')
               : `<div class="m-empty">${config.emptyMessage || 'No results match the current filters.'}</div>`}
           </div>
           ${truncated ? `<div style="color:var(--text-faint); font-size:12px; padding:8px 2px 0;">Showing ${cap} of ${totalRows.toLocaleString()} — narrow with search or sorting.</div>` : ''}`;
@@ -678,7 +682,7 @@
           const content = c.render ? c.render(row, i) : Utils.escapeHtml(row[c.key]);
           return `<td class="${colCls(c)}">${content}</td>`;
         }).join('');
-        return `<tr class="${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}">${tds}</tr>`;
+        return `<tr class="${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}"${rowIdAttr(row)}>${tds}</tr>`;
       }).join('') : `<tr><td colspan="${config.columns.length}" style="color:var(--text-dim); padding:14px; text-align:center;">${config.emptyMessage || 'No results match the current filters.'}</td></tr>`;
 
       container.innerHTML = `

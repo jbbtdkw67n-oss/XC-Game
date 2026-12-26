@@ -575,6 +575,32 @@
   // The runner's name is marked wherever it appears: profile links, result
   // rows, tables, the news, the Race Center.
   let hlQueued = false;
+
+  // Whose text is this? Matching on the name alone would mark any recruit
+  // or athlete who shares your name, so text that belongs to a different
+  // runner (by id) is never "you". Ownership is the nearest element that
+  // names a person, or failing that, the row or card the text sits in.
+  const OWNER_SEL = '[data-ath], [data-rec], [data-pid], [data-row-id]';
+  function personIdOf(game, el) {
+    const id = el.dataset.ath || el.dataset.rec || el.dataset.pid || el.dataset.rowId;
+    if (!id) return null;
+    // A table row can hold a school or a coach too; only people count.
+    if (el.dataset.rowId && !el.dataset.ath && !el.dataset.rec && !el.dataset.pid) {
+      const w = game.world || {};
+      if (!(w.athletes && w.athletes[id]) && !(w.recruits && w.recruits[id])) return null;
+    }
+    return id;
+  }
+  function ownedByOther(game, el, myId) {
+    const near = el.closest(OWNER_SEL);
+    const nearId = near && personIdOf(game, near);
+    if (nearId) return nearId !== myId;
+    const row = el.closest('tr, .m-card, .lrow');
+    if (!row) return false;
+    const ids = [row, ...row.querySelectorAll(OWNER_SEL)].map((x) => (x.matches(OWNER_SEL) ? personIdOf(game, x) : null)).filter(Boolean);
+    return ids.length > 0 && !ids.includes(myId);
+  }
+
   function highlightPass() {
     hlQueued = false;
     const game = UI.state.game;
@@ -598,6 +624,8 @@
           if (!n.nodeValue || n.nodeValue.indexOf(name) < 0) return NodeFilter.FILTER_REJECT;
           const p = n.parentElement;
           if (!p || p.closest('.me-name, .me-hl, script, style, textarea, select, option, input, button.side-athlete-card, #sidebar .school-tag')) return NodeFilter.FILTER_REJECT;
+          // Same name, different runner: leave it alone.
+          if (ownedByOther(game, p, id)) return NodeFilter.FILTER_REJECT;
           return NodeFilter.FILTER_ACCEPT;
         }
       });
