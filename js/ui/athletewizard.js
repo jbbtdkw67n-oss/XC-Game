@@ -320,7 +320,11 @@
         ${UI.sectionLabel('Potential')}
         <div class="field">
           <label>Ceiling: <b id="ac-pot-val">${eff.potential}</b> · <span id="ac-pot-tier">${tier.label}</span> · <span id="ac-pot-cost">${costTag(Math.round(AC.potentialCost(eff.potential) * 10) / 10)}</span></label>
-          <input type="range" id="ac-pot" min="${potMin}" max="${AC.POTENTIAL_MAX}" value="${eff.potential}" ${spec.generational ? 'disabled' : ''}>
+          <div class="ac-pot-row">
+            <button type="button" class="btn ac-pot-step" id="ac-pot-dn" aria-label="Lower potential" ${spec.generational ? 'disabled' : ''}>−</button>
+            <input type="range" id="ac-pot" min="${potMin}" max="${AC.POTENTIAL_MAX}" value="${eff.potential}" aria-label="Potential" ${spec.generational ? 'disabled' : ''}>
+            <button type="button" class="btn ac-pot-step" id="ac-pot-up" aria-label="Raise potential" ${spec.generational ? 'disabled' : ''}>+</button>
+          </div>
           <div class="ac-note" id="ac-pot-desc">${tier.desc}</div>
           <div class="ac-note">${AC.POTENTIAL_NOTE} Each point above 50 costs half a creation point.</div>
         </div>
@@ -351,15 +355,22 @@
         renderTalent();
       }));
       const pot = root.querySelector('#ac-pot');
-      pot.addEventListener('input', () => {
-        spec.potential = Number(pot.value);
+      const setPotential = (v) => {
+        if (spec.generational) return;
+        spec.potential = Utils.clamp(Math.round(v), potMin, AC.POTENTIAL_MAX);
+        pot.value = spec.potential;
         const t = AC.potentialTier(spec.potential);
         root.querySelector('#ac-pot-val').textContent = spec.potential;
         root.querySelector('#ac-pot-tier').textContent = t.label;
         root.querySelector('#ac-pot-desc').textContent = t.desc;
         root.querySelector('#ac-pot-cost').innerHTML = costTag(Math.round(AC.potentialCost(spec.potential) * 10) / 10);
         refreshBudget();
-      });
+      };
+      pot.addEventListener('input', () => setPotential(Number(pot.value)));
+      // Tap − / + to pick an exact ceiling (a finger on a 45-step slider
+      // rarely lands where it means to).
+      root.querySelector('#ac-pot-dn').addEventListener('click', () => setPotential(spec.potential - 1));
+      root.querySelector('#ac-pot-up').addEventListener('click', () => setPotential(spec.potential + 1));
       root.querySelectorAll('[data-dev]').forEach((el) => el.addEventListener('click', () => {
         if (spec.generational) return;
         spec.devType = el.dataset.dev;

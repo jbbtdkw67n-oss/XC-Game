@@ -57,7 +57,25 @@ async function run() {
   // Back down to a legal build: 4★, Late Bloomer, ceiling 78.
   await page.click('[data-stars="4"]');
   await page.click('[data-dev="late"]');
-  await page.$eval('#ac-pot', (el) => { el.value = 78; el.dispatchEvent(new Event('input')); });
+  await page.$eval('#ac-pot', (el) => { el.value = 76; el.dispatchEvent(new Event('input')); });
+  // The − / + buttons pick an exact ceiling (76 → 79 → 78), slider and label in step.
+  for (let i = 0; i < 3; i++) await page.click('#ac-pot-up');
+  await page.click('#ac-pot-dn');
+  const potUi = await page.evaluate(() => ({ label: document.querySelector('#ac-pot-val').textContent, slider: document.querySelector('#ac-pot').value }));
+  ok(potUi.label === '78' && potUi.slider === '78', 'the − / + buttons set the potential: ' + JSON.stringify(potUi));
+  // The buttons stop at the slider's ends.
+  const potEnds = await page.evaluate(() => {
+    const el = document.querySelector('#ac-pot');
+    const up = document.querySelector('#ac-pot-up'), dn = document.querySelector('#ac-pot-dn');
+    const keep = el.value;
+    for (let i = 0; i < 60; i++) up.click();
+    const top = el.value;
+    for (let i = 0; i < 60; i++) dn.click();
+    const bottom = el.value;
+    el.value = keep; el.dispatchEvent(new Event('input'));
+    return { top, bottom, max: el.max, min: el.min };
+  });
+  ok(potEnds.top === potEnds.max && potEnds.bottom === potEnds.min, 'the − / + buttons stop at the ends: ' + JSON.stringify(potEnds));
   await page.click('#btn-next');
 
   // Running: a strength, a flaw (refund), and a conflict that stays locked.

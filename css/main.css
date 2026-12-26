@@ -2801,6 +2801,9 @@ tr.ac-pulled td, .ac-offer-box.ac-pulled { opacity: 0.5; }
 .ac-slider { margin: 10px 0; }
 .ac-slider-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
 .ac-slider input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 28px; }
+.ac-pot-row { display: flex; align-items: center; gap: 10px; }
+.ac-pot-row input[type="range"] { flex: 1; min-width: 0; }
+.ac-pot-step { min-width: var(--tap, 44px); min-height: var(--tap, 44px); padding: 0; font-size: 22px; line-height: 1; font-weight: 700; }
 .ac-fx { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--text-dim); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .ac-fx b { color: var(--text); }
 .ac-warn { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid var(--warning); font-size: 12.5px; }
