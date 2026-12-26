@@ -913,6 +913,14 @@
     const primaryNav = navItems.filter((n) => n.mobile);
     const moreNav = navItems.filter((n) => !n.mobile);
     const inMore = moreNav.some((n) => n.id === UI.state.currentScreen);
+    // Redrawing the screen you're on (an upgrade, a choice, a tab, advancing
+    // the week) keeps your place on the page; the whole shell is rebuilt, so
+    // the scroll has to be carried across. A different screen, or a jump to a
+    // named tab, starts at the top.
+    const nextScreen = UI.screens[UI.state.currentScreen] ? UI.state.currentScreen : (athleteMode ? 'athlete' : 'dashboard');
+    const oldScroller = document.getElementById('screen-container');
+    const keepScroll = nextScreen === renderedScreen && !UI.state.pendingTab
+      ? { el: oldScroller ? oldScroller.scrollTop : 0, win: window.scrollY || 0 } : null;
     root.innerHTML = `
       <div id="app">
         <nav id="sidebar">
@@ -1107,6 +1115,18 @@
     wrapper.className = 'screen';
     container.appendChild(wrapper);
     screen.render(wrapper);
+    if (keepScroll && (keepScroll.el || keepScroll.win)) {
+      const restore = () => {
+        if (keepScroll.el && container.scrollTop !== keepScroll.el) container.scrollTop = keepScroll.el;
+        if (keepScroll.win && window.scrollY !== keepScroll.win) window.scrollTo(0, keepScroll.win);
+      };
+      restore();
+      // Again once late content (charts, avatars) has laid out, unless the
+      // player has already scrolled somewhere else.
+      requestAnimationFrame(() => {
+        if (container.isConnected && container.scrollTop <= keepScroll.el) restore();
+      });
+    }
 
     // First-season tutorial (Update 15): the intro story for a brand-new
     // dynasty, then one-time tip banners per screen for season one only.
