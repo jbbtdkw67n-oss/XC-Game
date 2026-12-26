@@ -1,7 +1,7 @@
 /*
  * XC Dynasty - Athlete Career, Phase 5: you and your coach.
  *
- *   AC.COACH_TALKS     10 conversations you start (one a week, each with a
+ *   AC.COACH_TALKS     11 conversations you start (one a week, each with a
  *                      cooldown). Success odds rise with your relationship,
  *                      the coach's Relationships rating and the situation.
  *   AC.COACH_MEETINGS  10 meetings your coach calls, delivered like a
@@ -55,6 +55,10 @@
       desc: 'Offseason only, once a year. Needs a strong relationship and a season to point to.',
       win: { rel: 1, coach: 'raise', text: '{coach} went to bat for you. Your scholarship goes up next year.' },
       lose: { rel: -4, text: '{coach} said the money just isn\'t there this year.' } },
+    { key: 'nil', icon: '💵', label: 'Make your case for an NIL deal', cooldown: 8, base: 0.22,
+      desc: 'Division I only, once a year. Ask the program to get you NIL money, or more of it. How you have been racing, your spot on the team, your name, your relationship and how much NIL money the program has all count.',
+      win: { rel: 1, coach: 'nil', text: '{coach} took your case to the collective, and they came through.' },
+      lose: { rel: -3, text: '{coach} said the NIL money is spoken for right now. Win some races and ask again next year.' } },
     { key: 'pitch', icon: '🧭', label: 'Pitch your own training ideas', cooldown: 6, base: 0.4,
       desc: 'Win them over and "Do my own thing" costs you nothing with the coach for four weeks, and works a little better.',
       win: { rel: 2, coach: 'bless', text: '{coach} liked your thinking. Run your own plan for a month, with their blessing.' },

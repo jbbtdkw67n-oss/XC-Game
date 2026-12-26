@@ -600,7 +600,7 @@
 
     const mySplits = res.splits && res.finishers.filter((f) => f.schoolId === mySid(game) || isMe(f.athleteId))
       .sort((x, y) => (isMe(y.athleteId) - isMe(x.athleteId)) || (x.place - y.place)).slice(0, 7);
-    teams.innerHTML = packReportHtml(game, res) + (mySplits && mySplits.length ? `<h3>Your Splits (per km)</h3>` +
+    teams.innerHTML = packReportHtml(game, res) + planLine(res) + (mySplits && mySplits.length ? `<h3>Your Splits (per km)</h3>` +
       mySplits.map((f) => {
         const sp = res.splits[f.athleteId];
         if (!sp) return '';
@@ -611,6 +611,18 @@
         </div>`;
       }).join('') : '<h3>Team Scores Locked</h3>');
 
+  }
+
+  // Athlete Career: the race plan your runner ran and how it played out.
+  function planLine(res) {
+    const p = res.myPlan;
+    if (!p || !VIEW.me) return '';
+    const D = window.XCD.data;
+    const coach = D.racePhilosophy(p.coach);
+    const own = p.key !== 'team' && (D.ATHLETE_CAREER.RACE_STRATEGIES.find((s) => s.key === p.key) || null);
+    const plan = own ? `${own.icon} ${own.label} (your own plan)` : `📋 Coach's plan: ${coach.label}`;
+    const how = `${Utils.ordinal(p.early)} at 2K${p.place ? ` → ${Utils.ordinal(p.place)} at the finish` : ' → did not finish'}${p.faded ? ' · faded late' : ''}`;
+    return `<div class="ac-note race-plan-line" style="margin:6px 0 10px;"><b>Your race plan:</b> ${plan} · ${how}</div>`;
   }
 
   // Back to the screen's load-in defaults (tabs, sub-tabs, toggles, filters).

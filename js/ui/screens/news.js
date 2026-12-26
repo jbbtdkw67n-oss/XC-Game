@@ -48,8 +48,14 @@
     const person = game.getAthlete(x.athleteId) || { name: x.name, gender: opts.gender || 'M' };
     const rankTone = opts.rank === 1 ? ' g1' : opts.rank === 2 ? ' g2' : opts.rank === 3 ? ' g3' : '';
     const rank = opts.rank != null ? `<span class="pc-rank${rankTone}">${opts.badge || opts.rank}</span>` : (opts.badge ? `<span class="pc-rank">${opts.badge}</span>` : '');
-    const mine = x.schoolId && x.schoolId === UI.homeId(game) ? ' mine' : '';
-    const sub = [x.school, opts.showClass && x.classYear ? x.classYear : null].filter(Boolean).join(' • ');
+    // Athlete Career: your runner is shown at the school they run for now
+    // (an honor won before a transfer still reads under the new team).
+    const me = game.isAthlete && game.isAthlete() && x.athleteId && x.athleteId === game.playerAthleteId && person.schoolId
+      ? game.getSchool(person.schoolId) : null;
+    const schoolId = me ? me.id : x.schoolId;
+    const schoolName = me ? me.name : x.school;
+    const mine = schoolId && schoolId === UI.homeId(game) ? ' mine' : '';
+    const sub = [schoolName, opts.showClass && x.classYear ? x.classYear : null].filter(Boolean).join(' • ');
     return `<div class="pcard${mine}" data-ath="${x.athleteId || ''}" data-ath-name="${Utils.escapeHtml(x.name)}">
       ${rank}
       ${UI.avatar(person, { size: 30, gender: person.gender })}

@@ -35,6 +35,10 @@
   const AC = () => window.XCD.data.ATHLETE_CAREER;
   const CAL = () => window.XCD.data.CALENDAR;
   const Events = () => window.XCD.engine.Events;
+  // Your own race plan, against a team philosophy (see raceTactic).
+  const OWN_PLAN_EARLY = 1.8;
+  const OWN_PLAN_PACK = 1.5;
+  const OWN_AGGRESSIVE_RESERVE = 0.07;
 
   /* ---------------- state ---------------- */
   function state(gs) {
@@ -242,6 +246,16 @@
     const strat = AC().RACE_STRATEGIES.find((s) => s.key === life.raceStrategy);
     const D = window.XCD.data;
     const t = Object.assign({}, D.racePhilosophy(life.raceStrategy).tactic);
+    // One runner's own plan is bolder than a team philosophy: going out hard
+    // alone means really going (and really paying for it), and a
+    // conservative start alone means truly sitting back. The early-race
+    // levers are pushed further from neutral than a whole team would run.
+    if (t.earlyPace) t.earlyPace = 1 + (t.earlyPace - 1) * OWN_PLAN_EARLY;
+    if (t.packBias) t.packBias *= OWN_PLAN_PACK;
+    // Going out hard on your own is a choice you make with your legs under
+    // you: a little more in the tank than a whole team running that way, so
+    // it isn't a near-certain fade for an ordinary runner.
+    if (life.raceStrategy === 'aggressive') t.reserveBonus = (t.reserveBonus || 0) + OWN_AGGRESSIVE_RESERVE;
     if (strat && strat.fits && strat.fits.some((k) => tend(a, k))) {
       t.kick = (t.kick || 1) * 1.04;
       t.reserveBonus = (t.reserveBonus || 0) + 0.03;

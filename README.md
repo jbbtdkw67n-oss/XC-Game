@@ -184,14 +184,21 @@ the transfer portal on their own.
 
 ### The transfer portal, on your own
 
-- **When:** after nationals (Weeks 16–19) or in the summer before the
-  season (Weeks 1–2), once per offseason. Not in your first summer at a
+- **When:** after nationals (Weeks 16–19), once per offseason. The summer
+  window before the season (Weeks 2–3) is only for a runner the coach cut
+  ("not in their plans" at the end-of-season meeting). Not in your first summer at a
   school, not while academically ineligible, and not without eligibility
   left to use somewhere else.
 - **Where:** the Coach screen. Programs from **every division** make
-  offers, filterable by division. Each offer shows your projected spot, the
-  aid, NIL, the head coach, and how well the program fits what you said you
-  wanted in recruiting.
+  offers, filterable by division, one card per program: your projected
+  spot, the aid, NIL, the head coach, and how well the program fits what you
+  said you wanted in recruiting.
+- **How many:** it depends on how good you are, measured against every
+  Division I runner. The top tenth hears from **30 to 40 programs** (about
+  half Division I, a quarter each from II and III), most of them right away
+  and the rest a week later. A strong runner (top third or so) hears from 10
+  to 24; everyone else from the usual handful. This is your runner only: the
+  portal everywhere else in the game is unchanged.
 - **The cost:** your coach finds out (−12 relationship) and so do your
   teammates (team bond −6). Withdraw, or let the window close, and you go
   back. Your scholarship may be cut while you were gone, more likely if
@@ -231,7 +238,7 @@ transfer portal.
 
 ### 20 coach interactions
 
-- **10 talks you start** on the Coach screen, one a week. Each has a
+- **11 talks you start** on the Coach screen, one a week. Each has a
   cooldown and shows your odds of it going your way. Odds rise with your
   relationship and with a coach who is good with people.
   - Ask for feedback.
@@ -239,6 +246,10 @@ transfer portal.
   - Ask for a down week. The coach can excuse it, so it doesn't count
     against your buy-in.
   - Ask for more scholarship money. This is offseason only, once a year.
+  - Make your case for an NIL deal (Division I only, once a year). Your
+    spot on the team, your best finish this season, your name, your
+    relationship and the program's NIL money set the odds; a case that lands
+    raises your NIL contract (up to a fifth of the program's NIL money).
   - Pitch your own training ideas. With the coach's blessing, doing your
     own thing costs nothing for four weeks and works a little better.
   - Ask for study flexibility.
@@ -321,8 +332,8 @@ over weeks.
   - **Trouble at home**, **the teammate rivalry**, **the booster** (cash in
     an envelope, then an NCAA inquiry), **race-day nerves**, and **the party
     crew** (then the coach's crackdown).
-- **Decisions reach the Inbox**, and Life & NIL keeps a log of every choice
-  and each storyline's steps.
+- **Decisions reach the Inbox**, and Life & NIL keeps each storyline's
+  steps.
 
 ### NIL is real money
 
@@ -347,7 +358,7 @@ over weeks.
   - An apartment upgrade, a laptop (+Academics), a car, sending money home,
     a watch, or new uniforms for your old high school team.
 - The screen also shows your balance, this season's income and spending,
-  the ledger, what's active, your storylines and past decisions. My Runner
+  the ledger, what's active and your storylines. My Runner
   shows your bank, fame, followers and weekly NIL at a glance.
 
 ## Version 16.2 — Athlete Career, Phase 3: Your Week, and Lineups for Every Mode
@@ -417,7 +428,13 @@ My Runner opens on a new **This Week** tab (your profile is on the
 - **Your race plan.** Run the coach's race plan or your own: go out hard,
   sit and kick, even pace, start conservative, or run with the pack. A plan
   that suits your running tendencies (a Kicker sitting and kicking, say)
-  adds a small edge.
+  adds a small edge. Your own plan is bolder than a team philosophy: go out
+  hard and you are really up front early (and really at risk of fading).
+  The Race Center shows the plan you ran, where you were at 2K and where you
+  finished.
+- **Injuries.** When your runner gets hurt (high school or college), a
+  pop-up names the injury, how many weeks you are out, when you should be
+  back, and the races you will miss.
 - **Season board.** See your spot on the team's season-performance board and
   the Top 7 cut, plus your results this season with your place on the team.
   Before conference week the Inbox tells you whether you made the Top 7.

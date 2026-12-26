@@ -165,6 +165,13 @@ async function run() {
     const kick = AW.raceTactic(g, a, teamT);
     out.kickPlan = kick !== teamT && kick.kick > X.data.racePhilosophy('sit-and-kick').tactic.kick && AW.strategyFits(g);
     out.badStrategy = AW.setRaceStrategy(g, 'teleport');
+    // Your own "go out hard" is bolder than a conservative coach's plan, and
+    // bolder than the same philosophy run by a whole team.
+    AW.setRaceStrategy(g, 'aggressive');
+    const hard = AW.raceTactic(g, a, X.data.racePhilosophy('conservative').tactic);
+    const teamHard = X.data.racePhilosophy('aggressive').tactic;
+    out.ownHard = hard.earlyPace < teamHard.earlyPace && hard.packBias < teamHard.packBias && hard.reserveBonus > teamHard.reserveBonus;
+    AW.setRaceStrategy(g, 'sit-and-kick');
     // Inbox: grades, ineligibility, reinstatement, the Top 7 call.
     const types = new Set((g.inbox || []).map((m) => m.type || (m.payload && m.payload.type)).filter(Boolean));
     out.inboxTitles = (g.inbox || []).map((m) => m.title).filter((t) => /grades|Midterm|ineligible|Eligible again|Top 7/i.test(t)).slice(0, 8);
@@ -188,6 +195,7 @@ async function run() {
   ok(wk.ownFocus && wk.buyDown, 'doing your own thing trains the focus and costs buy-in');
   ok(wk.pushEase, 'push and ease shape development, fatigue and miles (on a copy of the plan)');
   ok(wk.teamPlan && wk.kickPlan && !wk.badStrategy, 'race strategy swaps the tactic, with the tendency edge');
+  ok(wk.ownHard, 'your own go-out-hard plan goes out harder than a team running it');
   ok(wk.inboxTitles.some((t) => /grades/i.test(t)) && wk.inboxTitles.some((t) => /ineligible/i.test(t)) && wk.inboxTitles.some((t) => /Eligible again/.test(t)), 'grades and eligibility reach the inbox: ' + JSON.stringify(wk.inboxTitles));
   ok(wk.roundTrip, 'the week survives a save round-trip');
 
@@ -203,7 +211,7 @@ async function run() {
     const run = (choice, focusKey) => {
       let speed = 0;
       // Ratings move in whole points, so average enough runs to see it.
-      for (let k = 0; k < 6; k++) {
+      for (let k = 0; k < 10; k++) {
         const h = X.engine.GameState.fromJSON(JSON.parse(snap));
         h.seed += k * 37;
         AW.setTraining(h, choice, focusKey);
@@ -211,7 +219,7 @@ async function run() {
         while (h.week <= 12) h.advanceWeek();
         speed += h.getPlayerAthlete().speed - s0;
       }
-      return speed / 6;
+      return speed / 10;
     };
     return { follow: run('follow'), speed: run('own', 'speed') };
   });

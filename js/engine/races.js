@@ -1227,6 +1227,25 @@
       result.splits = {};
       runners.forEach((r) => { result.splits[r.athlete.id] = r.cum; });
       result.events = events.slice(0, 60);
+      // Athlete Career: the plan your runner ran, and how it played out.
+      const me = gameState.playerAthleteId && runners.find((r) => r.athlete.id === gameState.playerAthleteId);
+      const AWk = window.XCD.engine.AthleteWeek;
+      if (me && AWk && AWk.state && me.cum.length === SEGMENTS) {
+        const L = AWk.state(gameState);
+        const own = !!(L && L.raceStrategy && L.raceStrategy !== 'team');
+        const seg = Utils.clamp(Math.round((2000 / distanceM) * SEGMENTS) - 1, 0, SEGMENTS - 1);
+        const at = me.cum[seg];
+        const fin = finishers.find((f) => f.athleteId === me.athlete.id);
+        const ms = hs ? null : gameState.getSchool(me.schoolId);
+        const mc = ms && gameState.getCoach(ms.coachId);
+        result.myPlan = {
+          key: own ? L.raceStrategy : 'team',
+          coach: mc ? mc.racePhilosophy : hs && HS.teamTactic ? HS.teamTactic(gameState, me.schoolId) : 'even',
+          early: 1 + runners.filter((r) => r !== me && r.cum.length === SEGMENTS && r.cum[seg] < at).length,
+          place: fin ? fin.place : null,
+          faded: !!me.faded
+        };
+      }
     }
 
     // High school: the senior-season module books its own results (PBs,

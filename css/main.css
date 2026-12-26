@@ -2986,7 +2986,22 @@ td.num.neg { color: var(--danger); }
 .ac-pt-guide > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
 .ac-pt-guide > div:last-child { border-bottom: 0; }
 .ac-pt-guide b { color: var(--success); font-variant-numeric: tabular-nums; }
-.ac-portal-divs { margin: 4px 0 8px; }
+.ac-portal-divs { margin: 4px 0 12px; }
+/* Portal offers: one roomy card per program. */
+.ac-po-intro { margin: 2px 0 12px; line-height: 1.5; }
+.ac-po-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.ac-po-card { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; background: var(--bg-elev, rgba(255,255,255,0.02)); display: flex; flex-direction: column; gap: 12px; }
+.ac-po-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.ac-po-name { font-size: 16px; font-weight: 700; margin-bottom: 3px; }
+.ac-po-fit { display: flex; flex-direction: column; align-items: center; min-width: 50px; padding: 5px 8px; border-radius: 10px; background: var(--accent-soft); line-height: 1.1; }
+.ac-po-fit b { font-size: 18px; }
+.ac-po-fit span { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-faint); }
+.ac-po-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.ac-po-fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ac-po-fact b { overflow-wrap: anywhere; }
+.ac-po-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+.ac-po-commit { width: 100%; margin-top: auto; }
+.ac-po-withdraw { margin-top: 14px; }
 @media (max-width: 600px) {
   .ac-pt-row { grid-template-columns: 1fr auto; }
   .ac-pt-buy { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; min-width: 0; }

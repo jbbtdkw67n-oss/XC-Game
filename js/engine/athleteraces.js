@@ -42,8 +42,20 @@
       const ind = m.individualEntries && a && m.individualEntries[a.gender];
       if (ind && ind.includes(a.id)) return true;
       if (m.type === 'national' && a) {
+        // Each division races its own nationals: read that division's field
+        // and individual qualifiers (set at selection, before race day; the
+        // meet's own entry lists only fill in when the race runs).
+        const champ = (s.championships || {})[m.division || 'DI'];
+        const mine = (gs.getSchool(sid) || {}).division || 'DI';
+        if (champ) {
+          if ((m.division || 'DI') !== mine) return false;
+          const f = (champ.fieldIds || {})[a.gender];
+          const ind = (champ.individualQualifiers || {})[a.gender];
+          return !!((f && f.includes(sid)) || (ind && ind.includes(a.id)));
+        }
         const f = (s.nationalsFieldIds || {})[a.gender];
-        return !!(f && f.includes(sid));
+        const ind2 = (s.individualQualifiers || {})[a.gender];
+        return !!((f && f.includes(sid)) || (ind2 && ind2.includes(a.id)));
       }
       return false;
     }).sort((x, y) => x.week - y.week);

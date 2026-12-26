@@ -305,7 +305,7 @@ async function run() {
   await page.click('[data-buy="spikes"]');
   const shop = await page.evaluate(() => ({ bal: window.XCD.engine.AthleteLife.summary(window.XCD.ui.state.game).balance, owned: !!document.querySelector('.ac-shop-item.owned') }));
   ok(shop.bal === bal0 - 350 && shop.owned, 'buying from the screen spends money and shows it active: ' + JSON.stringify([bal0, shop]));
-  ok(await page.$('.ac-hist'), 'past decisions are listed');
+  ok(!(await page.$('.ac-hist')), 'Life & NIL no longer has a Your Decisions box');
   ok(await page.$('#bottombar [data-nav="athlife"]') !== null || await page.$('#sidebar [data-nav="athlife"]') !== null, 'Life & NIL is in the menu');
 
   ok(!errors.length, 'no page errors: ' + errors.slice(0, 3).join(' | '));
