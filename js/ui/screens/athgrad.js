@@ -18,6 +18,7 @@
   let draft = null; // { archetype, trainingPhilosophy, racePhilosophy }
 
   function save(game) {
+    if (UI.markChanged) UI.markChanged(); // the screen redraws when the pop-up closes
     try { window.XCD.engine.SaveManager.autoSave(game); } catch (e) { /* best-effort */ }
   }
 

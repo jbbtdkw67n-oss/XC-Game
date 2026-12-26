@@ -464,8 +464,8 @@
   AC.TIME_PRESETS = [
     { key: 'balanced', icon: '⚖️', label: 'Balanced', academics: 35, running: 40, social: 25, desc: 'A little of everything. Safe grades, steady progress, a happy runner.' },
     { key: 'student', icon: '🎓', label: 'Student First', academics: 55, running: 30, social: 15, desc: 'The books come first. Great grades, slower development.' },
-    { key: 'runner', icon: '🔥', label: 'All-In Runner', academics: 20, running: 65, social: 15, desc: 'Every spare hour goes to running. Fast development, more fatigue and injury risk, shaky grades in a hard major.' },
-    { key: 'social', icon: '🥳', label: 'Social Life', academics: 25, running: 35, social: 40, desc: 'College is about the people. High morale and team bonds, slower development.' },
+    { key: 'runner', icon: '🔥', label: 'All-In Runner', academics: 20, running: 65, social: 15, desc: 'Every spare hour goes to running. Fast development, more fatigue and injury risk, shaky grades.' },
+    { key: 'social', icon: '🥳', label: 'Social Life', academics: 25, running: 35, social: 40, desc: 'Your friends come first. High morale and team bonds, slower development.' },
     { key: 'grind', icon: '⛏️', label: 'Grind Mode', academics: 40, running: 55, social: 5, desc: 'Study and train, nothing else. Strong results while it lasts; burnout follows.' }
   ];
   AC.TIME_STEP = 5;

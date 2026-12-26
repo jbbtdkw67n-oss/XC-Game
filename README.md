@@ -204,6 +204,19 @@ the transfer portal on their own.
   teammates (team bond −6). Withdraw, or let the window close, and you go
   back. Your scholarship may be cut while you were gone, more likely if
   your relationship is weak.
+- **A last-ditch offer.** Enter on good terms with the coach and the team
+  (relationship and team bond both strong) and the coach may call to keep
+  you: a scholarship raise, an NIL deal if your aid is maxed, or a bigger
+  role. The chance grows with the relationship, the bond, your standing and
+  your spot on the team, and is zero on poor terms. A pop-up lets you take
+  it (out of the portal, with your relationship back, team bond +4 and no
+  penalty for coming back) or keep shopping. Closed without an answer, it
+  comes back the next week while you're still in the portal.
+- **Your old coach stays out of it.** A meeting the coach called goes
+  unanswered once you enter; their reviews and other pop-ups stop while
+  you're in the portal; and when you transfer, storylines tied to the old
+  school (its coach, a teammate rivalry, a booster, a teammate's injury,
+  another school's calls) end.
 - **Moving:**
   - A commit after nationals moves you at the start of next season.
   - A summer commit moves you right away.
@@ -237,9 +250,9 @@ transfer portal.
     up to 6% worse in the doghouse.
   - **Talk odds** and **scholarship money** at the end of the season.
 
-### 20 coach interactions
+### 23 coach interactions
 
-- **11 talks you start** on the Coach screen, one a week. Each has a
+- **12 talks you start** on the Coach screen, one a week. Each has a
   cooldown and shows your odds of it going your way. Odds rise with your
   relationship and with a coach who is good with people.
   - Ask for feedback.
@@ -247,20 +260,37 @@ transfer portal.
   - Ask for a down week. The coach can excuse it, so it doesn't count
     against your buy-in.
   - Ask for more scholarship money. This is offseason only, once a year.
-  - Make your case for an NIL deal (Division I only, once a year). Your
-    spot on the team, your best finish this season, your name, your
-    relationship and the program's NIL money set the odds; a case that lands
-    raises your NIL contract (up to a fifth of the program's NIL money).
+  - Make your case for an NIL deal (Division I only, once a year). Only
+    high-caliber runners can ask: All-Americans, national or conference
+    champions and the team's top two. Your spot on the team, your best
+    finish this season, your name, your relationship and the program's NIL
+    money set the odds, which top out at 75%; a case that lands raises your
+    NIL contract (up to a fifth of the program's NIL money).
+  - **A big day at nationals pays on its own.** All-American, top 10 or a
+    national title raises your scholarship (+10, +20 or +40 points); with
+    your aid maxed it brings an NIL deal instead, and a national champion
+    gets both. A pop-up from the coach tells you.
   - Pitch your own training ideas. With the coach's blessing, doing your
     own thing costs nothing for four weeks and works a little better.
   - Ask for study flexibility.
   - Push back on a coaching decision. High risk, high reward.
   - Talk about your confidence.
   - Ask to rest through an invitational. Championships always count.
+  - Talk this week's race through (race weeks only): a good talk makes that
+    week's race a little faster.
   - Say thank you.
-- **10 meetings the coach calls**, which arrive as decisions like Phase 4's:
-  - **Preseason goal-setting:** All-American, make the Top 7, develop, or
-    grades.
+- **11 meetings the coach calls**, which arrive as decisions like Phase 4's:
+  - **Preseason goal-setting.** The goals on offer fit where you stand:
+    a team leader picks from All-American, Lead the team (#1 on the season
+    board), Win a race, Race at nationals or Grades first; a Top 7
+    contender from Make the Top 7, All-Conference (top 14), All-Region (top
+    25), Develop or Grades first; a runner working up from Make the Top 7,
+    Develop, Stay healthy or Grades first.
+  - **The Week 17 season review** opens as a pop-up. A goal met earns
+    coach trust (more for a harder goal), standing, morale and confidence;
+    the hardest goals also earn more scholarship money (or NIL money if
+    your aid is maxed). A goal missed costs trust (more for an easy one),
+    buy-in and morale. A coach you're leaving in the portal skips it.
   - **Midseason review.**
   - **After a bad race**, and **after a great one.**
   - **Mentor a freshman.**
@@ -271,7 +301,25 @@ transfer portal.
     or say you're thinking about transferring. In the doghouse with two or
     more years left, the coach tells you you're not in their plans: fight
     for your spot and lose your scholarship, or enter the portal.
+  - **Race-week talks** before the regional and national championships, if
+    you're on the line: run the coach's race plan (faster the more you've
+    bought in), ask for one thing to focus on, or tell them your own plan.
   - **Job rumors** about your coach.
+  The end-of-season meeting can't be skipped by a conduct or grades meeting
+  the same week: it waits a week instead. In your last season it's a
+  farewell.
+- **Coach personalities.** Every head coach is a Players' coach (trust
+  builds faster and slips slower, keeps their word), a Taskmaster (slow to
+  trust, quick to lose it), a Tactician (race-week talks are worth the
+  most) or a Program builder (can find NIL money, but promises slip). The
+  Coach screen shows yours.
+- **Promises.** At the preseason meeting the coach may promise you a
+  championship spot, more scholarship money or an NIL push. A Top 7
+  promise comes due at the championship call (a coach who keeps their word
+  makes your case on the season board if you're close); money promises
+  come due at the end-of-season meeting if you hit your goal. A kept
+  promise builds trust; a broken one costs it and your morale. A coach who
+  leaves takes their promises with them.
 - **Goals and scholarship.** Meet your season goal with a strong
   relationship and the end-of-season meeting can raise your aid, up to what
   your division allows. DIII gives no athletic aid.
@@ -304,11 +352,52 @@ over weeks.
 
 ### Decisions
 
-- **51 situations.** 40 one-off dilemmas (parties before meets, exam weeks,
+- **88 situations.** 64 one-off dilemmas (parties before meets, exam weeks,
   spring break, sponsored posts, a sketchy supplement, captain elections,
-  car trouble, and more) and **11 multi-week storylines**. A few are for
-  high school (homecoming, prom, senior skip day); the rest come in college.
-  Some only appear once you're famous enough to get the offer.
+  car trouble, a drunk teammate's ride home, and more) and **24 multi-week
+  storylines**. Some only appear once you're famous enough to get the
+  offer.
+- **High school has its own.** 20 one-offs and 5 storylines are for high
+  school only, and the rest are for college only: none crosses over. A
+  high-school storyline still open when you leave for college ends there,
+  and an unanswered high-school decision settles on its default. High
+  school brings ways to earn money (a summer lifeguard or camp job, mowing
+  lawns, babysitting, running-store shifts, a pizza-place job, a local
+  scholarship, graduation money) along with the SAT on a meet weekend, a
+  recruiting video, an unofficial visit, prize money that can risk your
+  NCAA eligibility, the recruiting circus, club vs. school, becoming a
+  local legend and a best friend's commitment pact. A high-school
+  suspension sits you out of meets too.
+- **You start with $400** in the bank as a high-school senior.
+- **Choices with consequences.** Five situations play out differently from
+  career to career: an EPO offer (much faster races for eight weeks, with a
+  real chance of a positive test, a two-season ban and a lost scholarship,
+  or of a retest catching you a year later, or of never getting caught), a
+  sports-betting app, a cortisone shot before the championships, a
+  ghostwritten term paper, and a drunk teammate offering a ride home. The
+  same choice can end in a different place each time.
+- **Timed to your career.** Your last season brings senior night, a last
+  championship run and a "what comes next" choice (grad school, racing
+  after college, or a break). Summers bring a summer job versus summer
+  miles choice. Training-for-next-year situations never come in your last
+  season, and your coach's end-of-season meeting in it is a farewell.
+- **Your team.** The Roster screen's **Your Team** card shows:
+  - **Team chemistry** and what it's worth on race day for every
+    teammate. Your team bond (social time, team choices) feeds it.
+  - **A training partner** you pick from your teammates. A stronger partner
+    pulls your development up (up to +6%) and adds a little fatigue, and
+    your bond with them grows each week. You can switch every four weeks.
+  - **Named bonds** with every teammate, from Tension to Best friend.
+    Decisions about a named teammate move that bond.
+  - **Captaincy.** Win the captain vote and you're the team's captain for
+    the year: your Leadership becomes the captain edge the team carries on
+    race day, and four captain decisions can come your way (curfew, a
+    players-only meeting, team bonding weekend, a team feud).
+- **New storylines.** A teammate's season-ending injury and comeback, a
+  reporter digging into your coach, a breakup (only once you're in a
+  long-term relationship, and with the same partner), and another school
+  contacting you during the season, which can lead to the transfer portal
+  once it opens after nationals.
 - **How they arrive.** About one decision every two to three weeks. It opens
   as a pop-up after the week advances and waits on My Runner as a decision
   card. **Decide later** keeps it open for the week; if the week advances
@@ -345,6 +434,11 @@ over weeks.
   you're on campus. Deals from dilemmas pay real dollars and grow with your
   fame. Once you reach 35 fame, brand deals pay every week. Spending,
   investments, jobs and gifts move the balance too.
+- **Brand conflicts.** Every program wears one apparel brand. When a rival
+  brand offers you a campaign, you can ask your coach to sign off (a strong
+  relationship and standing make a yes more likely), sign it anyway (the
+  money, with a chance you're caught: coach trust lost, or a week's
+  suspension), or turn it down.
 - **Fame and followers.** Fame (0–100) starts from your star rating. It grows
   with wins and podiums (more at championships), a big NXN or NCAA run, a
   social week, and viral moments, and it fades slowly. Higher fame means
@@ -396,11 +490,12 @@ over weeks.
 My Runner opens on a new **This Week** tab (your profile is on the
 **Profile** tab):
 
-- **Your week.** Three sliders split about 60 free hours between
-  **Academics**, **Running** and **Social**, in steps of 5%. Moving one
-  rebalances the others. Presets: Balanced, Student First, All-In Runner,
-  Social Life, Grind Mode. Your split stays until you change it, all year,
-  in high school and college. A live readout shows what it does:
+- **Your week.** Pick one of five presets for your 60 free hours:
+  Balanced, Student First, All-In Runner, Social Life or Grind Mode. Each
+  preset's card shows its hours for **Academics**, **Running** and
+  **Social** and what it does every week (development, fatigue, injury
+  risk, projected GPA, morale, burnout risk). There are no sliders. Your
+  choice stays until you change it, all year, in high school and college:
   - **Running** speeds your development and your summer gains, and adds
     fatigue and injury risk at the high end.
   - **Academics** drives your GPA, together with your Academics rating and

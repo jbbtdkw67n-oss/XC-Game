@@ -485,6 +485,9 @@
   function playerEntered(gs, m) {
     const h = st(gs);
     if (!h || isInjured(gs, gs.playerAthleteId)) return false;
+    // A suspension from a decision (a prank, a missed meet) sits you out.
+    const Life = window.XCD.engine.AthleteLife;
+    if (Life && Life.isSuspended && Life.isSuspended(gs, gs.world.recruits[gs.playerAthleteId] || gs.world.athletes[gs.playerAthleteId])) return false;
     if (h.rest && h.rest[m.week] && !m.championship) return false;
     if (m.field.indiv.includes(gs.playerAthleteId)) return true;
     return m.field.teams.includes(h.schoolId);

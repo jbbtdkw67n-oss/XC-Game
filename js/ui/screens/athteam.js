@@ -274,6 +274,42 @@
 
   /* ================= Roster ================= */
   let rosterView = null;
+  // Your teammates: chemistry, the captaincy, a training partner and the
+  // people you are closest to (and not).
+  function teamCard(game) {
+    const T = window.XCD.engine.AthleteTeam;
+    const v = T && T.view(game);
+    if (!v) return '';
+    const sign = (n) => (n > 0 ? `+${n}` : `${n}`);
+    const close = v.mates.slice(0, 5);
+    const tense = v.mates.filter((m) => m.bond < 32).slice(-2);
+    const row = (m) => `<div class="ac-driver"><span>${m.label.icon} ${esc(m.name)} <span class="ac-note">${esc(m.classYear)}</span></span><b>${esc(m.label.label)} · ${m.bond}</b></div>`;
+    const lock = v.partner && !v.partnerCheck.ok;
+    const opts = ['<option value="">No partner (train on your own)</option>'].concat(v.mates.filter((m) => !m.injured || (v.partner && v.partner.id === m.id)).slice().sort((x, y) => y.ovr - x.ovr).map((m) => {
+      const fx = v.effectFor(m.id);
+      return `<option value="${m.id}" ${v.partner && v.partner.id === m.id ? 'selected' : ''}>${esc(m.name)} (${m.ovr} OVR) · development +${fx.dev}%${fx.fatigue ? `, fatigue +${fx.fatigue}/wk` : ''}</option>`;
+    })).join('');
+    const chem = v.chemistry;
+    return `<div class="card ac-team-card" style="margin-bottom:16px;">
+      <div class="card-title"><h2>🤝 Your Team</h2>${v.captain ? '<span class="soft-chip">©️ Team captain</span>' : ''}</div>
+      <div class="grid cols-2">
+        <div>
+          <div class="ac-rating"><div class="ac-rating-head"><span>Team chemistry</span><b>${chem == null ? '—' : chem}</b></div>${chem == null ? '' : UI.meter(chem)}</div>
+          <div class="ac-note">On race day, every teammate runs ${v.chemistryEffect >= 0 ? `${v.chemistryEffect}% faster` : `${-v.chemistryEffect}% slower`} from chemistry. Your team bond adds ${sign(v.nudge)} to it${v.captain ? ', captaincy included' : ''}.</div>
+          <div class="ac-sub-title">Training partner</div>
+          <select id="ath-partner" class="ac-select" ${lock ? 'disabled' : ''} style="width:100%;">${opts}</select>
+          <div class="ac-note">${v.partner ? `${v.partner.injured ? '🩼 Your partner is hurt: no boost until they are back. ' : ''}A stronger partner pulls your development up and adds a little fatigue; your bond with them grows every week.` : 'Pick a teammate to do your hard days with. The stronger they are, the more they pull you along.'}${lock ? ` ${esc(v.partnerCheck.reason)}` : ''}</div>
+          ${v.captain ? '<div class="ac-note" style="margin-top:6px;">As captain, your leadership is the captain edge the whole team carries on race day, and captain decisions come to you.</div>' : '<div class="ac-note" style="margin-top:6px;">Captains are voted in at the start of the season.</div>'}
+        </div>
+        <div>
+          <div class="ac-sub-title" style="margin-top:0;">Closest teammates</div>
+          ${close.map(row).join('') || '<div class="ac-note">No teammates yet.</div>'}
+          ${tense.length ? `<div class="ac-sub-title">Friction</div>${tense.map(row).join('')}` : ''}
+          <div class="ac-note">Bonds follow your team bond (social time, team choices) and the decisions you make about each teammate.</div>
+        </div>
+      </div></div>`;
+  }
+
   function renderRoster(container) {
     const game = UI.state.game;
     const a = game.getPlayerAthlete();
@@ -341,6 +377,7 @@
           ${tile('Available', squad.length - hurt, hurt ? `${hurt} injured` : 'everyone healthy')}
           ${tile('Top 7', seven.length, 'championship lineup')}
         </div>
+        ${teamCard(game)}
         ${UI.sectionLabel(`${g === 'M' ? "Men's" : "Women's"} Squad`)}
         <div class="card"><div id="ath-roster-table"></div>
           <div class="foot-note">Click a runner for the full profile. Form is the place on the season performance board (* means no races yet). 7 marks the current Top 7.</div></div>`;
@@ -362,6 +399,14 @@
           { key: 'speed', label: 'SPD', numeric: true, render: (r) => UI.ratingBadge(r.speed) },
           { key: 'health', label: 'Status', render: (r) => (r.injury ? `<span style="color:var(--danger);">${esc(r.injury.type)}</span>` : r.health === 'Recovering' ? '<span style="color:var(--warning);">Recovering</span>' : '<span style="color:var(--success);">Healthy</span>') }
         ]
+      });
+      const ps = container.querySelector('#ath-partner');
+      if (ps) ps.addEventListener('change', () => {
+        const r = window.XCD.engine.AthleteTeam.setPartner(game, ps.value || null);
+        if (!r.ok) { UI.toast(r.message || r.reason, 'error'); renderRoster(container); return; }
+        try { window.XCD.engine.SaveManager.autoSave(game); } catch (e) { /* best-effort */ }
+        UI.toast(ps.value ? 'New training partner.' : 'You train on your own now.', 'success');
+        renderRoster(container);
       });
       const search = container.querySelector('#ath-roster-search');
       if (search) search.addEventListener('input', () => {

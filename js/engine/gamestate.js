@@ -714,6 +714,8 @@
       if (this.isAthlete() && window.XCD.engine.AthleteLife) window.XCD.engine.AthleteLife.processWeek(this, rng);
       // Athlete Career: your coach (relationship, coaching changes, the portal).
       if (this.isAthlete() && window.XCD.engine.AthleteCoach) window.XCD.engine.AthleteCoach.processWeek(this, rng);
+      // Athlete Career: your teammates (bonds, training partner, captaincy).
+      if (this.isAthlete() && window.XCD.engine.AthleteTeam) window.XCD.engine.AthleteTeam.processWeek(this);
       // Athlete Career: dynasty points for what you accomplished this week.
       if (this.isAthlete() && window.XCD.engine.AthletePoints) window.XCD.engine.AthletePoints.processWeek(this);
       // Athlete Career: coaching offers in the final season (Phase 7).
@@ -1239,6 +1241,15 @@
       gs.athleteCareer = obj.athleteCareer || null;
       if (gs.athleteCareer && window.XCD.engine.HighSchool) {
         try { window.XCD.engine.HighSchool.migrate(gs); } catch (e) { gs.athleteCareer.hs = { skipped: true }; }
+      }
+      // The runner who graduated before alumni kept their face gets it back
+      // (the graduation snapshot saved it).
+      const gradRunner = gs.athleteCareer && gs.athleteCareer.graduation && gs.athleteCareer.graduation.runner;
+      const gradLook = gradRunner && (gradRunner.appearance || (gs.athleteCareer.spec && gs.athleteCareer.spec.appearance));
+      if (gradLook && gradLook.skin !== undefined && gs.history) {
+        (gs.history.alumni || []).concat(gs.history.hallOfFame || []).forEach((rec) => {
+          if (rec && rec.athleteId === gradRunner.athleteId && !rec.appearance) rec.appearance = Object.assign({}, gradLook, { gender: rec.gender || gradRunner.gender });
+        });
       }
       if (!gs.controlsTraining()) gs.weeklyFlow.trainingConfirmed = true;
       if (gs.week > WEEKS_PER_YEAR) gs.week = WEEKS_PER_YEAR;

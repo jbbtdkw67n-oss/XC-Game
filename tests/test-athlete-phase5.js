@@ -56,7 +56,7 @@ async function run() {
       unique: new Set(AC.COACH_TALKS.map((t) => t.key).concat(AC.COACH_MEETINGS.map((m) => m.key))).size, bad
     };
   });
-  ok(content.talks === 11 && content.meetings === 10 && content.unique === 21, '21 coach interactions (11 talks, 10 meetings): ' + JSON.stringify(content));
+  ok(content.talks === 12 && content.meetings === 11 && content.unique === 23, '23 coach interactions (12 talks, 11 meetings): ' + JSON.stringify(content));
 
   // ---- NIL: make your case to the coach (Division I only) ----
   const nil = await page.evaluate(() => {
@@ -70,8 +70,15 @@ async function run() {
     while (g.athleteCareer.phase !== 'college') { answer(); g.advanceWeek(); }
     while (g.week < 6) { answer(); g.advanceWeek(); }
     const out = { div: g.getSchool(g.world.athletes[g.playerAthleteId].schoolId).division || 'DI' };
+    // Only high-caliber runners can ask: an All-American can.
+    const a0 = g.world.athletes[g.playerAthleteId];
+    const keep = a0.honors;
+    a0.honors = { allAmerican: 0, natChamp: 0, confChamp: 0, awards: [] };
+    const st0 = C.talkStatus(g, 'nil');
+    out.gated = !!C.nilCaliber(g) || (!st0.ok && /All-Americans/.test(st0.reason || ''));
+    a0.honors = Object.assign({}, keep || {}, { allAmerican: 1 });
     const st = C.talkStatus(g, 'nil');
-    out.open = st.ok && st.odds > 0;
+    out.open = st.ok && st.odds > 0 && st.odds <= 0.75;
     const before = (g.athleteCareer.contract && g.athleteCareer.contract.nil) || 0;
     // Force the case to land and check the raise.
     const lines = [];
@@ -88,11 +95,12 @@ async function run() {
     return out;
   });
   if (nil.div === 'DI') {
-    ok(nil.open, 'a Division I runner can make a case for NIL: ' + JSON.stringify(nil));
+    ok(nil.gated, 'only high-caliber runners can ask for NIL: ' + JSON.stringify(nil));
+    ok(nil.open, 'an All-American in Division I can make a case for NIL, never a sure thing: ' + JSON.stringify(nil));
     ok(nil.raised && nil.onceAYear, 'a case that lands raises your NIL, once a year: ' + JSON.stringify(nil));
   }
   ok(nil.noNilBelowDI, 'no NIL case outside Division I: ' + JSON.stringify(nil));
-  ok(content.goals >= 4, 'season goals to set');
+  ok(content.goals === 10, '10 season goals to set: ' + content.goals);
   ok(!content.bad.length, 'coach content is consistent: ' + content.bad.slice(0, 5).join(' | '));
 
   // ---- 2) Engine ----
@@ -317,7 +325,7 @@ async function run() {
   ok(await page.$('.ac-coach-strip'), 'My Runner shows the coach strip');
   ok(await page.$('#sidebar [data-nav="athcoach"]'), 'Coach is in the menu');
   await page.evaluate(() => window.XCD.ui.navigate('athcoach'));
-  ok((await page.$$('.ac-talk')).length === 11, 'the Coach screen lists the 11 talks');
+  ok((await page.$$('.ac-talk')).length === 12, 'the Coach screen lists the 12 talks');
   ok(await page.$('.ac-driver') || await page.$('.ac-list'), 'the Coach screen explains the relationship');
   await page.click('[data-talk]:not([disabled])');
   ok(await page.$('#active-modal [data-cresult-close]'), 'a talk shows its result');

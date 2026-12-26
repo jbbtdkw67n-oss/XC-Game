@@ -158,7 +158,7 @@
 
   /* ---------------- Modals ---------------- */
   UI.showModal = function (contentHtml, onMount) {
-    UI.closeModal();
+    removeModal(); // a pop-up replacing another: the screen redraws when the last one closes
     const backdrop = document.createElement('div');
     backdrop.className = 'modal-backdrop';
     backdrop.id = 'active-modal';
@@ -172,9 +172,23 @@
     if (onMount) onMount(backdrop.querySelector('.modal'));
   };
 
-  UI.closeModal = function () {
+  function removeModal() {
     const existing = document.getElementById('active-modal');
     if (existing) existing.remove();
+  }
+  // A pop-up that changed the game (a decision made, a talk had, an offer
+  // taken) redraws the screen behind it when it closes, however it closes:
+  // Continue, the backdrop or Escape. Nothing stale is left on screen.
+  UI.markChanged = function () { UI._changedUnderModal = true; };
+  UI.closeModal = function () {
+    removeModal();
+    if (!UI._changedUnderModal) return;
+    UI._changedUnderModal = false;
+    setTimeout(() => {
+      if (document.getElementById('active-modal') || !UI.state || !UI.state.game) return;
+      if (UI.state.currentScreen === 'racecenter') return;
+      UI.renderShell();
+    }, 0);
   };
 
   document.addEventListener('keydown', (e) => {
@@ -859,6 +873,8 @@
   };
 
   UI.renderShell = function () {
+    // Drawn fresh now, so a pop-up still open has nothing stale behind it.
+    if (!document.getElementById('active-modal')) UI._changedUnderModal = false;
     const game = UI.state.game;
     const root = document.getElementById('root');
     const staleSheet = document.getElementById('more-sheet');

@@ -729,6 +729,7 @@
       name: athlete.fullName,
       gender: athlete.gender,
       portrait: athlete.generational ? '⭐' : '🏛',
+      appearance: athlete.appearance && athlete.appearance.skin !== undefined ? Object.assign({}, athlete.appearance, { gender: athlete.gender }) : undefined,
       school: school ? school.name : '?',
       schoolId: athlete.schoolId,
       inducted: gameState.year,

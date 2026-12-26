@@ -21,12 +21,14 @@
   const compact = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
   function save(game) {
+    if (UI.markChanged) UI.markChanged(); // the screen redraws when the pop-up closes
     try { window.XCD.engine.SaveManager.autoSave(game); } catch (e) { /* best-effort */ }
   }
 
+  // After a decision: redraw whatever screen it was made on (the Coach and
+  // Team screens show decision cards too), never a running race broadcast.
   function refresh() {
-    const cur = UI.state.currentScreen;
-    if (cur === 'athlete' || cur === 'athlife') UI.renderShell();
+    if (UI.state.currentScreen !== 'racecenter') UI.renderShell();
   }
 
   /* ---------------- the decision pop-up ---------------- */
@@ -64,7 +66,12 @@
           <p class="ac-dtext ac-dresult">${esc(r.text)}</p>
           ${r.lines.length ? `<div class="chip-row" style="justify-content:center;">${r.lines.map((l) => `<span class="soft-chip">${esc(l)}</span>`).join('')}</div>` : ''}
           <button class="btn primary" data-dresult-close style="width:100%; margin-top:12px;">Continue</button>`;
-        modal.querySelector('[data-dresult-close]').addEventListener('click', () => { UI.closeModal(); refresh(); });
+        modal.querySelector('[data-dresult-close]').addEventListener('click', () => {
+          UI.closeModal();
+          // A choice that put you in the portal can bring a last-ditch offer.
+          if (UI.state.currentScreen !== 'racecenter' && UI.athleteCoachNotice && UI.athleteCoachNotice(game)) return;
+          refresh();
+        });
       }));
     });
     return true;

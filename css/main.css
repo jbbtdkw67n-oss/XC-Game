@@ -2798,9 +2798,12 @@ tr.ac-pulled td, .ac-offer-box.ac-pulled { opacity: 0.5; }
 /* ---- Athlete Career Phase 3: My Runner hub ---- */
 .ac-tile-val { font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; }
 .ac-presets { margin-bottom: 8px; gap: 6px; flex-wrap: wrap; }
-.ac-slider { margin: 10px 0; }
-.ac-slider-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
-.ac-slider input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 28px; }
+.ac-preset-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.ac-preset.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.ac-preset .ac-preset-hours, .ac-preset .ac-preset-fx { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.ac-preset .ac-preset-hours i, .ac-preset .ac-preset-fx i { font-style: normal; white-space: nowrap; }
+.ac-preset .ac-preset-hours { color: var(--text); font-size: 12.5px; }
+.ac-preset .ac-preset-fx { font-size: 11.5px; }
 /* ---- Athlete creator (tap-first redesign): .acw-* ---- */
 .acw-panel { padding-top: 14px; }
 .acw-title { font-size: 22px; margin-top: 4px; }
@@ -3120,3 +3123,16 @@ tr.me-row > td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .rx-tag.t-good { color: var(--success); border-color: var(--success); }
 .rx-tag.t-warn { color: var(--warning); border-color: var(--warning); }
 .rx-tag.t-bad { color: var(--danger); border-color: var(--danger); }
+
+/* Athlete Career: the training-partner picker on the Roster's team card. */
+.ac-select {
+  background: var(--bg, #10151f);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  min-height: 38px;
+  margin-bottom: 6px;
+}
+.ac-select:disabled { opacity: 0.6; }

@@ -51,9 +51,12 @@
     if (!ac.coach) {
       ac.coach = {
         coachId: null, standing: 0, caseYear: null, blessUntil: -1, excuseWeek: -1, restoreChoice: null,
-        skipNext: false, talkWeek: -1, cool: {}, met: {}, goal: null, goalLog: [], log: [], change: null, seq: 0
+        skipNext: false, talkWeek: -1, cool: {}, met: {}, goal: null, goalLog: [], log: [], change: null, seq: 0,
+        promises: [], notices: []
       };
     }
+    if (!ac.coach.promises) ac.coach.promises = [];
+    if (!ac.coach.notices) ac.coach.notices = [];
     return ac.coach;
   }
 
@@ -66,6 +69,52 @@
 
   function rel(gs) { const a = runner(gs); return a ? (a.coachRelationship ?? 60) : 60; }
   function setRel(gs, v) { const a = runner(gs); if (a) a.coachRelationship = Utils.clamp(v, 10, 99); }
+
+  /* ---------------- personality ---------------- */
+  // Fixed for the coach: people skills lean a coach toward the players'
+  // coach, the rest is who they are.
+  function personalityOf(c) {
+    const list = AC().COACH_PERSONALITIES;
+    if (!c) return list[0];
+    let h = 0;
+    String(c.id).split('').forEach((ch) => { h = (h * 33 + ch.charCodeAt(0)) >>> 0; });
+    const people = c.relationships ?? 55;
+    if (people >= 74 && h % 3 !== 0) return list[0];
+    if (people <= 34 && h % 3 !== 0) return list[1];
+    return list[h % list.length];
+  }
+  function personality(gs) { return personalityOf(headCoach(gs)); }
+
+  /* ---------------- promises ---------------- */
+  // A promise the coach makes at the preseason meeting, kept or broken when
+  // it comes due. Kept builds trust; broken costs it (and your morale).
+  function makePromise(gs, lines) {
+    const st = state(gs);
+    if (st.promises.some((p) => p.y === gs.year)) return;
+    const spot = AW().teamSpot(gs);
+    let key = null;
+    if (spot && !spot.inTop7 && spot.rank <= 12) key = 'top7';
+    else if (scholarshipCap(gs) > scholarshipPct(gs)) key = 'aid';
+    else if (nilPool(gs) && nilNow(gs) < nilCap(gs) && nilCaliber(gs)) key = 'nil';
+    if (!key) return;
+    const def = AC().COACH_PROMISES[key];
+    st.promises.unshift({ key, y: gs.year, text: def.text, status: 'open', note: null });
+    if (st.promises.length > 12) st.promises.length = 12;
+    lines.push(`Promise: "${def.text}"`);
+  }
+  function openPromise(gs, key) { return state(gs).promises.find((p) => p.key === key && p.y === gs.year && p.status === 'open') || null; }
+  function settlePromise(gs, p, status, note, lines) {
+    p.status = status; p.note = note;
+    const a = runner(gs);
+    if (status === 'kept') { setRel(gs, rel(gs) + 3); lines.push('Promise kept: relationship +3'); }
+    else if (status === 'broken') {
+      setRel(gs, rel(gs) - 6);
+      if (a) a.morale = Utils.clamp((a.morale ?? 70) - 5, 0, 100);
+      lines.push('Promise broken: relationship -6, morale -5');
+    }
+  }
+  // Close the open promises of a coach who is gone.
+  function voidPromises(gs, why) { state(gs).promises.forEach((p) => { if (p.status === 'open') { p.status = 'void'; p.note = why; } }); }
 
   /* ---------------- what drives it ---------------- */
   function drivers(gs) {
@@ -186,18 +235,65 @@
   // One runner can't take more than a fifth of the program's NIL money.
   function nilCap(gs) { return Math.round(nilPool(gs) * 0.2 / 250) * 250; }
   // A won case: a raise sized by your spot on the team and the pool.
-  function raiseNil(gs) {
+  function raiseNil(gs, mult) {
     const ac = gs.athleteCareer;
     ac.contract = ac.contract || { scholarship: null, nil: 0 };
     const spot = AW().teamSpot(gs);
     const rank = spot ? spot.rank : 8;
-    const share = rank <= 2 ? 0.05 : rank <= 5 ? 0.03 : rank <= 7 ? 0.015 : 0.008;
+    const share = (rank <= 2 ? 0.05 : rank <= 5 ? 0.03 : rank <= 7 ? 0.015 : 0.008) * (mult || 1);
     const add = Math.max(500, Math.round(nilPool(gs) * share / 250) * 250);
     const old = nilNow(gs);
     ac.contract.nil = Math.min(nilCap(gs), old + add);
     const d = ac.contract.nil - old;
     if (d > 0) gs.logNews(`💵 ${runner(gs).fullName} lands a bigger NIL deal: ${money(ac.contract.nil)} a year.`);
     return d;
+  }
+
+  // NIL money goes to high-caliber runners: an All-American, a national or
+  // conference champion, or one of the team's top two. The reason, or null.
+  function nilCaliber(gs) {
+    const a = runner(gs);
+    const h = (a && a.honors) || {};
+    if (h.natChamp > 0) return 'National champion';
+    if (h.allAmerican > 0) return 'All-American';
+    if (h.confChamp > 0) return 'Conference champion';
+    const spot = AW().teamSpot(gs);
+    if (spot && spot.rank <= 2 && (a.raceLog || []).some((r) => r.y === gs.year)) return spot.rank === 1 ? "Your team's top runner" : "One of your team's top runners";
+    return null;
+  }
+
+  /* ---------------- after nationals ---------------- */
+  // A big day at the NCAA Championships pays on its own: more scholarship
+  // money, or (with the aid maxed) an NIL deal. A pop-up says so.
+  function nationalsBump(gs) {
+    const st = state(gs);
+    if (st.natYear === gs.year || leaving(gs)) return;
+    const a = runner(gs);
+    const r = (a.raceLog || []).find((x) => x.y === gs.year && !x.dnf && typeof x.p === 'number' && (() => { const m = bigMeet(gs, x); return m && m.type === 'national'; })());
+    if (!r) return;
+    const sc = school(gs);
+    const champ = (window.XCD.data.divisionFor(sc ? (sc.division || 'DI') : 'DI') || {}).championship || { allAmericans: 40 };
+    const tier = r.p === 1 ? 3 : r.p <= 10 ? 2 : r.p <= (champ.allAmericans || 40) ? 1 : 0;
+    if (!tier) return;
+    st.natYear = gs.year;
+    const lines = [];
+    const what = r.p === 1 ? 'You won the NCAA Championships' : r.p <= 10 ? `You finished ${ordinal(r.p)} at the NCAA Championships` : `You earned All-America honors in ${ordinal(r.p)} at the NCAA Championships`;
+    let got = null;
+    if (scholarshipCap(gs) > scholarshipPct(gs)) {
+      const d = setScholarship(gs, scholarshipPct(gs) + [0, 10, 20, 40][tier], 'nationals');
+      if (d > 0) { lines.push(`Scholarship +${d}% (now ${scholarshipPct(gs)}%)`); got = 'scholarship'; }
+    }
+    if ((!got || tier === 3) && nilPool(gs) && nilNow(gs) < nilCap(gs)) {
+      const d = raiseNil(gs, [0, 1, 1.6, 2.5][tier]);
+      if (d > 0) { lines.push(`NIL +${money(d)} a year (now ${money(nilNow(gs))})`); got = got ? 'both' : 'nil'; }
+    }
+    if (!got) return;
+    setRel(gs, rel(gs) + 2); lines.push('Coach relationship +2');
+    const name = coachName(headCoach(gs));
+    const text = got === 'scholarship' ? `${what}. ${name} called the next morning: the program is raising your scholarship.`
+      : got === 'nil' ? `${what}. Your aid is already maxed, so ${name} went to the collective, and they came through with an NIL deal.`
+        : `${what}. ${name} raised your scholarship, and the collective added an NIL deal on top.`;
+    notice(gs, { kind: 'nationals', icon: got === 'scholarship' ? '🎓' : '💵', title: got === 'scholarship' ? 'Scholarship raised' : got === 'nil' ? 'A new NIL deal' : 'Scholarship raised and a new NIL deal', text, lines });
   }
 
   /* ---------------- goals ---------------- */
@@ -222,11 +318,35 @@
       progress = nat ? `${ordinal(nat.p)} at the NCAA Championships` : gs.week > CAL().NATIONAL_WEEK ? 'You did not race at the NCAA Championships' : 'NCAA Championships still to come';
     } else if (g.key === 'top7') {
       met = log.some((r) => { const m = bigMeet(gs, r); return m && window.XCD.engine.Races.isTopSevenMeet(m); });
-      progress = met ? 'You raced a championship' : 'No championship race yet';
+      progress = met ? 'You raced a championship' : gs.week > CAL().NATIONAL_WEEK ? 'You did not race a championship' : 'No championship race yet';
     } else if (g.key === 'develop') {
       const d = Math.round(a.currentOverall - g.startOvr);
       met = d >= 3;
       progress = `${d >= 0 ? '+' : ''}${d} overall since the goal was set`;
+    } else if (g.key === 'nationals') {
+      const nat = log.find((r) => { const m = bigMeet(gs, r); return m && m.type === 'national'; });
+      met = !!nat;
+      progress = nat ? `${ordinal(nat.p)} at the NCAA Championships` : gs.week > CAL().NATIONAL_WEEK ? 'You did not race at the NCAA Championships' : 'NCAA Championships still to come';
+    } else if (g.key === 'allconf' || g.key === 'allregion') {
+      const type = g.key === 'allconf' ? 'conference' : 'regional';
+      const cut = g.key === 'allconf' ? 14 : 25;
+      const r = log.find((x) => { const m = bigMeet(gs, x); return m && m.type === type; });
+      met = !!(r && r.p <= cut);
+      const name = type === 'conference' ? 'the conference championship' : 'regionals';
+      const wkDone = type === 'conference' ? CAL().CONFERENCE_WEEK : CAL().REGIONAL_WEEK;
+      progress = r ? `${ordinal(r.p)} at ${name}` : gs.week > wkDone ? `You did not race at ${name}` : `${name.replace(/^./, (c) => c.toUpperCase())} still to come`;
+    } else if (g.key === 'winrace') {
+      const w = log.find((r) => r.p === 1);
+      met = !!w;
+      const best = log.reduce((m, r) => Math.min(m, r.p || 999), 999);
+      progress = w ? `Won ${w.m}` : best < 999 ? `Best finish: ${ordinal(best)}` : 'No races yet';
+    } else if (g.key === 'teamlead') {
+      const spot = AW().teamSpot(gs);
+      met = !!(spot && spot.rank === 1 && log.length);
+      progress = spot ? `#${spot.rank} on the team's season board` : 'No board yet';
+    } else if (g.key === 'healthy') {
+      met = !g.hurt && log.length > 0;
+      progress = g.hurt ? 'An injury ended it' : log.length ? 'Healthy so far' : 'No races yet';
     } else if (g.key === 'grades') {
       const fall = AW().state(gs).academics.history.find((h) => h.y === gs.year && h.term === 'fall' && h.level === 'college');
       const cur = AW().academicsSummary(gs).current;
@@ -246,6 +366,7 @@
       const key = name.slice(5);
       st.goal = { key, year: gs.year, startOvr: runner(gs).currentOverall };
       lines.push(`Goal: ${goalLabel(key)}`);
+      makePromise(gs, lines);
       return null;
     }
     switch (name) {
@@ -262,6 +383,32 @@
       case 'skip': st.skipNext = true; lines.push('Resting at the next invitational'); return null;
       case 'follow': AW().setTraining(gs, 'follow'); lines.push('Training: follow the plan'); return null;
       case 'studyHall': AW().applyPreset(gs, 'student'); lines.push('Your week: Student First'); return null;
+      // Race week: the coach's plan is worth more with buy-in and with a
+      // tactician; this week's race only.
+      case 'prerace:plan': case 'tactics': {
+        const L = AW().state(gs);
+        const pers = personality(gs);
+        const gain = (name === 'tactics' ? 0.004 : 0.003 + Utils.clamp((L.buyIn - 50) / 50, -0.5, 1) * 0.002) * pers.race;
+        if (Life()) Life()._applyFx(gs, { race: [Math.round((1 - Math.max(0.001, gain)) * 10000) / 10000, 1] }, vars, 0, lines, null);
+        if (name === 'tactics') return null;
+        setRel(gs, rel(gs) + 1); lines.push('Coach relationship +1');
+        return L.buyIn >= 60 ? 'You trust the plan, and it shows: {coach} has you ready.' : 'You will run the plan, though you are not sure you buy it.';
+      }
+      // A rival brand's deal: the coach signs off, or doesn't. Trust,
+      // standing and a blessing all help.
+      case 'brandAsk': {
+        const r = rel(gs);
+        const odds = Utils.clamp(0.1 + (r - 50) * 0.018 + st.standing * 0.01 + (blessed(gs) ? 0.1 : 0), 0.05, 0.85);
+        const rng = new window.XCD.core.SeededRNG((gs.seed + t * 53 + 11) >>> 0);
+        if (rng.bool(odds)) {
+          const amt = (vars && vars.deals && vars.deals.find((x) => x != null)) || (vars && vars.deal) || 0;
+          if (amt && Life()) { Life().addMoney(gs, amt, `NIL deal: ${(vars && vars.brand) || 'brand'}`); lines.push(`+${money(amt)} NIL`); }
+          setRel(gs, rel(gs) + 1); lines.push('Coach relationship +1');
+          return '{coach} called compliance and the {sponsor} rep, and signed off. The deal is yours.';
+        }
+        setRel(gs, rel(gs) - 1); lines.push('Coach relationship -1');
+        return '{coach} said no: the {sponsor} contract comes first.';
+      }
       case 'nil': {
         const d = raiseNil(gs);
         lines.push(d > 0 ? `NIL +${money(d)} a year (now ${money(nilNow(gs))})` : 'NIL maxed');
@@ -309,17 +456,142 @@
     st.exitDone = gs.year;
     const g = goalStatus(gs);
     let text = null;
-    if (g) {
-      st.goalLog.unshift({ year: gs.year, key: g.key, label: g.label, met: g.met, progress: g.progress });
-      if (g.met) { setRel(gs, rel(gs) + 4); st.standing = Utils.clamp(st.standing + 3, -20, 20); lines.push('Goal met: relationship +4'); text = `You hit your goal (${g.label}).`; }
-      else { setRel(gs, rel(gs) - 2); lines.push('Goal missed: relationship -2'); text = `You came up short of your goal (${g.label}).`; }
-    }
+    // The goal itself was judged at the Week 17 review (or is judged now, if
+    // that review never ran).
+    if (g && st.reviewYear !== gs.year) text = goalReview(gs, lines).text;
+    else if (g) text = g.met ? `You hit your goal (${g.label}).` : `You came up short of your goal (${g.label}).`;
+    let raised = 0;
     if (rel(gs) >= 75 && g && g.met && scholarshipCap(gs) > scholarshipPct(gs)) {
-      const d = setScholarship(gs, scholarshipPct(gs) + 10, 'exit');
-      if (d > 0) lines.push(`Scholarship +${d}%`);
+      raised = setScholarship(gs, scholarshipPct(gs) + 10, 'exit');
+      if (raised > 0) lines.push(`Scholarship +${raised}%`);
     }
+    // Promises that come due now: money, if you held up your end.
+    const pers = personality(gs);
+    const rng = new window.XCD.core.SeededRNG((gs.seed + gs.year * 61 + 7) >>> 0);
+    ['aid', 'nil'].forEach((key) => {
+      const p = openPromise(gs, key);
+      if (!p) return;
+      if (!(g && g.met)) { p.status = 'void'; p.note = 'You did not hit your goal, so the promise was off.'; return; }
+      if (key === 'aid' && raised > 0) { settlePromise(gs, p, 'kept', 'They kept their word.', lines); return; }
+      const room = key === 'aid' ? scholarshipCap(gs) > scholarshipPct(gs) : nilNow(gs) < nilCap(gs);
+      if (!room) { p.status = 'void'; p.note = 'You were already at the most they can give.'; return; }
+      if (rng.bool(pers.keep)) {
+        if (key === 'aid') { const d = setScholarship(gs, scholarshipPct(gs) + 15, 'promise'); if (d > 0) lines.push(`Scholarship +${d}%`); }
+        else { const d = raiseNil(gs); if (d > 0) lines.push(`NIL +${money(d)} a year`); }
+        settlePromise(gs, p, 'kept', 'They kept their word.', lines);
+        text = `${text ? text + ' ' : ''}And ${coachName(headCoach(gs))} kept their promise.`;
+      } else {
+        settlePromise(gs, p, 'broken', 'The money never came.', lines);
+        text = `${text ? text + ' ' : ''}The ${key === 'aid' ? 'scholarship money' : 'NIL deal'} ${coachName(headCoach(gs))} promised never came.`;
+      }
+    });
     return text;
   }
+
+  /* ---------------- the Week 17 review ---------------- */
+  // Your season goal, judged: a reward for a goal met (more for a hard
+  // one), lost trust for a goal missed (more for an easy one).
+  function goalReview(gs, lines) {
+    const st = state(gs);
+    const g = goalStatus(gs);
+    if (!g || st.reviewYear === gs.year) return { text: null };
+    st.reviewYear = gs.year;
+    const def = AC().COACH_GOALS.find((x) => x.key === g.key) || { tier: 1 };
+    const tier = def.tier || 1;
+    const a = runner(gs);
+    st.goalLog.unshift({ year: gs.year, key: g.key, label: g.label, met: g.met, progress: g.progress });
+    let text;
+    if (g.met) {
+      const up = [3, 5, 8][tier - 1];
+      setRel(gs, rel(gs) + up); lines.push(`Coach relationship +${up}`);
+      st.standing = Utils.clamp(st.standing + tier * 2, -AC().COACH.STANDING_MAX, AC().COACH.STANDING_MAX);
+      a.morale = Utils.clamp((a.morale ?? 70) + 4, 0, 100); lines.push('Morale +4');
+      a.confidence = Utils.clamp((a.confidence ?? 60) + tier, 10, 99); lines.push(`Confidence +${tier}`);
+      text = `You hit your goal: ${g.label} (${g.progress}). ${coachName(headCoach(gs))} is proud of you.`;
+      if (tier >= 3) {
+        if (scholarshipCap(gs) > scholarshipPct(gs)) { const d = setScholarship(gs, scholarshipPct(gs) + 10, 'goal'); if (d > 0) { lines.push(`Scholarship +${d}%`); text += ' A goal that big earned you more scholarship money.'; } }
+        else if (nilPool(gs) && nilNow(gs) < nilCap(gs)) { const d = raiseNil(gs); if (d > 0) { lines.push(`NIL +${money(d)} a year`); text += ' A goal that big earned you more NIL money.'; } }
+      }
+    } else {
+      const down = [6, 4, 3][tier - 1];
+      setRel(gs, rel(gs) - down); lines.push(`Coach relationship -${down}`);
+      const L = AW().state(gs);
+      if (L) { L.buyIn = Utils.clamp(L.buyIn - 3, 0, 100); lines.push('Coach buy-in -3'); }
+      a.morale = Utils.clamp((a.morale ?? 70) - 4, 0, 100); lines.push('Morale -4');
+      text = `You came up short of your goal: ${g.label} (${g.progress}). ${tier === 1 ? `${coachName(headCoach(gs))} expected you to get there.` : `${coachName(headCoach(gs))} is disappointed.`}`;
+    }
+    return { text, met: g.met, label: g.label };
+  }
+
+  /* ---------------- the last-ditch offer ---------------- */
+  // You entered the portal on good terms with the coach and the team: the
+  // coach may call with an offer to keep you (more money, or a bigger role).
+  // relBefore and bondBefore are from before the portal's own penalty.
+  function maybeLastDitch(gs, relBefore, bondBefore) {
+    const st = state(gs);
+    const c = headCoach(gs);
+    if (!c || relBefore < 62 || bondBefore < 55) return false;
+    const spot = AW().teamSpot(gs);
+    const rank = spot ? spot.rank : 10;
+    const odds = Utils.clamp(0.3 + (relBefore - 62) * 0.015 + (bondBefore - 55) * 0.01 + st.standing * 0.01 + (rank <= 3 ? 0.15 : rank <= 7 ? 0.05 : -0.1), 0.15, 0.8);
+    const rng = new window.XCD.core.SeededRNG((gs.seed + now(gs) * 67 + 23) >>> 0);
+    if (!rng.bool(odds)) return false;
+    const offer = {};
+    const room = scholarshipCap(gs) - scholarshipPct(gs);
+    if (room > 0) offer.aid = Math.min(scholarshipCap(gs), scholarshipPct(gs) + Math.min(room, rank <= 3 ? 30 : 20));
+    else if (nilPool(gs) && nilNow(gs) < nilCap(gs)) {
+      const share = (rank <= 2 ? 0.05 : rank <= 5 ? 0.03 : rank <= 7 ? 0.015 : 0.008) * 1.5;
+      offer.nil = Math.min(nilCap(gs), nilNow(gs) + Math.max(500, Math.round(nilPool(gs) * share / 250) * 250));
+    } else offer.role = true;
+    const name = coachName(c);
+    const what = offer.aid ? `a scholarship raise to ${offer.aid}%` : offer.nil ? `an NIL deal worth ${money(offer.nil)} a year` : 'a bigger role: a featured spot in the race plans and a voice on the team';
+    const lines = [offer.aid ? `Scholarship ${scholarshipPct(gs)}% → ${offer.aid}%` : offer.nil ? `NIL ${money(nilNow(gs))} → ${money(offer.nil)} a year` : 'Standing with the coach +8', 'Coach relationship back up +10', 'Team bond +4', 'No penalty for coming back'];
+    notice(gs, { kind: 'lastditch', icon: '🙏', title: 'A last-ditch offer', text: `${name} called as soon as your name hit the portal. "We don't want to lose you." They're offering ${what} if you pull your name out.`, lines, offer, decided: false });
+    return true;
+  }
+
+  function answerLastDitch(gs, id, stay) {
+    const st = state(gs);
+    const n = st.notices.find((x) => x.id === id && x.kind === 'lastditch');
+    if (!n || n.decided) return { ok: false, message: 'That offer is gone.' };
+    const P = window.XCD.engine.AthletePortal;
+    const t = gs.athleteCareer.transfer;
+    n.shown = true; n.decided = true;
+    if (!t || !t.open || t.committed) return { ok: false, message: 'You are no longer in the portal.' };
+    const lines = [];
+    if (!stay) {
+      setRel(gs, rel(gs) - 2); lines.push('Coach relationship -2');
+      gs.logNews(`${runner(gs).fullName} turns down a last-ditch offer to stay and keeps shopping in the portal.`);
+      return { ok: true, text: `${coachName(headCoach(gs))} wished you luck. The offers keep coming in.`, lines };
+    }
+    const o = n.offer || {};
+    P.withdraw(gs, { kept: true });
+    if (o.aid) { const d = setScholarship(gs, o.aid, 'kept'); if (d > 0) lines.push(`Scholarship +${d}% (now ${scholarshipPct(gs)}%)`); }
+    if (o.nil) { gs.athleteCareer.contract.nil = Math.max(nilNow(gs), o.nil); lines.push(`NIL now ${money(nilNow(gs))} a year`); }
+    if (o.role) { st.standing = Utils.clamp(st.standing + 8, -AC().COACH.STANDING_MAX, AC().COACH.STANDING_MAX); lines.push('Standing with the coach +8'); }
+    setRel(gs, rel(gs) + 10); lines.push('Coach relationship +10');
+    const L = AW().state(gs);
+    if (L && L.bond != null) { L.bond = Utils.clamp(L.bond + 4, 0, 100); lines.push('Team bond +4'); }
+    gs.logNews(`${runner(gs).fullName} pulls out of the transfer portal after a last-ditch offer and stays put.`);
+    return { ok: true, text: `You pulled your name out of the portal. ${coachName(headCoach(gs))} kept their word.`, lines };
+  }
+
+  // A pop-up from the coach (the review, a raise): shown once.
+  function notice(gs, n) {
+    const st = state(gs);
+    st.seq += 1;
+    st.notices.unshift(Object.assign({ id: st.seq, y: gs.year, w: gs.week, shown: false }, n));
+    if (st.notices.length > 12) st.notices.length = 12;
+  }
+  function pendingNotice(gs) {
+    const st = gs && gs.athleteCareer && gs.athleteCareer.coach;
+    if (!st || !st.notices) return null;
+    // In the portal, the old coach's only pop-up is a last-ditch offer, and
+    // that offer lapses once you are out of the portal.
+    const out = leaving(gs);
+    return st.notices.find((n) => !n.shown && n.y === gs.year && (n.kind === 'lastditch' ? out && !gs.athleteCareer.transfer.committed : !out)) || null;
+  }
+  function markNotice(gs, id) { const n = state(gs).notices.find((x) => x.id === id); if (n) n.shown = true; }
 
   /* ---------------- talks ---------------- */
   function talkDef(key) { return AC().COACH_TALKS.find((t) => t.key === key) || null; }
@@ -355,6 +627,13 @@
         if (!nilPool(gs)) return { ok: false, reason: 'The program has no NIL money.' };
         if (st.nilYear === gs.year) return { ok: false, reason: 'Once a year.' };
         if (nilNow(gs) >= nilCap(gs)) return { ok: false, reason: 'You are at the top of what they pay.' };
+        if (!nilCaliber(gs)) return { ok: false, reason: "NIL deals go to All-Americans, conference champions and the team's top runners." };
+        break;
+      }
+      case 'tactics': {
+        const AR = window.XCD.engine.AthleteRaces;
+        if (!(AR && AR.meetThisWeek(gs))) return { ok: false, reason: 'In a week you race.' };
+        if (runner(gs).injury || (Life() && Life().isSuspended(gs, runner(gs)))) return { ok: false, reason: 'Not while you are sidelined.' };
         break;
       }
       case 'skip':
@@ -392,12 +671,16 @@
         const L = Life() && Life().state(gs);
         if (L && typeof L.fame === 'number') p += Utils.clamp((L.fame - 35) * 0.004, -0.08, 0.15);
         p += Utils.clamp((nilPool(gs) - 150000) / 1500000, -0.1, 0.12);
+        p *= personality(gs).nil;
+        // Even a top runner has to make the case: never a sure thing.
+        p = Math.min(p, 0.75);
         break;
       }
       case 'pitch': p += (AW().state(gs) && (a.tendencies || []).includes('independent') ? 0.15 : 0) + ((a.raceIQ ?? 55) - 60) * 0.005; break;
       case 'study': { const g = AW().academicsSummary(gs); if ((g.current ?? g.cumulative ?? 3) < 2.5) p += 0.15; break; }
       case 'disagree': p += ((a.leadership ?? 50) - 55) * 0.006; break;
       case 'skip': p += (fat - 40) * 0.012 - (spot && spot.inTop7 ? 0.1 : 0); break;
+      case 'tactics': p += (personality(gs).race - 1) * 0.3; break;
       default: break;
     }
     return Math.round(Utils.clamp(p, 0.05, 0.95) * 100) / 100;
@@ -440,7 +723,9 @@
     const st = state(gs);
     if (fx.rel) {
       // Gains come harder near the top: trust is easy to lose, slow to max.
-      const d = fx.rel > 0 ? Math.max(1, Math.round(fx.rel * Utils.clamp((95 - rel(gs)) / 40, 0.15, 1))) : fx.rel;
+      // The coach's personality: some warm up faster, some hold a grudge.
+      const pers = personality(gs);
+      const d = fx.rel > 0 ? Math.max(1, Math.round(fx.rel * pers.relUp * Utils.clamp((95 - rel(gs)) / 40, 0.15, 1))) : Math.min(-1, Math.round(fx.rel * pers.relDown));
       setRel(gs, rel(gs) + d);
       lines.push(`Coach relationship ${d > 0 ? '+' : ''}${d}`);
     }
@@ -478,17 +763,49 @@
       const note = acad.ineligible ? "You're academically ineligible. That hurts the whole team." : `A ${acad.current.toFixed(2)} won't keep you eligible.`;
       return { key: 'grades', vars: { note } };
     }
+    // 2b) A Top 7 promise, two weeks out: a coach who keeps their word
+    //     makes the case for you on the season board.
+    const p7 = openPromise(gs, 'top7');
+    if (p7 && wk === C.CONFERENCE_WEEK - 2 && spot && !spot.inTop7 && spot.rank <= 9 && st.caseYear !== y && rng.bool(personality(gs).keep)) {
+      st.caseYear = y;
+    }
     // 3) The championship call.
     if (wk === C.CONFERENCE_WEEK - 1 && !once('lineup') && spot && !a.injury && !acad.ineligible) {
       st.met.lineup = y;
+      if (p7) {
+        const pl = [];
+        if (spot.inTop7) settlePromise(gs, p7, 'kept', 'You are racing the championships, as promised.', pl);
+        else if (spot.rank <= 9) settlePromise(gs, p7, 'broken', 'You were close, and they left you out anyway.', pl);
+        else { p7.status = 'void'; p7.note = 'You were not close enough to hold them to it.'; }
+        if (pl.length) gs.logNews(`🤝 ${pl.join(' · ')}`);
+      }
       return spot.inTop7
         ? { key: 'lineup', variant: 'in', vars: { note: `${cName} names the championship Top 7, and you are in it at #${spot.rank} on the season board.` } }
         : { key: 'lineup', variant: 'out', vars: { note: `${cName} names the championship Top 7. You are #${spot.rank} on the season board, outside the seven.` } };
     }
+    // 3b) Race week at the regional and national championships, if you
+    //     are on the line (this meeting opens the week of the race).
+    const AR = window.XCD.engine.AthleteRaces;
+    const nextMeet = AR && (wk === C.REGIONAL_WEEK - 1 || wk === C.NATIONAL_WEEK - 1) ? AR.meetThisWeek(gs, wk + 1) : null;
+    const entered = nextMeet && (!nextMeet.individualEntries || (nextMeet.schoolIds || []).includes(a.schoolId) || ((nextMeet.individualEntries[a.gender] || []).includes(a.id)));
+    if (entered && !once('prerace' + (wk + 1)) && !a.injury && !(life && life.suspension && life.suspension.until >= t + 1)) {
+      st.met['prerace' + (wk + 1)] = y;
+      const big = wk + 1 === C.NATIONAL_WEEK ? 'the national championship' : 'the regional championship';
+      const pers = personality(gs);
+      return { key: 'prerace', vars: { note: `It is ${big} week. ${cName} (${pers.label.toLowerCase()}) pulls you aside before practice to talk about the race.` } };
+    }
     // 4) End of season.
-    if (wk === C.AWARDS_WEEK + 1 && !once('exit')) {
+    // (A three-week window: a conduct or grades meeting the same week only
+    // pushes it back, never wipes it out.)
+    if (wk >= C.AWARDS_WEEK + 1 && wk <= C.AWARDS_WEEK + 3 && !once('exit')) {
       st.met.exit = y;
       const g = goalStatus(gs);
+      // Your final season: a farewell, not a plan for next year.
+      const Grad = window.XCD.engine.AthleteGrad;
+      if (Grad && Grad.finalSeason && Grad.finalSeason(gs, a)) {
+        const done = g ? (g.met ? `You set out to ${g.label.toLowerCase()} and you did it.` : `You set out to ${g.label.toLowerCase()} and came up short.`) : '';
+        return { key: 'exit', variant: 'farewell', vars: { note: `${done} Your college career is over, and they want to say thank you.`.trim() } };
+      }
       const cut = rel(gs) < 25 && (a.eligibilityRemaining || 0) >= 2;
       // Remembered for the portal: only a cut runner may enter in the summer.
       if (cut) st.cutYear = y;
@@ -497,7 +814,11 @@
       return { key: 'exit', variant: cut ? 'cut' : 'ok', vars: { note } };
     }
     // 5) Preseason goals.
-    if (wk >= 1 && wk <= 3 && !once('preseason')) { st.met.preseason = y; return { key: 'preseason' }; }
+    if (wk >= 1 && wk <= 3 && !once('preseason')) {
+      st.met.preseason = y;
+      const variant = spot && spot.rank <= 2 ? 'elite' : spot && spot.rank <= 10 ? 'contender' : 'depth';
+      return { key: 'preseason', variant };
+    }
     // 6) Midseason review.
     if ((wk === 8 || wk === 9) && !once('midseason')) { st.met.midseason = y; return { key: 'midseason', vars: { note: buyInNote(gs) } }; }
     // 7) After a race: a bad one, or a great one.
@@ -514,8 +835,9 @@
       const fresh = gs.getRoster(a.schoolId, a.gender).filter((x) => x.id !== a.id && (x.yearsOnCampus || 1) <= 1);
       if (fresh.length) { st.met.mentor = y; return { key: 'mentor', vars: { freshman: rng.choice(fresh).fullName } }; }
     }
-    // 9) Coaching rumors.
-    if (wk >= 14 && wk <= 18 && !once('job_rumor')) {
+    // 9) Coaching rumors (not for a runner in their last season).
+    const lastYear = window.XCD.engine.AthleteGrad && window.XCD.engine.AthleteGrad.finalSeason && window.XCD.engine.AthleteGrad.finalSeason(gs, a);
+    if (wk >= 14 && wk <= 18 && !once('job_rumor') && !lastYear) {
       const c = headCoach(gs);
       const hot = (c.reputation || 0) >= 60 || (school(gs).prestige || 0) >= 72;
       if (rng.bool(hot ? 0.2 : 0.05)) { st.met.job_rumor = y; return { key: 'job_rumor' }; }
@@ -548,6 +870,13 @@
     const a = runner(gs);
     const old = gs.getCoach(prevId);
     const oldName = old ? old.fullName : (st.lastCoachName || 'Your coach');
+    // On your way out (in the portal, or committed elsewhere): the school
+    // you are leaving changing coaches is news, not your decision.
+    if (leaving(gs)) {
+      gs.logNews(`🧢 ${oldName} is out as head coach at ${s.name}.${cur ? ` ${gs.getCoach(cur).fullName} takes over.` : ' The search is on.'}`);
+      st.change = null;
+      return;
+    }
     const offseason = gs.week > CAL().NATIONAL_WEEK;
     const canMove = offseason ? (a.eligibilityRemaining || 0) >= 2 : (a.eligibilityRemaining || 0) >= 1;
     st.change = {
@@ -555,6 +884,7 @@
       window: offseason ? 'offseason' : 'summer', decided: !canMove, choice: null, shown: false, canMove
     };
     st.standing = 0; st.caseYear = null; st.blessUntil = -1; st.skipNext = false;
+    voidPromises(gs, `${oldName} left before it came due.`);
     gs.logNews(`🧢 ${oldName} is out as head coach at ${s.name}.${cur ? ` ${gs.getCoach(cur).fullName} takes over.` : ' The search is on.'}`);
     Events().emit(gs, 'athlete:coachLeft', { coach: oldName, school: s.name, canMove, newCoach: st.change.newName });
   }
@@ -603,6 +933,17 @@
     }
     const c = headCoach(gs);
     if (c) st.lastCoachName = c.fullName;
+    // A "stay healthy" goal ends with the first injury of the season.
+    if (st.goal && st.goal.year === gs.year && st.goal.key === 'healthy' && runner(gs).injury && gs.week <= CAL().NATIONAL_WEEK) st.goal.hurt = true;
+    // A big day at nationals pays on its own (pop-up as Week 16 begins).
+    if (gs.week === CAL().NATIONAL_WEEK) nationalsBump(gs);
+    // Week 17: the season goal is reviewed (the pop-up opens as Week 17
+    // begins). Not by a coach you are leaving.
+    if (gs.week === CAL().AWARDS_WEEK && st.goal && st.goal.year === gs.year && st.reviewYear !== gs.year && !leaving(gs)) {
+      const lines = [];
+      const r = goalReview(gs, lines);
+      if (r.text) notice(gs, { kind: 'review', icon: r.met ? '🎯' : '📉', title: r.met ? 'Season review: goal met' : 'Season review: goal missed', text: r.text, lines });
+    }
     checkCoachChange(gs);
     if (Portal()) Portal().processWeek(gs);
   }
@@ -623,7 +964,8 @@
     const L = AW().state(gs);
     const tp = c ? window.XCD.data.trainingPhilosophy && window.XCD.data.trainingPhilosophy(c.trainingPhilosophy) : null;
     return {
-      coach: c ? { id: c.id, name: c.fullName, short: coachName(c), relationships: c.relationships ?? 55, philosophy: tp ? tp.label : c.trainingPhilosophy, age: c.age } : null,
+      coach: c ? { id: c.id, name: c.fullName, short: coachName(c), relationships: c.relationships ?? 55, philosophy: tp ? tp.label : c.trainingPhilosophy, age: c.age, personality: personalityOf(c) } : null,
+      promises: st.promises.slice(0, 6),
       rel: Math.round(r), label: relLabel(r), buyIn: Math.round(L.buyIn),
       drivers: drivers(gs), target: Math.round(targetBonus(gs, a)),
       bias: boardBias(gs, a), dev: Math.round((devMult(gs, a) - 1) * 1000) / 10,
@@ -647,6 +989,7 @@
     wasCut, state, active, summary, drivers, targetBonus, boardBias, devMult, compliance, skipsMeet, blessed,
     talkStatus, talkOdds, talk, dueMeeting, meetingDef, coachFx, action, goalStatus,
     checkCoachChange, decideChange, blockingDecision, markChangeShown,
-    processWeek, afterRollover, scholarshipPct, scholarshipCap, setScholarship, headCoach, coachName
+    processWeek, afterRollover, scholarshipPct, scholarshipCap, setScholarship, headCoach, coachName,
+    personality, personalityOf, goalReview, maybeLastDitch, answerLastDitch, leaving, nilCaliber, nationalsBump, pendingNotice, markNotice, notice
   };
 })();

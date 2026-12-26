@@ -47,7 +47,7 @@
     if (!ac.social) {
       const a = runner(gs);
       ac.social = {
-        wallet: { balance: 200, earnedYear: 0, spentYear: 0, year: gs.year, tx: [], recurring: {}, last: null },
+        wallet: { balance: 400, earnedYear: 0, spentYear: 0, year: gs.year, tx: [], recurring: {}, last: null },
         fame: (STAR_FAME[(a && a.starRating) || 3] || 8) + (a && a.generational ? 12 : 0),
         pending: null,
         history: [],
@@ -198,41 +198,93 @@
     const lvl = inCollege(gs) ? 'college' : 'hs';
     if (w.level && w.level !== 'any' && w.level !== lvl) return false;
     if (w.gender) { const me = runner(gs); if (!me || me.gender !== w.gender) return false; }
+    // Training for next season means nothing in your last one.
+    // Training for next season means nothing in your last one; a senior
+    // night or a last race only comes in it.
+    if (w.notFinal || w.final) {
+      const G = window.XCD.engine.AthleteGrad;
+      const last = !!(G && G.finalSeason && G.finalSeason(gs, runner(gs)));
+      if (w.notFinal && last) return false;
+      if (w.final && !last) return false;
+    }
     if (w.weeks && (gs.week < w.weeks[0] || gs.week > w.weeks[1])) return false;
     if (w.minFame && s.fame < w.minFame) return false;
     if (w.nil && !nilEligible(gs)) return false; // NIL deals find only the elite
     if (w.flag && !s.flags[w.flag]) return false;
+    if (w.captain) { const T = window.XCD.engine.AthleteTeam; if (!(T && T.isCaptain(gs))) return false; }
     if (w.noFlag && s.flags[w.noFlag]) return false;
     if (w.raced) {
-      const a = runner(gs);
-      const r = a && a.raceLog && a.raceLog[0];
-      if (!(r && r.y === gs.year && r.w === gs.week && !r.dnf)) return false;
+      if (!inCollege(gs)) {
+        // High school: the senior-season log.
+        const HS = window.XCD.engine.HighSchool;
+        const e = HS && HS.lastResult ? HS.lastResult(gs) : null;
+        if (!(e && e.w === gs.week && !e.dnf)) return false;
+      } else {
+        const a = runner(gs);
+        const r = a && a.raceLog && a.raceLog[0];
+        if (!(r && r.y === gs.year && r.w === gs.week && !r.dnf)) return false;
+      }
     }
     return true;
   }
 
   function teammates(gs) {
-    const a = gs.world.athletes[gs.playerAthleteId];
-    if (!a || !a.schoolId) return [];
+    const a = gs.world.athletes[gs.playerAthleteId] || (gs.world.recruits && gs.world.recruits[gs.playerAthleteId]);
+    if (!a) return [];
+    if (!a.schoolId || !inCollege(gs)) {
+      // High school: your senior-season teammates.
+      const HS = window.XCD.engine.HighSchool;
+      const sid = HS && HS.playerSchoolId ? HS.playerSchoolId(gs) : null;
+      return sid ? HS.roster(gs, sid, a.gender).filter((x) => x && x.id !== a.id && x.fullName) : [];
+    }
     return gs.getRoster(a.schoolId, a.gender).filter((x) => x.id !== a.id);
+  }
+
+  // A program's apparel brand: fixed for the school.
+  function teamSponsor(school) {
+    const list = AC().BRANDS;
+    if (!school) return list[0];
+    let h = 0;
+    String(school.id).split('').forEach((ch) => { h = (h * 31 + ch.charCodeAt(0)) >>> 0; });
+    return list[h % list.length];
   }
 
   function makeVars(gs, def, rng, storyVars) {
     const vars = Object.assign({}, storyVars || {});
     const mates = teammates(gs);
-    if (!vars.teammate && mates.length) vars.teammate = rng.choice(mates).fullName;
+    if (!vars.teammate && mates.length) { const m = rng.choice(mates); vars.teammate = m.fullName; vars.teammateId = m.id; }
     if (!vars.rival && mates.length) {
       // The rival sits next to you on the season board.
       const spot = AW() && AW().teamSpot ? AW().teamSpot(gs) : null;
       const near = spot ? spot.board.filter((r) => !r.me && Math.abs(r.rank - spot.rank) <= 2) : [];
       vars.rival = near.length ? rng.choice(near).name : rng.choice(mates).fullName;
     }
+    if (!vars.otherSchool) {
+      // A bigger program than yours (a rival recruiting you away).
+      const me = runner(gs);
+      const mine = me && me.schoolId ? gs.getSchool(me.schoolId) : null;
+      const key = me && me.gender === 'W' ? 'rosterW' : 'rosterM';
+      const bigger = mine ? Object.values(gs.world.schools).filter((x) => x.id !== mine.id && (x[key] || []).length && (x.prestige || 0) > (mine.prestige || 0) + 4) : [];
+      if (bigger.length) {
+        bigger.sort((x, y) => (y.prestige || 0) - (x.prestige || 0));
+        vars.otherSchool = rng.choice(bigger.slice(0, 25)).name;
+      } else vars.otherSchool = 'a bigger program';
+    }
     if (!vars.partner) {
       const me = runner(gs);
       vars.partner = rng.choice(me && me.gender === 'W' ? PARTNER_NAMES_M : PARTNER_NAMES);
     }
-    // NIL amounts for each choice, fixed when the dilemma arrives.
+    // The team's apparel brand, and a rival one.
+    if (!vars.sponsor) {
+      const me = runner(gs);
+      const mine = me && me.schoolId ? gs.getSchool(me.schoolId) : null;
+      vars.sponsor = teamSponsor(mine);
+      vars.brand = rng.choice(AC().BRANDS.filter((b) => b !== vars.sponsor));
+    }
+    // NIL amounts for each choice, fixed when the dilemma arrives; {deal}
+    // in the text is the first of them.
     vars.deals = (def.choices || []).map((c) => (c.fx && c.fx.nil ? dealAmount(gs, c.fx.nil) : null));
+    if (vars.deal == null) { const d = vars.deals.find((x) => x != null); if (d != null) vars.deal = d; }
     return vars;
   }
 
@@ -272,6 +324,8 @@
     if (fx.gpa) { s.mods.push({ kind: 'gpa', value: fx.gpa[0], until: t + fx.gpa[1] - 1, src: 'dilemma' }); lines.push(`Grades ${fx.gpa[0] > 0 ? 'up' : 'down'} for ${fx.gpa[1]} wk`); }
     if (fx.dev) { s.mods.push({ kind: 'dev', value: fx.dev[0], until: t + fx.dev[1] - 1, src: 'dilemma' }); lines.push(`Development ${fx.dev[0] >= 1 ? '+' : '−'}${Math.round(Math.abs(fx.dev[0] - 1) * 100)}% for ${fx.dev[1]} wk`); }
     if (fx.inj) { s.mods.push({ kind: 'inj', value: fx.inj[0], until: t + fx.inj[1] - 1, src: 'dilemma' }); lines.push(`Injury risk ${fx.inj[0] >= 1 ? 'up' : 'down'} for ${fx.inj[1]} wk`); }
+    // Race times: a multiplier on your race-day time (below 1 is faster).
+    if (fx.race) { s.mods.push({ kind: 'race', value: fx.race[0], until: t + fx.race[1] - 1, src: 'dilemma' }); lines.push(`Race times ${fx.race[0] <= 1 ? '−' : '+'}${Math.round(Math.abs(1 - fx.race[0]) * 1000) / 10}% for ${fx.race[1]} wk`); }
     if (fx.ratings) {
       let phys = false;
       Object.entries(fx.ratings).forEach(([k, d]) => {
@@ -295,12 +349,25 @@
       Events().emit(gs, 'athlete:suspended', { weeks: fx.suspend[0], reason: fx.suspend[1] });
       lines.push(`Suspended ${fx.suspend[0]} wk`);
     }
+    if (fx.captain) {
+      const T = window.XCD.engine.AthleteTeam;
+      if (T && T.active(gs)) { T.makeCaptain(gs); lines.push('Team captain'); }
+    }
     if (fx.flag) s.flags[fx.flag] = gs.year;
     if (fx.unflag) delete s.flags[fx.unflag];
+    // Into the transfer portal, if it is open to you right now.
+    let portalText = null;
+    if (fx.portal) {
+      const P = window.XCD.engine.AthletePortal;
+      const r = P && P.enter ? P.enter(gs) : { ok: false, message: 'The portal is closed.' };
+      if (r.ok) { lines.push('In the transfer portal'); (r.lines || []).forEach((l) => lines.push(l)); }
+      else lines.push('Portal closed to you right now');
+      portalText = r.ok ? 'You entered the transfer portal. Offers will come in over the next week or two.' : `You could not enter the portal: ${r.message || 'it is closed to you right now'}`;
+    }
     // Coach relationship, standing and coach actions (Phase 5).
     const C = window.XCD.engine.AthleteCoach;
-    if (C && (fx.rel || fx.standing || fx.coach)) return C.coachFx(gs, fx, vars, lines);
-    return null;
+    if (C && (fx.rel || fx.standing || fx.coach)) return C.coachFx(gs, fx, vars, lines) || portalText;
+    return portalText;
   }
 
   /* ---------------- pros and cons ---------------- */
@@ -314,6 +381,7 @@
     { k: 'fatigue', pro: 'Fresher legs', con: 'Tired legs', w: 1, invert: true },
     { k: 'fame', pro: 'Fame', con: 'Image hit', w: 1 },
     { k: 'bond', pro: 'Team bond', con: 'Teammates upset', w: 1 },
+    { k: 'mate', pro: 'A friend closer', con: 'A teammate upset', w: 0.8 },
     { k: 'buyIn', pro: 'Coach trust', con: 'Coach doubts you', w: 1 },
     { k: 'rel', pro: 'Coach relationship', con: 'Strains things with coach', w: 1.2 },
     { k: 'standing', pro: 'Standing on the team', con: 'Standing on the team', w: 1 },
@@ -322,6 +390,7 @@
     { k: 'gpa', pro: 'Grades', con: 'Grades slip', w: 1, arr: true },
     { k: 'dev', pro: 'Development', con: 'Slower development', w: 1.2, arr: true, mult: true },
     { k: 'inj', pro: 'Lower injury risk', con: 'Injury risk', w: 1.2, arr: true, mult: true, invert: true },
+    { k: 'race', pro: 'Faster races', con: 'Slower races', w: 1.5, arr: true, mult: true, invert: true },
     { k: 'injure', pro: null, con: 'Injury', w: 2 },
     { k: 'suspend', pro: null, con: 'Suspension', w: 2.5, arr: true }
   ];
@@ -353,8 +422,8 @@
     return d ? (sign > 0 ? d.pro : d.con) : k;
   }
   // Words for "Passes on ___" (a pro elsewhere) and "Avoids ___" (a con elsewhere).
-  const PASS_WORD = { morale: 'the fun', confidence: 'a confidence boost', fatigue: 'the rest', fame: 'the attention', bond: 'time with the team', buyIn: "the coach's trust", rel: 'a better coach relationship', standing: 'standing on the team', money: 'the money', nil: 'the money', gpa: 'better grades', dev: 'extra development', inj: 'staying healthy' };
-  const AVOID_WORD = { morale: 'a morale hit', confidence: 'a confidence hit', fatigue: 'tired legs', fame: 'bad press', bond: 'team drama', buyIn: "the coach's doubts", rel: 'coach friction', standing: 'losing standing', money: 'spending money', gpa: 'grades slipping', dev: 'slower development', inj: 'injury risk', injure: 'injury', suspend: 'suspension risk' };
+  const PASS_WORD = { morale: 'the fun', confidence: 'a confidence boost', fatigue: 'the rest', fame: 'the attention', bond: 'time with the team', mate: 'a closer friend', buyIn: "the coach's trust", rel: 'coach goodwill', standing: 'standing on the team', money: 'the money', nil: 'the money', gpa: 'better grades', dev: 'extra development', inj: 'staying healthy', race: 'faster races' };
+  const AVOID_WORD = { morale: 'a morale hit', confidence: 'a confidence hit', fatigue: 'tired legs', fame: 'bad press', bond: 'team drama', mate: 'upsetting a teammate', buyIn: "the coach's doubts", rel: 'coach friction', standing: 'losing standing', money: 'spending money', gpa: 'grades slipping', dev: 'slower development', inj: 'injury risk', injure: 'injury', suspend: 'suspension risk', race: 'slower races' };
   function dimWord(k, mode) {
     if (k.startsWith('r:')) return (RATING_WORD[k.slice(2)] || k.slice(2)).toLowerCase();
     const map = mode === 'avoid' ? AVOID_WORD : PASS_WORD;
@@ -364,12 +433,7 @@
   }
 
   // Season goals: the payoff and the catch.
-  const GOAL_PC = {
-    allamerican: ['Big payoff if you hit it', 'Hardest to reach'],
-    top7: ['A clear, reachable target', 'Must beat teammates for it'],
-    develop: ['Rewards steady work', 'Needs real progress'],
-    grades: ['Takes pressure off racing', 'Coach expects the grades']
-  };
+  function goalPc(key) { const g = (AC().COACH_GOALS || []).find((x) => x.key === key); return g ? g.pc : null; }
 
   function choiceDims(c) {
     const sure = fxDims(c.fx, c.cost);
@@ -383,8 +447,11 @@
     const pros = [], cons = [];
     const seen = {};
     const add = (list, text) => { if (text && !seen[text] && list.length < 3) { seen[text] = 1; list.push(text); } };
-    const goal = def.choices[idx].fx && typeof def.choices[idx].fx.coach === 'string' && def.choices[idx].fx.coach.startsWith('goal:') ? GOAL_PC[def.choices[idx].fx.coach.slice(5)] : null;
+    const goal = def.choices[idx].fx && typeof def.choices[idx].fx.coach === 'string' && def.choices[idx].fx.coach.startsWith('goal:') ? goalPc(def.choices[idx].fx.coach.slice(5)) : null;
     if (goal) { add(pros, goal[0]); add(cons, goal[1]); }
+    // A choice whose effect is a coach's call names its own pros and cons.
+    const own = def.choices[idx].pc;
+    if (own) { (own[0] || []).forEach((t) => add(pros, t)); (own[1] || []).forEach((t) => add(cons, t)); }
     mine.sure.forEach((d) => { if (d.sign > 0) add(pros, dimLabel(d.k, 1)); else if (d.sign < 0) add(cons, dimLabel(d.k, -1)); });
     let risky = false;
     if (mine.outs.length > 1) {
@@ -496,6 +563,13 @@
    * lines } (or { ok: false, message }). `auto` marks a choice taken when
    * the week advanced unanswered.
    */
+  // When a storyline's next stage comes due: N weeks from now, or
+  // 'offseason' (the first week after nationals, when the portal opens).
+  function nextAt(gs, when) {
+    if (when === 'offseason') return gs.year * W() + Math.max(gs.week + 1, CAL().NATIONAL_WEEK + 1);
+    return now(gs) + when;
+  }
+
   function resolve(gs, idx, auto) {
     const s = state(gs);
     const p = s && s.pending;
@@ -530,18 +604,54 @@
     }
     text = fill(gs, text || 'Done.', p.vars);
     noteReputation(gs, choice, picked);
+    // A decision about a named teammate moves your bond with them.
+    const T = window.XCD.engine.AthleteTeam;
+    const names = (s2) => typeof s2 === 'string' && s2.includes('{teammate}');
+    if (T && p.vars && p.vars.teammateId && (names(def.text) || names(choice.label) || names(choice.fx && choice.fx.text) || (picked && names(picked.fx && picked.fx.text)))) {
+      // An explicit change (mate) for that teammate wins; otherwise the team
+      // bond change lands twice as hard on them.
+      const sum = (k) => ((choice.fx && choice.fx[k]) || 0) + ((picked && picked.fx && picked.fx[k]) || 0);
+      const hasMate = (choice.fx && choice.fx.mate != null) || (picked && picked.fx && picked.fx.mate != null);
+      const d = hasMate ? sum('mate') : sum('bond') * 2;
+      if (d) { T.adjust(gs, p.vars.teammateId, d); lines.push(`${p.vars.teammate}: bond ${d > 0 ? '+' : ''}${d}`); }
+    }
     if (p.kind === 'story') {
       const st = s.stories[p.key] || (s.stories[p.key] = { started: { y: p.y, w: p.w } });
       st.vars = p.vars;
       st.log = st.log || [];
       st.log.push({ stage: p.stage, choice: idx, text });
-      if (next) { st.stage = next[0]; st.at = now(gs) + next[1]; st.done = false; }
+      if (next) { st.stage = next[0]; st.at = nextAt(gs, next[1]); st.done = false; }
       else { st.stage = null; st.at = null; st.done = true; }
     }
     s.history.unshift({ y: p.y, w: p.w, kind: p.kind, key: p.key, stage: p.stage, title: fill(gs, def.title, p.vars), choice: fill(gs, choice.label, Object.assign({}, p.vars, { deal: p.vars.deals && p.vars.deals[idx] })), text, lines, auto: !!auto, icon: def.icon });
     if (s.history.length > 50) s.history.length = 50;
     s.pending = null;
     return { ok: true, text, lines, auto: !!auto };
+  }
+
+  // A transfer: storylines tied to the old school (school: true) end, and a
+  // pending stage of one goes with them.
+  function onTransfer(gs) {
+    const s = state(gs);
+    if (!s) return;
+    Object.entries(s.stories).forEach(([k, st]) => {
+      const def = storyDef(k);
+      if (def && def.school && !st.done) { st.done = true; st.stage = null; }
+    });
+    const p = s.pending;
+    if (p && p.kind === 'story' && (storyDef(p.key) || {}).school) s.pending = null;
+  }
+
+  // On the move to college: an open high-school decision takes its default,
+  // so it never pops up on campus.
+  function settleLeftover(gs) {
+    const s = state(gs);
+    if (!s || !s.pending) return;
+    const def = defOf(s.pending);
+    const lv = s.pending.kind === 'story' ? (storyDef(s.pending.key) || {}).when : def && def.when;
+    if (s.pending.kind === 'coach' || (lv && lv.level === 'college')) return;
+    const r = resolve(gs, def ? (def.ignore || 0) : 0, true);
+    if (r.ok) gs.logNews(`🤷 You let it ride: ${r.text}`);
   }
 
   /* ---------------- the week ---------------- */
@@ -610,10 +720,14 @@
       present(gs, 'coach', meet.key, meet.variant || null, rng, meet.vars || null);
       return;
     }
-    // A stage a storyline no longer has (an older save) ends that storyline.
+    // A stage a storyline no longer has (an older save) ends that storyline,
+    // and a high-school storyline ends when you leave for college.
+    const lvlNow = inCollege(gs) ? 'college' : 'hs';
     Object.entries(s.stories).forEach(([k, st]) => {
       const def = storyDef(k);
       if (!st.done && st.stage && !(def && def.stages[st.stage])) { st.done = true; st.stage = null; }
+      const lv = def && def.when && def.when.level;
+      if (!st.done && lv && lv !== 'any' && lv !== lvlNow) { st.done = true; st.stage = null; }
     });
     const due = Object.entries(s.stories).find(([, st]) => !st.done && st.stage && st.at != null && st.at <= t);
     if (due) {
@@ -638,7 +752,11 @@
     const pick = rng.weightedChoice(pool, (x) => x.w);
     if (pick.kind === 'story') {
       s.stories[pick.key] = { stage: 'start', at: t, done: false, started: { y: gs.year, w: gs.week } };
-      present(gs, 'story', pick.key, 'start', rng, null);
+      const def = storyDef(pick.key);
+      const from = (def.varsFrom || []).map((k) => s.stories[k]).find((x) => x && x.vars);
+      const carried = from ? { partner: from.vars.partner } : null;
+      if (carried) s.stories[pick.key].vars = carried;
+      present(gs, 'story', pick.key, 'start', rng, carried);
     } else {
       present(gs, 'dilemma', pick.key, null, rng, null);
     }
@@ -883,6 +1001,7 @@
     state, active, processWeek, resolve, affordable, pendingView, storiesView, markShown,
     buy, shopStatus, summary, addMoney, dealAmount, prosCons, reputationView, onRaceResult, onMilestone, followers: followerCount, fameProfile, nilEligible,
     gradeMod, devMod, injMod, raceMult, summerMod, isSuspended,
+    teamSponsor, settleLeftover, onTransfer,
     _present: present, _applyFx: applyFx, _fill: fill
   };
 })();

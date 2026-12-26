@@ -230,6 +230,12 @@ async function run() {
   await page.click('[data-penter]');
   await page.click('#active-modal #pe-yes');
   await page.click('#active-modal [data-cresult-close]');
+  // On good terms the coach may make a last-ditch offer: keep shopping.
+  await page.waitForTimeout(200);
+  if (await page.$('#active-modal [data-ld="go"]')) {
+    await page.click('#active-modal [data-ld="go"]');
+    await page.click('#active-modal [data-cresult-close]');
+  }
   await page.waitForSelector('[data-pdiv]', { timeout: 4000 }).catch(() => {});
   ok(await page.$('[data-pdiv="all"]') && await page.$('.ac-portal [data-pcommit]'), 'portal offers list with a division filter');
   const divs = await page.$$eval('[data-pdiv]', (bs) => bs.map((b) => b.dataset.pdiv));
@@ -240,6 +246,34 @@ async function run() {
     ok(shown === want, 'the division filter narrows the offers: ' + [shown, want]);
   }
 
+  // The last-ditch offer: on good terms the coach may try to keep you; on
+  // poor terms never. Taking it pulls you out with no penalty for coming
+  // back, and no old-coach meeting waits while you are in the portal.
+  const ld = await page.evaluate(() => {
+    const X = window.XCD, g = X.ui.state.game, C = X.engine.AthleteCoach, P = X.engine.AthletePortal, AW = X.engine.AthleteWeek, L = X.engine.AthleteLife;
+    const a = g.getPlayerAthlete();
+    const base = g.seed;
+    const reset = () => { g.athleteCareer.transfer = null; g.athleteCareer.portalCycles = []; C.state(g).notices = []; };
+    const tries = (r, bond) => { let n = 0; for (let i = 0; i < 20; i++) { reset(); a.coachRelationship = r; AW.state(g).bond = bond; g.seed = base + i * 11; const e = P.enter(g); if (e.ok && e.lastDitch) n++; } reset(); g.seed = base; return n; };
+    const out = { good: tries(88, 78), poor: tries(48, 50) };
+    for (let i = 0; i < 30; i++) {
+      reset(); a.coachRelationship = 90; AW.state(g).bond = 80; g.seed = base + i * 13;
+      L._present(g, 'coach', 'exit', null, new X.core.SeededRNG(3), null);
+      const e = P.enter(g);
+      out.meetingDropped = !(L.state(g).pending && L.state(g).pending.kind === 'coach');
+      if (!e.lastDitch) continue;
+      const n = C.pendingNotice(g);
+      const r = C.answerLastDitch(g, n.id, true);
+      const t = (g.athleteCareer.transfers || []).slice(-1)[0];
+      out.stayed = r.ok && !g.athleteCareer.transfer && t && t.outcome === 'stayed on a last-ditch offer' && !C.pendingNotice(g);
+      break;
+    }
+    g.seed = base;
+    return out;
+  });
+  ok(ld.good >= 4 && ld.poor === 0, 'a last-ditch offer comes only on good terms: ' + JSON.stringify(ld));
+  ok(ld.stayed, 'taking the last-ditch offer pulls you out of the portal: ' + JSON.stringify(ld));
+  ok(ld.meetingDropped, 'no old-coach meeting waits once you are in the portal');
   ok(!errors.length, 'no page errors: ' + errors.slice(0, 3).join(' | '));
   await browser.close();
   if (fails.length) {
