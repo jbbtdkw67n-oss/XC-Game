@@ -11,7 +11,7 @@
 //     ratings move your overall
 //   - Saving: unspent points show as coach points for later
 //   - The portal on your own: closed during the season and in your first
-//     summer; open after nationals and in later summers; once per cycle; not
+//     summer; open after nationals, and in the summer only for a runner the coach cut; once per cycle; not
 //     while ineligible or out of eligibility; entering costs trust and team
 //     bond; offers from any division come with a fit score; withdrawing can
 //     cost aid; a commit moves you
@@ -127,6 +127,10 @@ async function run() {
     const rel0 = a.coachRelationship, bond0 = AW.state(g).bond;
     const e = P.enter(g);
     out.enter = e.ok && e.offers >= 3;
+    // The coach you are leaving calls no meetings (no end-of-season one).
+    const met0 = C.state(g).met.exit; C.state(g).met.exit = null;
+    out.noMeetingLeaving = g.week === CAL.AWARDS_WEEK + 1 && C.dueMeeting(g, new X.core.SeededRNG(5)) === null;
+    C.state(g).met.exit = met0;
     out.relDrop = rel0 - a.coachRelationship;
     out.bondDrop = bond0 - AW.state(g).bond;
     const v = P.view(g);
@@ -148,6 +152,9 @@ async function run() {
     out.weekOneLater = P.canEnter(g);
     g.advanceWeek();
     settle();
+    // The summer window is only for a runner the coach cut.
+    out.summerUncut = P.canEnter(g);
+    C.state(g).cutYear = g.year - 1;
     out.summer = P.canEnter(g);
     const from = a.schoolId;
     const e2 = P.enter(g);
@@ -179,11 +186,13 @@ async function run() {
   ok(!eng.inelig.ok && !eng.noElig.ok, 'no portal while ineligible or without eligibility to use');
   ok(eng.open.ok && eng.open.window === 'offseason' && eng.open.consequences.length >= 3, 'the portal opens after nationals and spells out the cost');
   ok(eng.enter && eng.voluntary, 'you can enter on your own and get offers');
+  ok(eng.noMeetingLeaving, 'the coach you are leaving calls no end-of-season meeting');
   ok(eng.relDrop >= 10 && eng.bondDrop > 0, 'entering costs trust and team bond: ' + [eng.relDrop, eng.bondDrop]);
   ok(eng.fit, 'offers show how well each program fits what you want');
   ok(!eng.twice.ok && !eng.sameCycle.ok && !eng.sameSummer.ok, 'once per offseason (the summer after counts as the same one)');
   ok(eng.withdrew && eng.aidNotUp, 'withdrawing sends you back (aid can only go down)');
-  ok(eng.summer.ok && eng.summer.window === 'summer' && eng.summerMove, 'a later summer opens again; a commit moves you now');
+  ok(!eng.summerUncut.ok && /cut/.test(eng.summerUncut.reason), 'the summer window is closed to a runner who was not cut: ' + JSON.stringify(eng.summerUncut));
+  ok(eng.summer.ok && eng.summer.window === 'summer' && eng.summerMove, 'a runner cut last season can enter in the summer; a commit moves you now');
   ok(!eng.justArrived.ok, 'a new transfer cannot re-enter right away');
   ok(eng.transfers.join() === 'withdrew*,transferred', 'the transfer ledger records each trip: ' + eng.transfers);
   ok(eng.roundTrip, 'points and portal state survive a save round-trip');
@@ -226,7 +235,7 @@ async function run() {
   const divs = await page.$$eval('[data-pdiv]', (bs) => bs.map((b) => b.dataset.pdiv));
   if (divs.length > 1) {
     await page.click(`[data-pdiv="${divs[1]}"]`);
-    const shown = await page.$$eval('.ac-portal-table tbody tr', (rs) => rs.length);
+    const shown = await page.$$eval('.ac-po-card', (rs) => rs.length);
     const want = await page.evaluate((d) => window.XCD.engine.AthletePortal.view(window.XCD.ui.state.game).offers.filter((o) => o.division === d).length, divs[1]);
     ok(shown === want, 'the division filter narrows the offers: ' + [shown, want]);
   }

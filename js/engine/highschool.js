@@ -439,7 +439,10 @@
     const cm = m.courseMeta;
     const R = Races();
     const wx = R.raceDayWeather ? R.raceDayWeather(rng, { state: cm.state, altitudeFt: cm.altitudeFt }, m.week) : { tempF: 60, windMph: 5, rain: false, ground: 'Firm' };
+    // A course known for mud (NXN) is often muddy, and slow even when dry.
+    if (cm.wet && rng.next() < cm.wet) { wx.ground = 'Muddy'; wx.rain = true; }
     return Object.assign(wx, {
+      slow: cm.slow || 0,
       hilliness: cm.hilliness,
       altitudeFt: cm.altitudeFt,
       altitude: D.altitudeCategory ? D.altitudeCategory(cm.altitudeFt || 0) : 'Low'

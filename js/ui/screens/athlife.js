@@ -182,19 +182,6 @@
       </div>`).join('')}</div>`;
   }
 
-  function historyCard(game) {
-    const h = Life().state(game).history.slice(0, 20);
-    const rep = Life().reputationView ? Life().reputationView(game) : [];
-    return `<div class="card"><div class="card-title"><h2>🗒️ Your Decisions</h2></div>
-      ${rep.length ? `<div class="ac-rep">${rep.map((r) => `<div><span class="ac-note">${r.icon} ${esc(r.label)}</span><b>${esc(r.value)}</b></div>`).join('')}</div>
-      <div class="ac-note" style="margin-bottom:6px;">Your choices add up: coaches, teammates and fans remember, and it tilts how risky calls turn out later.</div>` : ''}
-      ${h.length ? h.map((d) => `<div class="ac-hist">
-        <div><b>${d.icon || '•'} ${esc(d.title)}</b> <span class="ac-note">${d.y} · Wk ${d.w}</span></div>
-        <div class="ac-note">${d.auto ? '🤷 Let it ride: ' : '→ '}${esc(d.choice)}. ${esc(d.text)}</div>
-        ${d.lines && d.lines.length ? `<div class="ac-note">${d.lines.map(esc).join(' · ')}</div>` : ''}
-      </div>`).join('') : '<div class="ac-note">Decisions come up every couple of weeks: parties, deals, classes, teammates, and sometimes something bigger.</div>'}</div>`;
-  }
-
   function render(container) {
     const game = UI.state.game;
     if (!Life().active(game)) {
@@ -214,7 +201,7 @@
       </div>
       <div class="grid cols-2">
         <div>${shopCard(game)}${perksCard(m)}</div>
-        <div>${socialCard(game, m)}${moneyCard(game, m)}${storiesCard(game)}${historyCard(game)}</div>
+        <div>${socialCard(game, m)}${moneyCard(game, m)}${storiesCard(game)}</div>
       </div>`;
     container.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
       const r = Life().buy(game, b.dataset.buy);

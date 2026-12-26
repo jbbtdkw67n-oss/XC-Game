@@ -520,11 +520,49 @@
       <button class="btn primary" data-modal-close style="width:100%; margin-top:8px;">Let's go</button>`);
   }
 
-  // Shows the next pending recruitment pop-up. Returns true if one opened.
+  // Your runner is hurt: what it is, how long, and the races it costs.
+  function pendingInjury(game) {
+    const H = window.XCD.engine.HighSchool;
+    const hs = H && H.active && H.active(game) ? H.injury(game) : null;
+    const note = hs && game.athleteCareer.hs.injuryNote;
+    if (hs && note && !note.popped) return { what: hs.what || 'an injury', weeks: hs.weeks, total: note.weeks || hs.weeks, mark: () => { note.popped = true; }, hs: true };
+    const a = game.world && game.world.athletes[game.playerAthleteId];
+    const inj = a && a.injury;
+    if (inj && inj.weeksRemaining > 0 && !inj.popped) return { what: inj.type || 'an injury', weeks: inj.weeksRemaining, total: inj.totalWeeks || inj.weeksRemaining, mark: () => { inj.popped = true; }, a };
+    return null;
+  }
+  function missedMeets(game, p) {
+    const out = [];
+    const W = game.week;
+    if (p.hs) {
+      Object.values(game.athleteCareer.hs.meets || {}).forEach((m) => { if (!m.ran && m.week > W && m.week <= W + p.weeks) out.push(m.name); });
+    } else if (game.season && p.a && p.a.schoolId) {
+      for (let w = W + 1; w <= W + p.weeks; w++) {
+        (game.season.byWeek[w] || []).forEach((id) => { const m = game.season.meets[id]; if (m && m.schoolIds && m.schoolIds.includes(p.a.schoolId)) out.push(m.name); });
+      }
+    }
+    return out;
+  }
+  function showInjury(game, p) {
+    const back = game.week + p.weeks + 1;
+    const missed = missedMeets(game, p);
+    const what = p.what.charAt(0).toUpperCase() + p.what.slice(1);
+    const sev = p.total >= 6 ? 'A long layoff. Fitness will take a while to come back.' : p.total >= 3 ? 'A few weeks on the shelf. Rest it properly and you will be back.' : 'A short break. Nothing serious if you let it heal.';
+    UI.showModal(`
+      <div class="ac-popup-hero">🩹</div>
+      <h2 style="text-align:center;">You're hurt</h2>
+      <div class="ac-popup-big">${esc(what)}</div>
+      <div style="text-align:center; color:var(--text-dim); margin-bottom:12px;">Out about <b>${p.weeks} week${p.weeks === 1 ? '' : 's'}</b> · back around Week ${back}</div>
+      ${missed.length ? `<div class="ac-sub-title">Races you will miss</div><ul class="ac-list">${missed.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '<p class="ac-note" style="text-align:center;">No races on the calendar while you heal.</p>'}
+      <p class="ac-note" style="margin-top:10px; text-align:center;">${sev}</p>
+      <button class="btn primary" data-modal-close style="width:100%; margin-top:8px;">Got it</button>`);
+  }
+
+  // Shows the next pending pop-up (NXN, Signing Day, an injury). Returns
+  // true if one opened.
   UI.athletePopups = function (game) {
     if (!game || !game.isAthlete || !game.isAthlete()) return false;
-    const st = game.athleteCareer && game.athleteCareer.recruiting;
-    if (!st) return false;
+    const st = (game.athleteCareer && game.athleteCareer.recruiting) || {};
     if (st.nxn && st.nxn.place && !st.nxn.seen) {
       st.nxn.seen = true;
       showNxn(game, st.nxn);
@@ -533,6 +571,12 @@
     if (st.signed && !st.signed.seen) {
       st.signed.seen = true;
       showSigned(game, st.signed);
+      return true;
+    }
+    const inj = pendingInjury(game);
+    if (inj) {
+      inj.mark();
+      showInjury(game, inj);
       return true;
     }
     return false;

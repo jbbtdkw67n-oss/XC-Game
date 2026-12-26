@@ -64,7 +64,11 @@
     { key: 'northeast', label: 'Northeast', states: ['PA', 'NJ', 'MD', 'DE', 'DC', 'CT', 'MA', 'RI', 'NH', 'VT', 'ME', 'WV'], venue: { course: 'Wickham Park', city: 'Manchester', state: 'CT', altitudeFt: 250, hilliness: 52 } },
     { key: 'newyork', label: 'New York', states: ['NY'], venue: { course: 'Bowdoin Park', city: 'Wappingers Falls', state: 'NY', altitudeFt: 200, hilliness: 70 } }
   ];
-  HS.NXN_VENUE = { course: 'Glendoveer Golf Course', city: 'Portland', state: 'OR', altitudeFt: 200, hilliness: 22 };
+  // NXN's December course in Portland is famously slow: mud, hay bales and
+  // a soaked golf course. `slow` is a flat time cost (5%) on top of the
+  // weather, and `wet` the chance the ground is muddy on race day, so even
+  // the best in the country rarely break 14:30 (boys) or 16:30 (girls) here.
+  HS.NXN_VENUE = { course: 'Glendoveer Golf Course', city: 'Portland', state: 'OR', altitudeFt: 200, hilliness: 30, slow: 0.05, wet: 0.55 };
   HS.nxnRegionFor = (st) => HS.NXN_REGIONS.find((r) => r.states.includes(st)) || HS.NXN_REGIONS[4];
 
   // Real marquee prep invitationals (their real weekend is approximate).

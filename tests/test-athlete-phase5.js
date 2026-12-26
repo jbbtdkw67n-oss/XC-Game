@@ -56,7 +56,42 @@ async function run() {
       unique: new Set(AC.COACH_TALKS.map((t) => t.key).concat(AC.COACH_MEETINGS.map((m) => m.key))).size, bad
     };
   });
-  ok(content.talks === 10 && content.meetings === 10 && content.unique === 20, '20 coach interactions (10 talks, 10 meetings): ' + JSON.stringify(content));
+  ok(content.talks === 11 && content.meetings === 10 && content.unique === 21, '21 coach interactions (11 talks, 10 meetings): ' + JSON.stringify(content));
+
+  // ---- NIL: make your case to the coach (Division I only) ----
+  const nil = await page.evaluate(() => {
+    const X = window.XCD, AR = X.engine.AthleteRecruiting, C = X.engine.AthleteCoach, L = X.engine.AthleteLife;
+    const spec = X.engine.AthleteCareer.defaultSpec(); spec.stars = 4; spec.sandbox = true; spec.potential = 86;
+    const g = X.engine.GameState.newGame({ athleteSpec: spec, seed: 71 });
+    const answer = () => { const p = L.pendingView(g); if (p) L.resolve(g, p.choices.findIndex((c) => c.affordable)); const ch = C.state(g).change; if (ch && !ch.decided) C.decideChange(g, 'stay'); };
+    while (g.week < 19) { answer(); g.advanceWeek(); }
+    const di = AR.liveOffers(g).find((o) => ((o.school && o.school.division) || 'DI') === 'DI') || AR.liveOffers(g)[0];
+    AR.commit(g, di);
+    while (g.athleteCareer.phase !== 'college') { answer(); g.advanceWeek(); }
+    while (g.week < 6) { answer(); g.advanceWeek(); }
+    const out = { div: g.getSchool(g.world.athletes[g.playerAthleteId].schoolId).division || 'DI' };
+    const st = C.talkStatus(g, 'nil');
+    out.open = st.ok && st.odds > 0;
+    const before = (g.athleteCareer.contract && g.athleteCareer.contract.nil) || 0;
+    // Force the case to land and check the raise.
+    const lines = [];
+    C.action(g, 'nil', {}, lines);
+    out.raised = ((g.athleteCareer.contract.nil || 0) > before) && lines.some((l) => /NIL \+/.test(l));
+    out.onceAYear = !C.talkStatus(g, 'nil').ok;
+    // Division II and III have no NIL: no case to make.
+    const sc = g.getSchool(g.world.athletes[g.playerAthleteId].schoolId);
+    const d0 = sc.division;
+    sc.division = 'DIII';
+    C.state(g).nilYear = null;
+    out.noNilBelowDI = /NIL/.test(C.talkStatus(g, 'nil').reason || '');
+    sc.division = d0;
+    return out;
+  });
+  if (nil.div === 'DI') {
+    ok(nil.open, 'a Division I runner can make a case for NIL: ' + JSON.stringify(nil));
+    ok(nil.raised && nil.onceAYear, 'a case that lands raises your NIL, once a year: ' + JSON.stringify(nil));
+  }
+  ok(nil.noNilBelowDI, 'no NIL case outside Division I: ' + JSON.stringify(nil));
   ok(content.goals >= 4, 'season goals to set');
   ok(!content.bad.length, 'coach content is consistent: ' + content.bad.slice(0, 5).join(' | '));
 
@@ -282,7 +317,7 @@ async function run() {
   ok(await page.$('.ac-coach-strip'), 'My Runner shows the coach strip');
   ok(await page.$('#sidebar [data-nav="athcoach"]'), 'Coach is in the menu');
   await page.evaluate(() => window.XCD.ui.navigate('athcoach'));
-  ok((await page.$$('.ac-talk')).length === 10, 'the Coach screen lists the 10 talks');
+  ok((await page.$$('.ac-talk')).length === 11, 'the Coach screen lists the 11 talks');
   ok(await page.$('.ac-driver') || await page.$('.ac-list'), 'the Coach screen explains the relationship');
   await page.click('[data-talk]:not([disabled])');
   ok(await page.$('#active-modal [data-cresult-close]'), 'a talk shows its result');

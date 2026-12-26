@@ -222,9 +222,12 @@
   UI.honorAthlete = function (game, label, x, gender, sub) {
     if (!x || !x.name) return '';
     const person = UI.resolvePerson ? UI.resolvePerson(game, 'ath', x.athleteId, x.name, { gender, schoolId: x.schoolId }) : { name: x.name, gender };
+    // Athlete Career: your runner shows under the school they run for now.
+    const live = game.isAthlete && game.isAthlete() && x.athleteId && x.athleteId === game.playerAthleteId && game.world.athletes[x.athleteId];
+    const nowSchool = live && live.schoolId ? game.getSchool(live.schoolId) : null;
     return honorTile(label, ` data-ath="${x.athleteId || ''}" data-ath-name="${Utils.escapeHtml(x.name)}"`,
       UI.avatar(person, { size: 34, outfit: 'jersey' }), Utils.escapeHtml(x.name),
-      sub != null ? sub : Utils.escapeHtml(x.school || ''));
+      sub != null ? sub : Utils.escapeHtml(nowSchool ? nowSchool.name : (x.school || '')));
   };
   // x = { coachId, name, school }
   UI.honorCoach = function (game, label, x, sub) {

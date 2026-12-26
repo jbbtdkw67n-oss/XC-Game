@@ -29,6 +29,9 @@
   function runner(gs) { return gs && gs.world ? gs.world.athletes[gs.playerAthleteId] || null : null; }
   function state(gs) { return (gs && gs.athleteCareer && gs.athleteCareer.transfer) || null; }
   const divOf = (s) => s.division || 'DI';
+  // Transfer caliber (percentile of Division I runners) for a bigger market.
+  const ELITE_PCT = 0.9;
+  const STRONG_PCT = 0.65;
   const levelScore = (spot) => (spot <= 3 ? 92 : spot <= 5 ? 82 : spot <= 7 ? 70 : spot <= 10 ? 52 : 30);
 
   /* ---------------- how programs see you ---------------- */
@@ -94,15 +97,47 @@
     };
   }
 
+  // How good a transfer you are: your overall's percentile among Division I
+  // runners of your gender (0-1).
+  function caliber(gs, a) {
+    const ovr = Object.values(gs.world.athletes).filter((x) => x.gender === a.gender && x.id !== a.id && x.schoolId &&
+      divOf(gs.getSchool(x.schoolId) || {}) === 'DI').map((x) => x.currentOverall || 0);
+    if (!ovr.length) return 0.5;
+    return ovr.filter((v) => v < (a.currentOverall || 0)).length / ovr.length;
+  }
+  // The offers a window brings in all: the top tenth of Division I hears
+  // from 30-40 programs across every division; a strong runner from 10-24;
+  // everyone else from the usual handful (null: the classic waves).
+  function offerTarget(pct) {
+    if (pct >= ELITE_PCT) return Math.min(40, 30 + Math.round((pct - ELITE_PCT) * 100));
+    if (pct >= STRONG_PCT) return Math.round(10 + (pct - STRONG_PCT) / (ELITE_PCT - STRONG_PCT) * 14);
+    return null;
+  }
+
   function wave(gs, count, rng) {
     const st = state(gs);
     const a = runner(gs);
-    const pool = candidates(gs, a, st.window === 'offseason', rng).slice(0, 30);
+    const all = candidates(gs, a, st.window === 'offseason', rng);
     const picks = [];
-    for (let i = 0; i < count && pool.length; i++) {
-      const c = rng.weightedChoice(pool, (x) => Math.max(1, x.interest - 30));
-      pool.splice(pool.indexOf(c), 1);
-      picks.push(makeOffer(gs, c, rng));
+    const take = (pool, n) => {
+      for (let i = 0; i < n && pool.length; i++) {
+        const c = rng.weightedChoice(pool, (x) => Math.max(1, x.interest - 30));
+        pool.splice(pool.indexOf(c), 1);
+        picks.push(makeOffer(gs, c, rng));
+      }
+    };
+    if (st.target) {
+      // A big market spans every division: about half the offers from
+      // Division I, a quarter each from II and III (as programs allow).
+      const pools = { DI: [], DII: [], DIII: [] };
+      all.forEach((c) => { const d = divOf(c.school); if (pools[d] && pools[d].length < 60) pools[d].push(c); });
+      const share = { DI: Math.round(count * 0.5), DII: Math.round(count * 0.25) };
+      share.DIII = count - share.DI - share.DII;
+      ['DI', 'DII', 'DIII'].forEach((d) => take(pools[d], share[d]));
+      // A division that ran short: the rest come from wherever there is room.
+      take([].concat(pools.DI, pools.DII, pools.DIII).sort((x, y) => y.interest - x.interest).slice(0, 60), count - picks.length);
+    } else {
+      take(all.slice(0, 30), count);
     }
     st.offers.push(...picks);
     st.waves += 1;
@@ -125,7 +160,12 @@
       voluntary: !!(opts && opts.voluntary)
     };
     const rng = new window.XCD.core.SeededRNG((gs.seed + now(gs) * 17 + 5) >>> 0);
-    const first = wave(gs, 4 + rng.int(0, 3), rng);
+    const pct = caliber(gs, a);
+    const target = offerTarget(pct);
+    ac.transfer.caliber = Math.round(pct * 100);
+    if (target) ac.transfer.target = target;
+    // A big market: most offers land right away, the rest a week later.
+    const first = wave(gs, target ? Math.ceil(target * 0.6) : 4 + rng.int(0, 3), rng);
     const from = gs.getSchool(a.schoolId);
     gs.logNews(`🔁 ${a.fullName} (${from ? from.name : ''}) enters the transfer portal: ${reason.toLowerCase()}.`);
     Events().emit(gs, 'athlete:portal', { reason, offers: first.length, deadline: deadlineWeek });
@@ -204,6 +244,9 @@
     }
     const L = window.XCD.engine.AthleteWeek && window.XCD.engine.AthleteWeek.state(gs);
     if (L) { L.bond = 40; L.buyIn = 60; }
+    // A meeting the old coach called and you never answered goes with them.
+    const life = window.XCD.engine.AthleteLife && window.XCD.engine.AthleteLife.state(gs);
+    if (life && life.pending && life.pending.kind === 'coach') life.pending = null;
     ac.contract = Object.assign({ schoolId: to.id, school: to.name, transfer: true }, st.committed);
     ac.stops.push({ schoolId: to.id, school: to.name, division: divOf(to), startYear: st.window === 'summer' ? gs.year : gs.year, transfer: true });
     ac.schoolId = to.id;
@@ -218,8 +261,8 @@
 
   /* ---------------- entering on your own (Phase 6) ---------------- */
   // The two windows: after nationals (Weeks 16-19, a move at the start of
-  // next season) and the summer before the season (Weeks 1-2, a move right
-  // away). One entry per cycle.
+  // next season) and the summer before the season (Weeks 2-3, a move right
+  // away; only for a runner the coach cut). One entry per cycle.
   function windowNow(gs) {
     const C = CAL();
     if (gs.week > C.NATIONAL_WEEK && gs.week < W() - 1) return { key: 'offseason', cycle: gs.year };
@@ -245,9 +288,15 @@
     const ch = ac.coach && ac.coach.change;
     if (ch && !ch.decided) return { ok: false, reason: 'Decide on your coaching change first.' };
     const win = windowNow(gs);
-    if (!win) return { ok: false, closed: true, reason: `The portal is closed. It opens after nationals (Weeks ${CAL().NATIONAL_WEEK + 1}-${W() - 2}) and in the summer (Weeks 2-${CAL().REGULAR_SEASON_START - 1}).` };
+    if (!win) return { ok: false, closed: true, reason: `The portal is closed. It opens after nationals (Weeks ${CAL().NATIONAL_WEEK + 1}-${W() - 2}), and in the summer (Weeks 2-${CAL().REGULAR_SEASON_START - 1}) for a runner who was cut.` };
     const stop = (ac.stops || [])[ac.stops.length - 1];
     if (win.key === 'summer' && stop && stop.startYear === gs.year) return { ok: false, reason: 'You just got here. Run a season first.' };
+    // The summer window is for runners who were cut: everyone else enters
+    // after nationals.
+    const Coach = window.XCD.engine.AthleteCoach;
+    if (win.key === 'summer' && !(Coach && Coach.wasCut && Coach.wasCut(gs, win.cycle))) {
+      return { ok: false, closed: true, reason: `The summer window is only for runners who were cut. Otherwise the portal opens after nationals (Weeks ${CAL().NATIONAL_WEEK + 1}-${W() - 2}).` };
+    }
     const need = win.key === 'offseason' ? 2 : 1;
     if ((a.eligibilityRemaining || 0) < need) return { ok: false, reason: 'You have no eligibility left to use somewhere else.' };
     const AW = window.XCD.engine.AthleteWeek;
@@ -292,7 +341,8 @@
     if (!st || !st.open) return;
     if (st.waves < 2 && now(gs) >= st.t) {
       const rng = new window.XCD.core.SeededRNG((gs.seed + now(gs) * 29 + 3) >>> 0);
-      const more = wave(gs, 1 + rng.int(0, 2), rng);
+      const left = st.target ? Math.max(0, st.target - st.offers.length) : 0;
+      const more = wave(gs, st.target ? left : 1 + rng.int(0, 2), rng);
       if (more.length) Events().emit(gs, 'athlete:portalOffers', { count: more.length, schools: more.map((o) => o.school).slice(0, 3) });
     }
     if (now(gs) >= st.deadline) close(gs, 'deadline');

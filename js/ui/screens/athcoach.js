@@ -133,18 +133,27 @@
     const div = UI.state.portalDiv || 'all';
     const shown = v.offers.filter((o) => div === 'all' || o.division === div);
     const divs = ['all'].concat(['DI', 'DII', 'DIII'].filter((d) => v.offers.some((o) => o.division === d)));
-    const rows = shown.map((o) => `
-      <tr>
-        <td><b>${esc(o.school)}</b><div class="ac-note">${esc(o.division)}${o.conference ? ` · ${esc(o.conference)}` : ''} · prestige ${o.prestige}</div><div class="ac-note">Coach: ${esc(o.coachName)}</div>${o.fit != null ? `<div class="ac-note">Fit with what you want: <b>${o.fit}</b></div>` : ''}<button class="btn small primary" data-pcommit="${o.schoolId}" style="margin-top:6px;">Commit</button></td>
-        <td><b>#${o.spot}</b> <span class="ac-note">${esc(AC_.depthRole(o.spot).label)}</span><div>${esc(o.scholarship.label)}</div><div class="ac-note">${o.nil ? `${money(o.nil)} NIL a year` : 'No NIL'}</div></td>
-      </tr>`).join('');
+    const fact = (label, value, sub) => `<div class="ac-po-fact"><span class="ac-po-label">${label}</span><b>${value}</b>${sub ? `<span class="ac-note">${sub}</span>` : ''}</div>`;
+    const cards = shown.map((o) => `
+      <div class="ac-po-card">
+        <div class="ac-po-head">
+          <div><div class="ac-po-name">${esc(o.school)}</div>
+            <div class="ac-note">${esc(o.division)}${o.conference ? ` · ${esc(o.conference)}` : ''} · prestige ${o.prestige}</div></div>
+          ${o.fit != null ? `<div class="ac-po-fit" title="How well this program fits what you said you wanted"><b>${o.fit}</b><span>fit</span></div>` : ''}
+        </div>
+        <div class="ac-po-facts">
+          ${fact('Spot', `#${o.spot}`, esc(AC_.depthRole(o.spot).label))}
+          ${fact('Aid', esc(o.scholarship.label))}
+          ${fact('NIL', o.nil ? `${money(o.nil)}` : 'None', o.nil ? 'a year' : '')}
+          ${fact('Coach', esc(o.coachName))}
+        </div>
+        <button class="btn primary ac-po-commit" data-pcommit="${o.schoolId}">Commit to ${esc(o.school)}</button>
+      </div>`).join('');
     return `<div class="card ac-portal"><div class="card-title"><h2>🔁 Transfer portal</h2><span class="soft-chip">${v.weeksLeft ? `${v.weeksLeft} wk left` : 'Last week'}</span></div>
+      <div class="ac-note ac-po-intro">Reason: ${esc(v.reason)}. Offers can keep coming in. ${v.window === 'summer' ? 'Commit and you move right away.' : 'Commit and you move at the start of next season.'} If you don't commit, you stay.</div>
       <div class="chip-row ac-portal-divs">${divs.map((d) => `<button class="btn small ${d === div ? 'primary' : ''}" data-pdiv="${d}">${d === 'all' ? `All (${v.offers.length})` : d}</button>`).join('')}</div>
-      <div class="ac-note">Reason: ${esc(v.reason)}. Offers can keep coming in. ${v.window === 'summer' ? 'Commit and you move right away.' : 'Commit and you move at the start of next season.'} If you don't commit, you stay.</div>
-      <div class="table-wrap"><table class="data ac-portal-table">
-        <thead><tr><th>Program</th><th>Offer</th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="2" class="ac-note">No offers yet.</td></tr>'}</tbody></table></div>
-      <button class="btn" data-pwithdraw style="margin-top:8px;">Withdraw and stay</button></div>`;
+      <div class="ac-po-grid">${cards || '<div class="ac-note">No offers yet.</div>'}</div>
+      <button class="btn ac-po-withdraw" data-pwithdraw>Withdraw and stay</button></div>`;
   }
 
   /* ---------------- the relationship ---------------- */
