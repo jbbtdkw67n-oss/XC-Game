@@ -306,8 +306,11 @@
         ac.schoolId = a.schoolId;
         gs.logNews(`${a.fullName} arrives on campus at ${school ? school.name : 'school'} as a ${a.classYear.toLowerCase()}.`);
       }
+      const fromHs = ac.phase !== 'college';
       ac.phase = 'college';
       if (ac.recruiting && ac.recruiting.signed) ac.recruiting.signed.seen = true;
+      // High-school decisions stay in high school: one still open settles now.
+      if (fromHs && window.XCD.engine.AthleteLife && window.XCD.engine.AthleteLife.settleLeftover) window.XCD.engine.AthleteLife.settleLeftover(gs);
     } else if (!a && !(gs.world.recruits || {})[gs.playerAthleteId]) {
       ac.phase = ac.phase === 'college' ? 'graduated' : 'unsigned';
     }

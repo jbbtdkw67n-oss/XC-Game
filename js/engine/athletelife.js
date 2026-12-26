@@ -47,7 +47,7 @@
     if (!ac.social) {
       const a = runner(gs);
       ac.social = {
-        wallet: { balance: 200, earnedYear: 0, spentYear: 0, year: gs.year, tx: [], recurring: {}, last: null },
+        wallet: { balance: 400, earnedYear: 0, spentYear: 0, year: gs.year, tx: [], recurring: {}, last: null },
         fame: (STAR_FAME[(a && a.starRating) || 3] || 8) + (a && a.generational ? 12 : 0),
         pending: null,
         history: [],
@@ -214,16 +214,29 @@
     if (w.captain) { const T = window.XCD.engine.AthleteTeam; if (!(T && T.isCaptain(gs))) return false; }
     if (w.noFlag && s.flags[w.noFlag]) return false;
     if (w.raced) {
-      const a = runner(gs);
-      const r = a && a.raceLog && a.raceLog[0];
-      if (!(r && r.y === gs.year && r.w === gs.week && !r.dnf)) return false;
+      if (!inCollege(gs)) {
+        // High school: the senior-season log.
+        const HS = window.XCD.engine.HighSchool;
+        const e = HS && HS.lastResult ? HS.lastResult(gs) : null;
+        if (!(e && e.w === gs.week && !e.dnf)) return false;
+      } else {
+        const a = runner(gs);
+        const r = a && a.raceLog && a.raceLog[0];
+        if (!(r && r.y === gs.year && r.w === gs.week && !r.dnf)) return false;
+      }
     }
     return true;
   }
 
   function teammates(gs) {
-    const a = gs.world.athletes[gs.playerAthleteId];
-    if (!a || !a.schoolId) return [];
+    const a = gs.world.athletes[gs.playerAthleteId] || (gs.world.recruits && gs.world.recruits[gs.playerAthleteId]);
+    if (!a) return [];
+    if (!a.schoolId || !inCollege(gs)) {
+      // High school: your senior-season teammates.
+      const HS = window.XCD.engine.HighSchool;
+      const sid = HS && HS.playerSchoolId ? HS.playerSchoolId(gs) : null;
+      return sid ? HS.roster(gs, sid, a.gender).filter((x) => x && x.id !== a.id && x.fullName) : [];
+    }
     return gs.getRoster(a.schoolId, a.gender).filter((x) => x.id !== a.id);
   }
 
@@ -621,6 +634,18 @@
     return { ok: true, text, lines, auto: !!auto };
   }
 
+  // On the move to college: an open high-school decision takes its default,
+  // so it never pops up on campus.
+  function settleLeftover(gs) {
+    const s = state(gs);
+    if (!s || !s.pending) return;
+    const def = defOf(s.pending);
+    const lv = s.pending.kind === 'story' ? (storyDef(s.pending.key) || {}).when : def && def.when;
+    if (s.pending.kind === 'coach' || (lv && lv.level === 'college')) return;
+    const r = resolve(gs, def ? (def.ignore || 0) : 0, true);
+    if (r.ok) gs.logNews(`🤷 You let it ride: ${r.text}`);
+  }
+
   /* ---------------- the week ---------------- */
   function processWeek(gs, rng) {
     if (!active(gs)) return;
@@ -687,10 +712,14 @@
       present(gs, 'coach', meet.key, meet.variant || null, rng, meet.vars || null);
       return;
     }
-    // A stage a storyline no longer has (an older save) ends that storyline.
+    // A stage a storyline no longer has (an older save) ends that storyline,
+    // and a high-school storyline ends when you leave for college.
+    const lvlNow = inCollege(gs) ? 'college' : 'hs';
     Object.entries(s.stories).forEach(([k, st]) => {
       const def = storyDef(k);
       if (!st.done && st.stage && !(def && def.stages[st.stage])) { st.done = true; st.stage = null; }
+      const lv = def && def.when && def.when.level;
+      if (!st.done && lv && lv !== 'any' && lv !== lvlNow) { st.done = true; st.stage = null; }
     });
     const due = Object.entries(s.stories).find(([, st]) => !st.done && st.stage && st.at != null && st.at <= t);
     if (due) {
@@ -964,7 +993,7 @@
     state, active, processWeek, resolve, affordable, pendingView, storiesView, markShown,
     buy, shopStatus, summary, addMoney, dealAmount, prosCons, reputationView, onRaceResult, onMilestone, followers: followerCount, fameProfile, nilEligible,
     gradeMod, devMod, injMod, raceMult, summerMod, isSuspended,
-    teamSponsor,
+    teamSponsor, settleLeftover,
     _present: present, _applyFx: applyFx, _fill: fill
   };
 })();

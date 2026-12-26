@@ -324,12 +324,23 @@ over weeks.
 
 ### Decisions
 
-- **68 situations.** 49 one-off dilemmas (parties before meets, exam weeks,
+- **88 situations.** 64 one-off dilemmas (parties before meets, exam weeks,
   spring break, sponsored posts, a sketchy supplement, captain elections,
-  car trouble, a drunk teammate's ride home, and more) and **19 multi-week
-  storylines**. A few are for high school (homecoming, prom, senior skip
-  day); the rest come in college. Some only appear once you're famous
-  enough to get the offer.
+  car trouble, a drunk teammate's ride home, and more) and **24 multi-week
+  storylines**. Some only appear once you're famous enough to get the
+  offer.
+- **High school has its own.** 20 one-offs and 5 storylines are for high
+  school only, and the rest are for college only: none crosses over. A
+  high-school storyline still open when you leave for college ends there,
+  and an unanswered high-school decision settles on its default. High
+  school brings ways to earn money (a summer lifeguard or camp job, mowing
+  lawns, babysitting, running-store shifts, a pizza-place job, a local
+  scholarship, graduation money) along with the SAT on a meet weekend, a
+  recruiting video, an unofficial visit, prize money that can risk your
+  NCAA eligibility, the recruiting circus, club vs. school, becoming a
+  local legend and a best friend's commitment pact. A high-school
+  suspension sits you out of meets too.
+- **You start with $400** in the bank as a high-school senior.
 - **Choices with consequences.** Five situations play out differently from
   career to career: an EPO offer (much faster races for eight weeks, with a
   real chance of a positive test, a two-season ban and a lost scholarship,
