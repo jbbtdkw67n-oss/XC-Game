@@ -434,6 +434,18 @@
     LEFT_OUT_SHARE: 0.6,
     QUOTA_CAP_MULT: 3,
     LOWER_DIV_START_WEEK: 2,    // DII/DIII start calling in week 2 and keep a steady pace
+    // Ask for more: once per school per fall, two asks a week.
+    ASK_PER_WEEK: 2,
+    ASK_BASE: 0.12,             // + need, money, relationship and staff craft (see askOdds)
+    ASK_LEVERAGE_MAX: 0.25,     // a better offer from a comparable school (prestige within 8)
+    ASK_LEVERAGE_PRESTIGE: 8,
+    ASK_VISIT_BONUS: 0.1,       // a visit graded B+ or better
+    ASK_TOP5_BONUS: 0.1,
+    ASK_PULL_WANT: 40,          // annoyed below this interest: a chance they pull the offer
+    ASK_PULL_P: 0.25,
+    // Rival matching: a Top 5 school outbid by a new offer may match it the
+    // next week (20-35%, by how much they need you and their money).
+    MATCH_P: [0.2, 0.35],
     // DIII academic aid: offer bands by score (standing × 0.5 + school
     // academics × 0.3 + want × 0.2), in steps of 10%, at most 60%.
     DIII_AID_BANDS: [[83, 60], [76, 50], [69, 40], [62, 30], [55, 20], [45, 10]],

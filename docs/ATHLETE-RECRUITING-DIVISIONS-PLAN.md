@@ -1,6 +1,6 @@
 # Athlete Career recruiting: divisions, one recruiting board, and offers that matter
 
-Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phase 1 done** (division picker, strict targeting, DI-only prompt, mid-fall Divisions bar; `tests/test-athlete-recruit-divisions.js`); **Phase 2 done** (per-division prestige and contact quotas, regional distance, DII partials, DIII academic aid with a grade re-check and pre-reads, shared portal aid; `tests/test-athlete-recruit-balance.js`); **Phase 3 done** (one Programs board with an Offer column, `offerTier`/`programs`, offer history, the pitch's Offer block; `tests/test-athlete-recruit-board.js`); **Phases 4–5 not started.** This is the implementation prompt for the next Athlete
+Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phase 1 done** (division picker, strict targeting, DI-only prompt, mid-fall Divisions bar; `tests/test-athlete-recruit-divisions.js`); **Phase 2 done** (per-division prestige and contact quotas, regional distance, DII partials, DIII academic aid with a grade re-check and pre-reads, shared portal aid; `tests/test-athlete-recruit-balance.js`); **Phase 3 done** (one Programs board with an Offer column, `offerTier`/`programs`, offer history, the pitch's Offer block; `tests/test-athlete-recruit-board.js`); **Phase 4 done** (Ask for more, rival matching, Compare, the divisions note; `tests/test-athlete-recruit-work.js`); **Phases 4B and 5 not started.** This is the implementation prompt for the next Athlete
 Career recruiting update. Work through it phase by phase. Each phase should
 ship on its own, with its tests passing, before the next one starts.
 
@@ -562,6 +562,29 @@ and the reactions modal already show them.
 Add a collapsible "How divisions differ" note under the board, built from
 `AC.DIVISION_PITCH`, with one line each on scholarships, NIL, walk-ons and
 academic aid.
+
+### As built
+- Ask odds: `0.12 + 0.25·need + 0.15·money + 0.15·rel + 0.1·craft` plus
+  leverage, visit and Top 5, clamped to 5–85% (`askOdds`). For DIII, "money"
+  is a flat 0.5: aid comes from admissions, not the athletic budget.
+  Leverage is 0.125–0.25, scaled by how far the better offer beats this one.
+  Of the rest, 20–55% of answers are "annoyed" (more when the relationship
+  is weak); the others are "That's our best offer."
+- "Can't be asked": a full ride with no NIL, or NIL at the program's ceiling
+  (its NIL pool × the top of the runner's NIL share); a DIII roster spot at
+  60% aid.
+- The confirm shows the odds in words (Good odds, A fair shot, A long shot,
+  Unlikely) rather than a percentage, plus the leverage line.
+- `bumpOffer` now moves DIII academic aid ±10–20% (capped at 60%), so Top 5
+  "raise" reactions mean something for DIII schools too.
+- Rival matching runs at the start of the next week's tick, over the offers
+  made the week before (`st.newOffers`). A Top 5 school bumps its offer up
+  to three steps until it matches or beats the rival's tier. It's logged as a
+  `match` reaction (board tag, timeline), with no inbox message.
+- The Compare tick box sits at the start of the School cell (the table has no
+  room for another column); Ask is an icon button (💬) in the table and
+  "💬 Ask" on phone cards. The Compare modal is wider (980 px).
+- The School bill row in Compare appears once Phase 5 adds `D.semesterBill`.
 
 ---
 

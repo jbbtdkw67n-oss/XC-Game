@@ -314,6 +314,7 @@
     s.planOffer = null;
     s.offerHistory = [];
     noteOffer(gs, s);
+    (st.newOffers || (st.newOffers = [])).push({ sid, week: gs.week });
     s.want = Math.max(s.want, 60);
     const ist = rec.getSchoolState(sid, true);
     ist.offered = true;
@@ -516,6 +517,8 @@
 
     // NXN fallout lands the week after the race.
     if (st.nxn && st.nxn.place && !st.nxn.applied) applyNxnFallout(gs, rec, rng);
+
+    rivalMatches(gs, rng);
 
     // New programs reach out.
     targets(gs).forEach((div) => {
@@ -848,6 +851,14 @@
     } else if (dir > 0 && o.scholarship && o.scholarship.type === 'walkon' && model !== 'none') {
       o.scholarship = { type: 'scholarship', pct: 20, label: '20% scholarship' };
       lines.push('walk-on → 20% scholarship');
+    } else if (o.scholarship && o.scholarship.type === 'roster') {
+      // DIII: the coach pushes admissions for more (or less) academic aid.
+      const old = o.scholarship.aidPct || 0;
+      const aid = Utils.clamp(old + dir * (rng.bool(0.5) ? 10 : 20), 0, R().DIII_AID_MAX);
+      if (aid !== old) {
+        o.scholarship = rosterSpot(aid);
+        lines.push(`${old}% → ${aid}% academic aid`);
+      }
     }
     if (o.nil) {
       const old = o.nil;
@@ -856,6 +867,140 @@
     }
     if (lines.length) noteOffer(gs, s);
     return lines.length ? lines.join(', ') : null;
+  }
+
+  /* ---------------- Phase 4: offers you can work ---------------- */
+  // The most a program could add: a full ride, plus (DI) NIL at the top of
+  // what it pays a runner like you.
+  function nilCeiling(gs, school, rec) {
+    if (!D.divisionFor(school).nil) return 0;
+    const pool = (school.budget && school.budget.nil) || 0;
+    const top = rec.generational ? 0.5 : ((R().NIL_SHARE[Math.max(4, rec.starRating)] || [0, 0])[1]);
+    return Math.round(pool * top / 250) * 250;
+  }
+  function maxedOut(gs, sid) {
+    const st = state(gs);
+    const s = st.schools[sid];
+    const school = gs.getSchool(sid);
+    const o = s.offer;
+    const sch = o.scholarship || {};
+    if (sch.type === 'roster') return (sch.aidPct || 0) >= R().DIII_AID_MAX;
+    const full = sch.type === 'scholarship' && sch.pct >= 100;
+    if (!full) return false;
+    return !o.nil || o.nil >= nilCeiling(gs, school, runner(gs));
+  }
+  // Your best live offer that beats this one, from a school in its league.
+  function leverageFor(gs, sid) {
+    const st = state(gs);
+    const school = gs.getSchool(sid);
+    const mine = offerTier(gs, sid);
+    let best = null;
+    Object.keys(st.schools).forEach((x) => {
+      const s = st.schools[x];
+      if (x === sid || !s.offer || s.pulled) return;
+      const sc = gs.getSchool(x);
+      if (!sc || (sc.prestige || 0) < (school.prestige || 0) - R().ASK_LEVERAGE_PRESTIGE) return;
+      const t = offerTier(gs, x);
+      if (t.rank > mine.rank && (!best || t.rank > best.tier.rank)) best = { sid: x, school: sc, tier: t };
+    });
+    if (!best) return null;
+    const gap = Utils.clamp((best.tier.rank - mine.rank) / 40, 0, 1);
+    return Object.assign(best, { bonus: Math.round((R().ASK_LEVERAGE_MAX * (0.5 + 0.5 * gap)) * 100) / 100 });
+  }
+
+  function canAsk(gs, sid) {
+    const st = state(gs);
+    const s = st && st.schools[sid];
+    if (!active(gs)) return { ok: false, why: 'Your recruitment is over.' };
+    if (!s || !s.offer || s.pulled) return { ok: false, why: 'You can only ask a school that has offered.' };
+    if (st.committedTo === sid) return { ok: false, why: 'You\'re committed here.' };
+    if (s.asked) return { ok: false, why: 'You already asked this fall.' };
+    if (st.asks && st.asks.week === gs.week && st.asks.n >= R().ASK_PER_WEEK) return { ok: false, why: 'Two asks a week at most. Try next week.' };
+    if (maxedOut(gs, sid)) return { ok: false, why: 'They\'ve offered everything they can.' };
+    return { ok: true };
+  }
+
+  // The chances of each answer, and what goes into them.
+  function askOdds(gs, sid) {
+    const st = state(gs);
+    const s = st.schools[sid];
+    const f = rxFactors(gs, sid);
+    const div = divOf(f.school);
+    const lev = leverageFor(gs, sid);
+    const visit = s.visit && /^(A|B\+)/.test(s.visit.grade) ? R().ASK_VISIT_BONUS : 0;
+    const top5 = st.top5.includes(sid) ? R().ASK_TOP5_BONUS : 0;
+    // DIII aid isn't the athletic budget: the coach's pull with admissions
+    // stands in for money.
+    const money = div === 'DIII' ? 0.5 : f.money;
+    const raise = Utils.clamp(R().ASK_BASE + 0.25 * f.need + 0.15 * money + 0.15 * f.rel + 0.1 * f.craft + (lev ? lev.bonus : 0) + visit + top5, 0.05, 0.85);
+    const annoyed = (1 - raise) * Utils.clamp(0.2 + 0.35 * (1 - f.rel), 0.1, 0.5);
+    return { raise, annoyed, hold: 1 - raise - annoyed, leverage: lev, visit, top5, factors: f };
+  }
+
+  function askForMore(gs, sid, rng) {
+    const can = canAsk(gs, sid);
+    if (!can.ok) return Object.assign({ ok: false }, can);
+    const st = state(gs);
+    const s = st.schools[sid];
+    const school = gs.getSchool(sid);
+    const name = school.name;
+    rng = rng || new window.XCD.core.SeededRNG((gs.seed + gs.year * 61 + gs.week * 433 + sid.length * 17 + st.history.length * 7) >>> 0);
+    const odds = askOdds(gs, sid);
+    s.asked = gs.week;
+    st.asks = st.asks && st.asks.week === gs.week ? { week: gs.week, n: st.asks.n + 1 } : { week: gs.week, n: 1 };
+    const from = offerTier(gs, sid).label;
+    const roll = rng.next();
+    let row;
+    if (roll < odds.raise) {
+      let d = bumpOffer(gs, sid, 1, rng);
+      if (!d) d = bumpOffer(gs, sid, 1, rng);
+      if (d) {
+        s.want = Math.min(99, s.want + 2);
+        row = logReaction(gs, 'ask', sid, 'raise', `${name} finds more for you: ${d}.`);
+      }
+    }
+    if (!row && roll < odds.raise + odds.annoyed) {
+      s.want = Math.max(0, s.want - 8);
+      if (s.want < R().ASK_PULL_WANT && rng.bool(R().ASK_PULL_P)) {
+        pullOffer(gs, sid, 'they don\'t like being shopped');
+        row = logReaction(gs, 'ask', sid, 'pull', `${name} pulls its offer. They don't like being shopped.`);
+      } else {
+        row = logReaction(gs, 'ask', sid, 'annoyed', `${name} didn't love the ask. Their interest cools a little.`);
+      }
+    }
+    if (!row) row = logReaction(gs, 'ask', sid, 'hold', `${name}: "That's our best offer."`);
+    st.history.push({ week: gs.week, type: 'ask', sid, result: row.type });
+    st.lastReactions = { ctx: 'ask', week: gs.week, list: [row], seen: false };
+    return { ok: true, result: row.type, row, from, to: offerTier(gs, sid).label, odds };
+  }
+
+  // A Top 5 school outbid by last week's new offer may match it.
+  function rivalMatches(gs, rng) {
+    const st = state(gs);
+    const fresh = (st.newOffers || []).filter((n) => n.week < gs.week);
+    st.newOffers = (st.newOffers || []).filter((n) => n.week >= gs.week);
+    if (!fresh.length || st.committedTo) return;
+    const [lo, hi] = R().MATCH_P;
+    st.top5.forEach((sid) => {
+      const s = st.schools[sid];
+      if (!s || !s.offer || s.pulled) return;
+      // The best of the new offers that beats this school's.
+      const mine = offerTier(gs, sid).rank;
+      const rival = fresh.map((n) => ({ sid: n.sid, t: offerTier(gs, n.sid) }))
+        .filter((n) => n.sid !== sid && n.t.key !== 'pulled' && n.t.rank > mine)
+        .sort((a, b) => b.t.rank - a.t.rank)[0];
+      if (!rival) return;
+      const f = rxFactors(gs, sid);
+      if (!rng.bool(lo + (hi - lo) * (0.5 * f.need + 0.5 * f.money))) return;
+      const before = offerTier(gs, sid).label;
+      for (let i = 0; i < 3 && offerTier(gs, sid).rank < rival.t.rank; i++) if (!bumpOffer(gs, sid, 1, rng)) break;
+      const after = offerTier(gs, sid).label;
+      if (after === before) return;
+      const name = gs.getSchool(sid).name, other = gs.getSchool(rival.sid).name;
+      const verb = offerTier(gs, sid).rank > rival.t.rank ? 'beats it' : 'matches';
+      logReaction(gs, 'match', sid, 'raise', `Hearing about your new offer from ${other}, ${name} ${verb}: ${before} → ${after}.`);
+      st.history.push({ week: gs.week, type: 'match', sid, rival: rival.sid });
+    });
   }
 
   function logReaction(gs, ctx, sid, type, text) {
@@ -870,7 +1015,7 @@
     return row;
   }
 
-  const RX_ICON = { raise: '📈', offer: '🎁', push: '🔥', steady: '🤝', fight: '🥊', reduce: '📉', wait: '⏳', pull: '🚫', withdraw: '🚫', hold: '⏳', pursue: '🥊' };
+  const RX_ICON = { annoyed: '😒', raise: '📈', offer: '🎁', push: '🔥', steady: '🤝', fight: '🥊', reduce: '📉', wait: '⏳', pull: '🚫', withdraw: '🚫', hold: '⏳', pursue: '🥊' };
 
   // Going public with a Top 5: programs on it go all in (or hold their
   // ground); programs left off fight, wait, cut the offer, or walk away.
@@ -1451,6 +1596,7 @@
     state, runner, active, processWeek, liveOffers,
     projectedSpot, wantFor, interestLabel, prefScores, fitFor, pitch, offers, contacts,
     offerTier, programs, offerLabel, tierOfScholarship, rxFactors,
+    canAsk, askForMore, askOdds, leverageFor,
     setTop5, canAnnounce, announceTop5,
     targets, setTargetDivisions, removalCost, answerDivisionPrompt,
     canCommit, commit, decommit, top5Reactions, commitReactions, RX_ICON,
@@ -1458,6 +1604,6 @@
     onNXN, blockingDecision,
     // exposed for tests
     scholarshipFor, academicStanding, aidFor,
-    _addContact: addContact, _makeOffer: makeOffer, _pullOffer: pullOffer, _bumpOffer: bumpOffer
+    _addContact: addContact, _makeOffer: makeOffer, _pullOffer: pullOffer, _bumpOffer: bumpOffer, _rivalMatches: rivalMatches
   };
 })();
