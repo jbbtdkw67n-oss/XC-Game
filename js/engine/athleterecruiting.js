@@ -210,6 +210,34 @@
     return { type: 'roster', pct: 0, aidPct: aidPct || 0, aidKind: 'academic', label: aidPct ? `Roster spot · ${aidPct}% academic aid` : 'Roster spot' };
   }
 
+  /* ---------------- offer tiers: the one source of offer labels ---------------- */
+  // What a scholarship object is worth, in the board's terms. Older saves'
+  // labels ("Roster spot (no athletic aid)") read the same way as new ones.
+  function tierOfScholarship(sch) {
+    const x = sch || {};
+    if (x.type === 'scholarship' && (x.pct || 0) >= 100) return { key: 'full', label: 'Full scholarship', short: 'Full', rank: 1000, tone: 'gold' };
+    if (x.type === 'scholarship' && x.pct > 0) return { key: 'pct', label: `${x.pct}% scholarship`, short: `${x.pct}%`, rank: 100 + x.pct, tone: x.pct >= 60 ? 'good' : 'ok' };
+    if (x.type === 'roster') {
+      const aid = x.aidPct || 0;
+      return { key: 'roster', label: aid ? `Roster spot · ${aid}% academic aid` : 'Roster spot', short: aid ? `Roster+${aid}%` : 'Roster', rank: 80 + aid / 10, tone: aid >= 30 ? 'good' : 'ok' };
+    }
+    return { key: 'pwo', label: 'Preferred walk-on', short: 'PWO', rank: 80, tone: 'ok' };
+  }
+  // The label for an offer's aid (signing news, contracts, pop-ups).
+  function offerLabel(offer) { return offer ? tierOfScholarship(offer.scholarship).label : 'No offer'; }
+
+  // Each offer keeps a short history of what it was worth (made, raised,
+  // cut), for the board's ↑ / ↓ and the pitch.
+  function noteOffer(gs, s) {
+    if (!s || !s.offer) return;
+    const t = tierOfScholarship(s.offer.scholarship);
+    const h = s.offerHistory || (s.offerHistory = []);
+    const last = h[h.length - 1];
+    if (last && last.label === t.label && last.nil === (s.offer.nil || 0)) return;
+    h.push({ week: gs.week, label: t.label, rank: t.rank, nil: s.offer.nil || 0 });
+    if (h.length > 6) h.splice(0, h.length - 6);
+  }
+
   /*
    * The aid in an offer, by division, for recruits and transfers alike
    * (js/engine/athleteportal.js uses it too). opts: { spot, want, stars,
@@ -284,6 +312,8 @@
       division: divOf(school)
     };
     s.planOffer = null;
+    s.offerHistory = [];
+    noteOffer(gs, s);
     s.want = Math.max(s.want, 60);
     const ist = rec.getSchoolState(sid, true);
     ist.offered = true;
@@ -292,7 +322,7 @@
     const money = s.offer.nil ? ` and $${s.offer.nil.toLocaleString()} in NIL` : '';
     Events().emit(gs, 'athlete:offer', {
       schoolId: sid, school: school.name, division: divOf(school),
-      scholarship: s.offer.scholarship.label, nil: s.offer.nil, money,
+      scholarship: offerLabel(s.offer), nil: s.offer.nil, money,
       onVisit: why === 'visit'
     });
     if (rec.starRating >= 4 || school.prestige >= 80) {
@@ -594,6 +624,7 @@
       const next = target > cur ? Math.min(R().DIII_AID_MAX, cur + 10) : target < cur ? cur - 10 : cur;
       if (next === cur) return;
       o.scholarship = rosterSpot(next);
+      noteOffer(gs, st.schools[sid]);
       lines.push(`${school.name} ${next > cur ? 'raises' : 'lowers'} your academic aid to ${next}%.`);
     });
     if (lines.length) Events().emit(gs, 'athlete:aidReview', { gpa: row.gpa.toFixed(2), lines });
@@ -823,6 +854,7 @@
       o.nil = Math.max(0, Math.round(old * (dir > 0 ? 1.12 + rng.next() * 0.15 : 0.7 + rng.next() * 0.15) / 250) * 250);
       if (o.nil !== old) lines.push(`NIL $${old.toLocaleString()} → $${o.nil.toLocaleString()}`);
     }
+    if (lines.length) noteOffer(gs, s);
     return lines.length ? lines.join(', ') : null;
   }
 
@@ -1146,7 +1178,7 @@
     // An offer on the spot after a great weekend.
     if (!s.offer && s.want >= 58 && feel >= 55 && rng.bool(0.65)) {
       makeOffer(gs, sid, rng, 'visit');
-      result.effects.push(`Before you leave, the coach offers you: ${s.offer.scholarship.label}${s.offer.nil ? ` and $${s.offer.nil.toLocaleString()} in NIL` : ''}.`);
+      result.effects.push(`Before you leave, the coach offers you: ${offerLabel(s.offer)}${s.offer.nil ? ` and $${s.offer.nil.toLocaleString()} in NIL` : ''}.`);
       result.offered = true;
     } else if (!s.offer && !s.planOffer && s.want >= 55) {
       s.planOffer = gs.week + rng.int(1, 3);
@@ -1248,21 +1280,48 @@
       : { key: 'cool', label: 'Cooling', icon: '🧊' };
   }
 
-  function offers(gs) {
+  /*
+   * offerTier(gs, sid): where a program stands with you, in one place:
+   *   { key: full | pct | pwo | roster | likely | none | pulled,
+   *     label, short, rank (sort key), tone (gold | good | ok | muted | bad),
+   *     nil (DI only), change: { from, to, week, up } | null,
+   *     prev (the label a pulled offer had), reason (why it was pulled) }
+   */
+  function offerTier(gs, sid) {
     const st = state(gs);
-    return Object.keys(st.schools).filter((sid) => st.schools[sid].offer)
-      .map((sid) => ({ sid, s: st.schools[sid], school: gs.getSchool(sid) }))
-      .filter((x) => x.school)
-      .sort((a, b) => (a.s.pulled ? 1 : 0) - (b.s.pulled ? 1 : 0) || b.school.prestige - a.school.prestige);
+    const s = st && st.schools[sid];
+    const none = { key: 'none', label: 'No offer', short: '—', rank: 0, tone: 'muted', nil: 0, change: null };
+    if (!s) return none;
+    if (s.offer && s.pulled) {
+      return { key: 'pulled', label: 'Offer pulled', short: 'Pulled', rank: -10, tone: 'bad', nil: 0, change: null,
+        prev: tierOfScholarship(s.offer.scholarship).label, reason: s.pulled.reason || '', week: s.pulled.week };
+    }
+    if (s.offer) {
+      const t = tierOfScholarship(s.offer.scholarship);
+      const h = s.offerHistory || [];
+      const a = h[h.length - 2], b = h[h.length - 1];
+      const change = a && b && a.label !== b.label ? { from: a.label, to: b.label, week: b.week, up: b.rank > a.rank } : null;
+      const school = gs.getSchool(sid);
+      return Object.assign(t, { nil: school && divOf(school) === 'DI' ? (s.offer.nil || 0) : 0, change });
+    }
+    if (s.planOffer) return { key: 'likely', label: 'Offer likely', short: 'Likely', rank: 20, tone: 'muted', nil: 0, change: null };
+    return none;
   }
 
-  function contacts(gs) {
+  // Every program recruiting you, best offer first, then your fit.
+  function programs(gs) {
     const st = state(gs);
-    return Object.keys(st.schools).filter((sid) => !st.schools[sid].offer)
+    const rec = runner(gs);
+    return Object.keys(st.schools)
       .map((sid) => ({ sid, s: st.schools[sid], school: gs.getSchool(sid) }))
       .filter((x) => x.school)
-      .sort((a, b) => b.s.want - a.s.want);
+      .map((x) => Object.assign(x, { tier: offerTier(gs, x.sid), fit: rec ? fitFor(gs, x.school, rec, x.s).score : 0 }))
+      .sort((a, b) => b.tier.rank - a.tier.rank || b.fit - a.fit);
   }
+
+  function offers(gs) { return programs(gs).filter((x) => x.s.offer); }
+
+  function contacts(gs) { return programs(gs).filter((x) => !x.s.offer).sort((a, b) => b.s.want - a.s.want); }
 
   /* ---------------- Nike Cross Nationals ---------------- */
   // Without a raced senior season (older saves), Nike Cross Regionals is
@@ -1353,7 +1412,7 @@
     gs.athleteCareer.contract = offer ? Object.assign({ schoolId: sid, school: school ? school.name : '?' }, offer) : null;
     gs.athleteCareer.phase = 'signed';
     if (offer && (offer.scholarship.type === 'walkon')) rec.isWalkOn = true;
-    gs.logNews(`✍️ SIGNED: ${rec.fullName} signs with ${school ? school.name : 'school'}${offer ? ` (${offer.scholarship.label}${offer.nil ? `, $${offer.nil.toLocaleString()} NIL` : ''})` : ''}.`);
+    gs.logNews(`✍️ SIGNED: ${rec.fullName} signs with ${school ? school.name : 'school'}${offer ? ` (${offerLabel(offer)}${offer.nil ? `, $${offer.nil.toLocaleString()} NIL` : ''})` : ''}.`);
     Events().emit(gs, 'athlete:signed', { schoolId: sid, school: school ? school.name : '?' });
   }
 
@@ -1391,6 +1450,7 @@
   window.XCD.engine.AthleteRecruiting = {
     state, runner, active, processWeek, liveOffers,
     projectedSpot, wantFor, interestLabel, prefScores, fitFor, pitch, offers, contacts,
+    offerTier, programs, offerLabel, tierOfScholarship, rxFactors,
     setTop5, canAnnounce, announceTop5,
     targets, setTargetDivisions, removalCost, answerDivisionPrompt,
     canCommit, commit, decommit, top5Reactions, commitReactions, RX_ICON,
@@ -1398,6 +1458,6 @@
     onNXN, blockingDecision,
     // exposed for tests
     scholarshipFor, academicStanding, aidFor,
-    _addContact: addContact, _makeOffer: makeOffer, _pullOffer: pullOffer
+    _addContact: addContact, _makeOffer: makeOffer, _pullOffer: pullOffer, _bumpOffer: bumpOffer
   };
 })();

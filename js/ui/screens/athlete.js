@@ -36,13 +36,15 @@
     const committed = st.committedTo && game.getSchool(st.committedTo);
     const signed = st.signed && game.getSchool(st.signed.schoolId);
     const top = st.top5.slice(0, 3).map((sid) => game.getSchool(sid)).filter(Boolean);
-    const best = offers.slice().sort((a, b) => (b.s.offer.nil || 0) - (a.s.offer.nil || 0))[0];
+    // Best offer by aid (programs() is sorted by offer tier, then fit).
+    const best = offers[0];
+    const byDiv = ['DI', 'DII', 'DIII'].map((d) => [d, offers.filter((o) => (o.school.division || 'DI') === d).length]).filter(([, n]) => n);
     const weeks = window.XCD.data.RECRUITING.SIGNING_WEEK - game.week;
     return `
       <div class="card">
         <div class="card-title"><h2>🎯 Your Recruitment</h2><button class="btn small primary" data-go="athrecruit">Open Recruitment</button></div>
         <div class="attr-row"><span class="attr-name">Status</span><span>${signed ? `✍️ Signed with <b>${esc(signed.name)}</b>` : committed ? `🤝 Committed to <b>${esc(committed.name)}</b>` : '🔓 Uncommitted'}</span></div>
-        <div class="attr-row"><span class="attr-name">Offers</span><span>${offers.length}${best && best.s.offer.nil ? ` · top NIL $${best.s.offer.nil.toLocaleString()} (${esc(best.school.name)})` : ''}</span></div>
+        <div class="attr-row" id="ac-my-offers"><span class="attr-name">Offers</span><span>${offers.length}${byDiv.length ? ` (${byDiv.map(([d, n]) => `${d} ${n}`).join(' · ')})` : ''}${best ? ` · best: ${esc(best.tier.label)}, ${esc(best.school.name)}` : ''}</span></div>
         <div class="attr-row"><span class="attr-name">Top 3</span><span>${top.length ? top.map((s) => esc(s.name)).join(', ') : 'not set'}</span></div>
         <div class="attr-row"><span class="attr-name">Official visits</span><span>${st.visitsUsed} of ${window.XCD.data.ATHLETE_CAREER.RECRUITING.MAX_VISITS}</span></div>
         ${signed ? '' : `<div class="attr-row"><span class="attr-name">Signing Day</span><span>${weeks > 0 ? `in ${weeks} week${weeks === 1 ? '' : 's'}` : 'this week'}</span></div>`}

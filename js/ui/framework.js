@@ -540,7 +540,9 @@
    * config: {
    *   columns: [{ key, label, numeric?, render?(row) -> html, sortValue?(row) }],
    *   rows: [...], defaultSort: key, defaultDir: 'asc'|'desc',
-   *   onRowClick?(row), searchKeys?: [key,...], rowClass?(row) -> class
+   *   onRowClick?(row), searchKeys?: [key,...], rowClass?(row) -> class,
+   *   onSort?(key, dir) — told when the player changes the sort,
+   *   pinBottom?(row) -> bool — rows kept at the bottom whatever the sort
    * }
    */
   UI.renderSortableTable = function (container, config) {
@@ -573,6 +575,11 @@
       }
 
       rows.sort((a, b) => {
+        // Rows a screen pins to the bottom stay there whatever the sort.
+        if (config.pinBottom) {
+          const pa = config.pinBottom(a) ? 1 : 0, pb = config.pinBottom(b) ? 1 : 0;
+          if (pa !== pb) return pa - pb;
+        }
         const va = getSortValue(a, col);
         const vb = getSortValue(b, col);
         let cmp;
@@ -633,11 +640,13 @@
             state.sortKey = sel.value;
             const newCol = config.columns.find((c) => c.key === state.sortKey);
             state.sortDir = newCol && newCol.numeric ? 'desc' : 'asc';
+            if (config.onSort) config.onSort(state.sortKey, state.sortDir);
             // Redraw after the event unwinds, with the picker fully closed.
             setTimeout(() => { if (container.isConnected) draw(); }, 0);
           });
           bar.querySelector('[data-sort-dir]').addEventListener('click', () => {
             state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+            if (config.onSort) config.onSort(state.sortKey, state.sortDir);
             draw();
           });
         }
@@ -704,6 +713,7 @@
             const newCol = config.columns.find((c) => c.key === key);
             state.sortDir = newCol && newCol.numeric ? 'desc' : 'asc';
           }
+          if (config.onSort) config.onSort(state.sortKey, state.sortDir);
           draw();
         });
       });

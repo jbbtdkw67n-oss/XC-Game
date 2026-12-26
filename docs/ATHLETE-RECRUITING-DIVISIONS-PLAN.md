@@ -1,6 +1,6 @@
 # Athlete Career recruiting: divisions, one recruiting board, and offers that matter
 
-Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phase 1 done** (division picker, strict targeting, DI-only prompt, mid-fall Divisions bar; `tests/test-athlete-recruit-divisions.js`); **Phase 2 done** (per-division prestige and contact quotas, regional distance, DII partials, DIII academic aid with a grade re-check and pre-reads, shared portal aid; `tests/test-athlete-recruit-balance.js`); **Phases 3–5 not started.** This is the implementation prompt for the next Athlete
+Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phase 1 done** (division picker, strict targeting, DI-only prompt, mid-fall Divisions bar; `tests/test-athlete-recruit-divisions.js`); **Phase 2 done** (per-division prestige and contact quotas, regional distance, DII partials, DIII academic aid with a grade re-check and pre-reads, shared portal aid; `tests/test-athlete-recruit-balance.js`); **Phase 3 done** (one Programs board with an Offer column, `offerTier`/`programs`, offer history, the pitch's Offer block; `tests/test-athlete-recruit-board.js`); **Phases 4–5 not started.** This is the implementation prompt for the next Athlete
 Career recruiting update. Work through it phase by phase. Each phase should
 ship on its own, with its tests passing, before the next one starts.
 
@@ -498,6 +498,23 @@ programs(gs) -> [{ sid, s, school, tier }]   // everyone, sorted by tier.rank th
   An official visit or a Top 5 spot could move this up."
 - **My Runner card (`athlete.js:31`):** "Offers: 6 (DI 1 · DII 3 · DIII 2) ·
   best: 80% scholarship, Pittsburg State".
+
+### As built
+- Column headers are **Depth** and **Fit** (not "Depth chart" and "Your fit"),
+  so the table fits a 1400 px window with the action buttons showing. The
+  role ("Scoring five") sits on a second line under the spot.
+- A DIII roster spot's pill on the board reads **Roster spot**, with
+  "+ 30% academic aid" on the line below; the full label is used everywhere
+  else (pitch, Top 5, signing).
+- The table action buttons are compact: **+5**, **🛫** and **Commit** (full
+  words on phone cards).
+- The Divisions chips moved into the board's header row; the separate
+  Divisions card is gone.
+- `UI.renderSortableTable` gained `onSort(key, dir)` (to remember the sort in
+  `UI.state.athRecruitView`) and `pinBottom(row)` (pulled offers stay last
+  whatever the sort).
+- The "You pay $X / semester" line is wired but shows nothing until Phase 5
+  adds `D.semesterBill`.
 
 ---
 

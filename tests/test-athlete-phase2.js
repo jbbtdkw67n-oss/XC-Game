@@ -227,7 +227,7 @@ async function run() {
   await dismiss();
   const nav = await page.$$eval('#sidebar [data-nav]', (els) => els.map((e) => e.dataset.nav));
   ok(nav.includes('athrecruit'), 'Recruitment is in the athlete nav: ' + nav);
-  ok(await page.$('.ac-offers'), 'Recruitment shows the offers table');
+  ok(await page.$('.ac-board #ac-programs tbody tr[data-row-id]'), 'Recruitment shows the programs board');
   await page.click('#t5-auto');
   ok((await page.$$('[data-t5-rm]')).length >= 3, 'auto-fill builds a top 5');
   await page.click('[data-t5-down="0"]');
@@ -235,7 +235,7 @@ async function run() {
   // Going public shows how each school reacted.
   ok(await page.$('#active-modal .rx-list'), 'announcing the top 5 shows the schools\' reactions');
   await page.click('#active-modal [data-modal-close]').catch(() => {});
-  await page.click('.ac-offers [data-pitch]');
+  await page.click('#ac-programs tbody tr[data-row-id] td:first-child');
   await page.waitForSelector('.ac-pitch-head');
   ok(await page.$('.ac-offer-box'), 'the pitch shows the offer');
   await page.click('#p-visit');

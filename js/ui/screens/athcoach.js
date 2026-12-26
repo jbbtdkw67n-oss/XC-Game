@@ -20,6 +20,8 @@
   const Portal = () => window.XCD.engine.AthletePortal;
   const AC = () => window.XCD.data.ATHLETE_CAREER;
   const money = (n) => (n ? `$${Math.round(n).toLocaleString()}` : '—');
+  // Aid reads the same here as on the recruiting board.
+  const aidLabel = (o) => window.XCD.engine.AthleteRecruiting.offerLabel(o);
   const sign = (n) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)}`;
 
   function save(game) {
@@ -186,7 +188,7 @@
         </div>
         <div class="ac-po-facts">
           ${fact('Spot', `#${o.spot}`, esc(AC_.depthRole(o.spot).label))}
-          ${fact('Aid', esc(o.scholarship.label))}
+          ${fact('Aid', esc(aidLabel(o)))}
           ${fact('NIL', o.nil ? `${money(o.nil)}` : 'None', o.nil ? 'a year' : '')}
           ${fact('Coach', esc(o.coachName))}
         </div>
@@ -250,7 +252,7 @@
       ${past ? `<div class="ac-sub-title">Past goals</div>${past}` : ''}
       ${promiseList(sum)}
       <div class="ac-sub-title">Your aid</div>
-      <div>${esc(sum.scholarship ? sum.scholarship.label : 'None')}${sum.nil ? ` · ${money(sum.nil)} NIL a year` : ''}</div>
+      <div>${esc(sum.scholarship ? aidLabel(sum) : 'None')}${sum.nil ? ` · ${money(sum.nil)} NIL a year` : ''}</div>
       <div class="ac-note">Hit your goal with a strong relationship and the end-of-season meeting can raise it. In the doghouse at season's end, you can lose it.</div></div>`;
   }
 
@@ -306,14 +308,14 @@
       UI.showModal(`
         <div class="ac-popup-hero">✍️</div>
         <h2 style="text-align:center;">Commit to ${esc(offer.school)}?</h2>
-        <p class="ac-dtext" style="text-align:center;">${esc(offer.division)} · #${offer.spot} on their roster · ${esc(offer.scholarship.label)}${offer.nil ? ` · ${money(offer.nil)} NIL` : ''}. This is final.</p>
+        <p class="ac-dtext" style="text-align:center;">${esc(offer.division)} · #${offer.spot} on their roster · ${esc(aidLabel(offer))}${offer.nil ? ` · ${money(offer.nil)} NIL` : ''}. This is final.</p>
         <button class="btn primary" id="pc-yes" style="width:100%;">Commit</button>
         <button class="btn" data-modal-close style="width:100%; margin-top:8px;">Not yet</button>`, (modal) => {
         modal.querySelector('#pc-yes').addEventListener('click', () => {
           const r = Portal().commit(game, offer.schoolId);
           if (!r.ok) { UI.toast(r.message, 'error'); return; }
           save(game);
-          resultModal('✍️', `Committed to ${offer.school}`, r.now ? `You transfer to ${offer.school} right away.` : `You transfer to ${offer.school} at the start of next season.`, [offer.scholarship.label].concat(offer.nil ? [`${money(offer.nil)} NIL`] : []));
+          resultModal('✍️', `Committed to ${offer.school}`, r.now ? `You transfer to ${offer.school} right away.` : `You transfer to ${offer.school} at the start of next season.`, [aidLabel(offer)].concat(offer.nil ? [`${money(offer.nil)} NIL`] : []));
         });
       });
     });
