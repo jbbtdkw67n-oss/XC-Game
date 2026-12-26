@@ -18,7 +18,7 @@
 //   - Grades, ineligibility and the Top 7 call reach the Inbox; the state
 //     survives a save round-trip; the My Runner hub drives it all
 const { chromium } = require('playwright');
-const { wireErrors, launchOpts, pinRandom } = require('./helpers');
+const { wireErrors, launchOpts, pinRandom, settlePopups } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -249,13 +249,11 @@ async function run() {
   ok(ui.b.social === 20 && ui.b.academics + ui.b.running + ui.b.social === 100, 'the social slider rebalances the week: ' + JSON.stringify(ui.b));
   ok(ui.t.choice === 'own' && ui.t.focus === 'hills' && ui.r === 'aggressive', 'training and race choices stick: ' + JSON.stringify(ui));
   await page.click('#btn-advance-week');
-  await page.waitForTimeout(150);
-  // Close any pop-up the week brought.
-  for (let i = 0; i < 3 && await page.$('#active-modal'); i++) {
-    await page.click('#active-modal [data-modal-close]').catch(() => page.evaluate(() => window.XCD.ui.closeModal && window.XCD.ui.closeModal()));
-    await page.waitForTimeout(80);
-  }
+  // Close any pop-up the week brought (they open on timers, one after another).
+  await settlePopups(page);
   if (await page.evaluate(() => window.XCD.ui.state.currentScreen) !== 'athlete') await page.evaluate(() => window.XCD.ui.navigate('athlete'));
+  // Leaving the Race Center opens the pop-ups it held back.
+  await settlePopups(page);
   ok(await page.$('.ac-days'), "the coach's plan shows after a week");
   await page.click('#ac-tab-profile');
   ok(await page.$('.ac-hero'), 'the Profile tab still shows the runner');

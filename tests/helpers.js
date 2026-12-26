@@ -86,4 +86,26 @@ function wireErrors(page, errors) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push('CONSOLE: ' + m.text()); });
 }
 
-module.exports = { newDynasty, pinRandom, walkCoachWizard, skipTutorial, dismissJobOffers, wireErrors, launchOpts };
+// Close pop-ups until none has opened for `quietMs`. Pop-ups open on short
+// timers and chain (closing one opens the next 80 ms later), so a fixed wait
+// races them. Returns how many were closed.
+async function settlePopups(page, { quietMs = 500, maxMs = 8000 } = {}) {
+  const t0 = Date.now();
+  let closed = 0;
+  let quietSince = Date.now();
+  while (Date.now() - t0 < maxMs) {
+    await page.waitForTimeout(100);
+    const open = await page.$('#active-modal');
+    if (open) {
+      await page.click('#active-modal [data-modal-close]', { timeout: 1000 })
+        .catch(() => page.evaluate(() => window.XCD.ui.closeModal && window.XCD.ui.closeModal()));
+      closed++;
+      quietSince = Date.now();
+    } else if (Date.now() - quietSince >= quietMs) {
+      break;
+    }
+  }
+  return closed;
+}
+
+module.exports = { newDynasty, pinRandom, walkCoachWizard, skipTutorial, dismissJobOffers, wireErrors, launchOpts, settlePopups };
