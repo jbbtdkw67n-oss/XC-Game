@@ -649,52 +649,64 @@
   }
 
   /*
-   * Stamp the class's permanent prep credentials: the 5K PB for everyone,
-   * and a State Championship for the best high-school senior in each state
-   * — history that follows the athlete through college and into the alumni
-   * ledger forever.
+   * Stamp the class's prep credentials: the 5K PB for everyone. State titles
+   * are NOT handed out here: they're won at the state meets in week 12
+   * (crownStateChampions below, or the raced senior season in
+   * js/engine/highschool.js), never given to the best-rated senior.
    */
   function assignHsCredentials(pool, rng) {
-    const Legacy = window.XCD.engine.Legacy;
-    const stateChampTaken = {};
     pool.forEach((r) => {
       if (r.hsPB === undefined) r.hsPB = generateHsPB(rng, r);
-      const st = r.hometownState;
-      if (r.source !== 'HS' || !st || st === 'INT' || stateChampTaken[st]) return;
-      stateChampTaken[st] = true;
-      r.hsStateChampion = true;
-      r.honorYears = r.honorYears || {};
-      r.honorYears.hsStateChamp = [r.gradYear];
-      Legacy.recordAccolade(r, {
-        year: r.gradYear, division: null, conference: null,
-        type: 'hsStateChamp', label: `${st} HS State Champion`
-      });
     });
   }
 
   /*
    * Athlete Career: prep credentials for a recruit added after the class was
-   * built (the player's own runner). They get a 5K PB, and they take their
-   * state's championship if they now rate as the best senior in the state.
+   * built (the player's own runner): a 5K PB. A state title, as for everyone,
+   * waits for the state meet.
    */
   function assignHsCredentialsFor(rec, pool, rng) {
-    const Legacy = window.XCD.engine.Legacy;
     rec.hsPB = generateHsPB(rng, rec);
-    const st = rec.hometownState;
-    if (rec.source !== 'HS' || !st || st === 'INT') return;
-    const champ = pool.find((r) => r.hsStateChampion && r.hometownState === st && r.gender === rec.gender && r.id !== rec.id);
-    if (champ && recruitComposite(champ) >= recruitComposite(rec)) return;
-    if (champ) {
-      champ.hsStateChampion = false;
-      if (champ.honorYears) delete champ.honorYears.hsStateChamp;
-      champ.accolades = (champ.accolades || []).filter((x) => x.type !== 'hsStateChamp');
-    }
-    rec.hsStateChampion = true;
-    rec.honorYears = rec.honorYears || {};
-    rec.honorYears.hsStateChamp = [rec.gradYear];
-    Legacy.recordAccolade(rec, {
-      year: rec.gradYear, division: null, conference: null,
-      type: 'hsStateChamp', label: `${st} HS State Champion`
+  }
+
+  /*
+   * The state championships (week 12). When the Athlete Career's senior
+   * season is being raced, js/engine/highschool.js runs every state meet for
+   * real. Otherwise (coach mode, or a runner whose senior season isn't
+   * raced) each state's seniors race it here on ability plus race-day form,
+   * so the best-rated senior usually, but not always, wins. The winner is
+   * the state champion; anyone else holding the title (an older save) gives
+   * it up.
+   */
+  function crownStateChampions(gameState, rng) {
+    const Legacy = window.XCD.engine.Legacy;
+    ['M', 'W'].forEach((G) => {
+      const byState = {};
+      Object.values(gameState.world.recruits || {}).forEach((r) => {
+        if (r.gender !== G || r.source !== 'HS' || !r.hometownState || r.hometownState === 'INT') return;
+        (byState[r.hometownState] = byState[r.hometownState] || []).push(r);
+      });
+      Object.entries(byState).forEach(([S, group]) => {
+        const race = (r) => (r.currentOverall || 0) + rng.gaussian(0, 3) + ((r.mentalToughness || 60) - 60) * 0.05;
+        const champ = group.map((r) => ({ r, score: race(r) })).sort((a, b) => b.score - a.score)[0].r;
+        group.forEach((r) => {
+          if (r === champ) return;
+          r.hsStateChampion = false;
+          if (r.honorYears) delete r.honorYears.hsStateChamp;
+          if (r.accolades) r.accolades = r.accolades.filter((x) => x.type !== 'hsStateChamp');
+        });
+        if (champ.hsStateChampion && champ.hsStateTitle === gameState.year) return;
+        champ.hsStateChampion = true;
+        champ.hsStateTitle = gameState.year;
+        champ.honorYears = champ.honorYears || {};
+        champ.honorYears.hsStateChamp = [champ.gradYear];
+        if (!(champ.accolades || []).some((x) => x.type === 'hsStateChamp')) {
+          Legacy.recordAccolade(champ, {
+            year: champ.gradYear, division: null, conference: null,
+            type: 'hsStateChamp', label: `${S} HS State Champion`
+          });
+        }
+      });
     });
   }
 
@@ -2297,6 +2309,10 @@
    * ================================================================ */
   function processWeek(gameState, rng) {
     if (gameState.week > D.RECRUITING.SIGNING_WEEK) return;
+    if (gameState.week === D.RECRUITING.STATE_MEET_WEEK) {
+      const HSe = window.XCD.engine.HighSchool;
+      if (!(HSe && HSe.active && HSe.active(gameState))) crownStateChampions(gameState, rng);
+    }
     const ctx = buildWeekContext(gameState);
     aiRecruitWeek(gameState, rng, ctx);
     processDecisions(gameState, rng, ctx);
@@ -2313,6 +2329,7 @@
     scoutNotesFor,
     resetForNewYear,
     processWeek,
+    crownStateChampions,
     startNewWeek,
     doAction,
     appeal,

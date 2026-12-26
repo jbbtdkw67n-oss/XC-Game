@@ -54,6 +54,7 @@ node tests/test-me-highlight.js       # Athlete Career "You" highlight: only the
 node tests/test-romance-pronouns.js  # Athlete Career romance + breakup storylines: the partner is he or she (never they), gender-matched names, older saves fall back right
 node tests/test-generational-rank.js  # A generational talent is always #1 in the class: the player's generational runner (national, state, region), CPU generationals above every other recruit, the player first when a class has two
 node tests/test-keep-scroll.js      # Redrawing the screen you're on keeps your place: buying a dynasty point, advancing the week (desktop + phone), a coach-mode redraw; a different screen starts at the top
+node tests/test-state-champions.js # HS state champions are state-meet winners only: nobody before week 12 (not even the #1 recruit), one per state after, stale titles from older saves taken back
 node tests/test-athlete-phase3.js  # Athlete Career Phase 3: season-performance Top 7 and whole-squad invitationals (all modes), time budget, GPA and eligibility, coach's plan choices, race strategy, My Runner hub
 node tests/test-athlete-phase4.js  # Athlete Career Phase 4: 40 dilemmas and 10 storylines (romance included), NIL wallet and shop, fame, suspensions, decision pop-up and Life & NIL screen
 node tests/test-athlete-phase5.js  # Athlete Career Phase 5: coach relationship (drivers and effects), 10 talks and 10 meetings, goals and scholarship, coaching change -> stay or transfer portal (offseason and summer moves, withdraw, deadline), Coach screen

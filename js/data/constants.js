@@ -986,6 +986,7 @@
     // odds are per CLASS (below), not per recruit, so the cadence holds.
     CLASS_SIZE_PER_GENDER: 3000,
     SIGNING_WEEK: 19,       // national signing day (offseason)
+    STATE_MEET_WEEK: 12,    // high-school state championships crown each state's champion
     EARLY_COMMIT_WEEK: 3,   // earliest anyone verbals
     AI_SIGNEES_TARGET: 5,   // fallback signing target when roster needs are unknown
     // Per-gender signing-target CAPS by division (Update 11.1). The real

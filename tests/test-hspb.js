@@ -67,9 +67,12 @@ async function run() {
     corr: +dist.corrBoys.toFixed(2), bandSpread: dist.bandSpread, bandN: dist.bandN
   }));
 
-  // ---- 2) State champions: one per state per gender, stamped forever ----
+  // ---- 2) State champions: won at the week-12 state meets, one per state
+  // per gender, stamped forever. Nobody holds a title before the meets.
   const states = await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
+    const early = Object.values(g.world.recruits).filter((r) => r.hsStateChampion).length;
+    while (g.week <= window.XCD.data.RECRUITING.STATE_MEET_WEEK) g.advanceWeek();
     const recs = Object.values(g.world.recruits);
     const problems = [];
     let champs = 0;
@@ -88,11 +91,26 @@ async function run() {
         }
       });
     });
-    return { champs, problems: problems.slice(0, 5) };
+    // The meets are races, not a ratings sort: across ~100 state fields the
+    // best-rated senior shouldn't win every one.
+    let upsets = 0;
+    ['M', 'W'].forEach((gender) => {
+      const byState = {};
+      recs.filter((r) => r.gender === gender && r.source === 'HS' && r.hometownState !== 'INT')
+        .forEach((r) => { (byState[r.hometownState] = byState[r.hometownState] || []).push(r); });
+      Object.values(byState).forEach((grp) => {
+        if (grp.length < 2) return;
+        const best = grp.slice().sort((a, b) => b.currentOverall - a.currentOverall)[0];
+        if (!best.hsStateChampion) upsets++;
+      });
+    });
+    return { champs, early, upsets, problems: problems.slice(0, 5) };
   });
+  ok(states.early === 0, 'nobody is a state champion before the state meets: ' + states.early);
+  ok(states.upsets >= 1, 'state meets are races (some upsets): ' + states.upsets);
   ok(states.problems.length === 0, 'state titles must be exactly one per state per gender: ' + states.problems.join('; '));
   ok(states.champs >= 60, 'most states should crown champions in both genders: ' + states.champs);
-  console.log('state champions:', states.champs);
+  console.log('state champions:', states.champs, 'upsets:', states.upsets);
 
   // ---- 3) The recruiting board shows the 5K PB column ----
   await page.click('[data-nav="recruiting"]');
