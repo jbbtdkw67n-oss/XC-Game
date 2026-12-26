@@ -30,11 +30,17 @@ ship on its own, with its tests passing, before the next one starts.
 >    *80% scholarship*, *60% scholarship*, … *Preferred walk-on*, *Roster spot*
 >    (DIII, with any academic aid), *Offer likely*, *No offer*, or *Offer
 >    pulled*.
-> 4. **Offers you can work.** Add an "Ask for more" negotiation, side-by-side
->    offer comparison, offer history, and filters and sorting on the board.
-> 5. **Scholarships that matter after signing.** The aid you sign for decides
->    your out-of-pocket cost in college. It is reviewed every offseason, so a
->    walk-on can earn a scholarship.
+>    Each offer also shows the school bill you would pay after aid.
+> 4. **Offers you can work.** Add an "Ask for more" negotiation, rival schools
+>    matching a better offer, side-by-side offer comparison, offer history, and
+>    filters and sorting on the board.
+> 5. **Scholarships that cost or save real money.** Each college semester
+>    posts a school bill, and your aid covers its share: a full ride pays $0, a
+>    walk-on pays all of it. If you can't pay, you're put on a part-time job
+>    that costs training, study and social time until the bill is paid. Runners
+>    who aren't famous get new ways to earn: an optional campus job, and a
+>    summer job or youth running camps in the offseason. Aid can rise each
+>    offseason, so a walk-on can earn a scholarship.
 >
 > Follow the phases, decisions, file map, acceptance bands and tests in
 > `docs/ATHLETE-RECRUITING-DIVISIONS-PLAN.md`. Keep the code style of the
@@ -50,12 +56,15 @@ ship on its own, with its tests passing, before the next one starts.
 | Topic | Decision |
 |---|---|
 | Division picker | Three toggle cards (DI / DII / DIII). At least one is required. Default: all three. Every quick-start template defaults to all three. |
-| Changing it mid-fall | You can **add** a division at any time from the Recruitment screen; new programs start calling the next week, with a one-week catch-up burst. You can **remove** a division only if you aren't committed there. Its live offers are declined after a confirm. |
+| Changing it mid-fall | **Add or remove.** You can **add** a division at any time from the Recruitment screen; new programs start calling the next week, with a one-week catch-up burst. You can **remove** a division only if you aren't committed there. Its live offers are declined after a confirm. |
 | DI-only runner with no offers | At the fallback week the game does not quietly add DII/DIII schools. It sends a one-time prompt: "No Division I offers yet. Open your recruitment to DII and DIII?" There are three choices: **Open DII + DIII**, **DI walk-on only**, and **Keep waiting**. *DI walk-on only* brings in preferred walk-on offers from DI programs whose rosters you'd crack. The rule that "nobody reaches Signing Day without a place to run" still holds: if the player keeps waiting, Signing Day offers at least one DI preferred walk-on spot. |
 | DIII money | DIII still gives no athletic aid (`scholarshipModel: 'none'`). DIII offers become *Roster spot* plus an optional **academic aid** percentage, driven by the runner's academics and the school's academics and want. The label reads *Roster spot · 40% academic aid*. |
 | DII money | DII stays partial. Rarely, a top DII program gives a full scholarship to a runner it projects as its #1 or #2. |
 | Offer labels | One helper (`offerTier`) produces every offer label in the game: the board, Top 5, pitch, signing pop-up, My Runner card, portal and news. |
-| After signing | Scholarship % sets your yearly out-of-pocket cost. That cost builds **student debt**, which is tracked and does not come out of weekly cash. Cash starts at $400, and charging tuition from it would break the money game. Aid is reviewed each offseason. |
+| School bill | Each college semester posts a bill of **$1,500–$4,000** (game-sized, varies by school). You pay `bill × (1 − aid%)` from your wallet. A full ride pays $0. DIII academic aid cuts the bill the same way a scholarship does. There's no stipend: aid only lowers the bill. |
+| Can't pay | **Forced part-time job.** Whatever the wallet can't cover becomes `billOwed`, and a campus job turns on automatically until it's paid. The job takes time from training, study and social life, adds a little fatigue, and its pay goes to the bill first. It turns off the week the bill is paid. There's no debt and no account hold. |
+| Earning money without fame | Two new sources: an **optional campus job** you can turn on or off any college week (the same costs as the forced job, with pay going to your wallet), and a **summer plan** in the offseason: train full-time, work a summer job, or coach youth running camps. No family support. |
+| Aid after signing | Build on the existing `setScholarship` raises (coach promise, ask for a raise, NCAA All-America). Add a yearly offseason aid review, where a walk-on can be put on scholarship. The next bill always uses your current aid. |
 | Scope guard | CPU-to-CPU recruiting (`js/engine/recruiting.js`) does not change, except for the one spot where it touches the player's own recruit. |
 
 ---
@@ -336,7 +345,7 @@ away.
 - DII and DIII contacts begin in week 2 and run steadily through week 13
   (weight 1.0 in every week). Keep the early/late tilt for DI only.
 - **DIII early read (week 5–7):** academic-fit DIII schools with
-  `academics ≥ 75` and `runner academic standing ≥ B` can send an early
+  `academics ≥ 75` and a senior-fall GPA of 3.0 or better can send an early
   "Admissions pre-read: you're likely in" note. This adds +6 interest and lets
   them invite an official visit before they offer. Inbox flavour comes from an
   `athlete:preRead` event.
@@ -358,11 +367,16 @@ away.
   `aidPct` is in steps of 10 from 0–60. It's driven by
   `academicStanding × 0.5 + school.academics × 0.3 + want × 0.2`, mapped to a
   band, with ±10 jitter.
-  - Find the runner's academic standing first. Look in `js/models/models.js`
-    and `js/engine/athletelife.js` for an HS GPA or academic rating. If there is
-    none, derive a 0–100 value from the `academic` tendency, the major's
-    difficulty and the Scholar template's priorities, store it on the recruit at
-    creation, and note this in the code.
+  - **Academic standing** (0–100) is the runner's **senior-fall GPA so far**
+    (`athleteweek.js` tracks it as the HS term; `hsGpa` / `cumulative(gs, 'hs')`
+    ≈ lines 495–518), mapped as 2.0 → 20, 3.0 → 55, 4.0 → 95. Blend it 70/30
+    with the Academics rating early in the fall, before many grades exist.
+    Grades earned during the recruiting fall therefore change DIII offers.
+  - **Re-check at the fall grade report:** when senior-fall grades post, live
+    DIII offers move toward the new standing by one step (±10). A pop-up says
+    so ("Your 3.7 fall GPA: Kenyon raises your academic aid to 50%.").
+  - Higher-academics schools also have higher bills (`D.semesterBill`), so
+    strong grades are what make them affordable.
   - `label`: "Roster spot · 40% academic aid", or "Roster spot" when aid is 0.
 - **DI** unchanged, except that the `nilFor` eligibility rules stay as they are.
 - Move the duplicate `scholarshipFor` in `js/engine/athleteportal.js:44` onto a
@@ -430,7 +444,7 @@ programs(gs) -> [{ sid, s, school, tier }]   // everyone, sorted by tier.rank th
   |---|---|---|
   | School | crest/name, 🤝 committed, Top 5 badge (#n), latest reaction tag (`rxTag`) | name |
   | Div | `divShort` | DI < DII < DIII |
-  | **Offer** | colored pill from `tier.tone` with `tier.label`. DI with NIL adds a second line, "$12,500 NIL / yr". `tier.change` adds "↑ from 60% (Wk 9)" in green or "↓" in red. A pulled offer shows the struck-through old label and "Pulled Wk 9: reason". | `tier.rank` |
+  | **Offer** | colored pill from `tier.tone` with `tier.label`. DI with NIL adds a second line, "$12,500 NIL / yr". Every offer adds a faint line, "You pay $1,040 / semester" (from `D.semesterBill` × (1 − aid), Phase 5); a full ride reads "School paid in full". `tier.change` adds "↑ from 60% (Wk 9)" in green or "↓" in red. A pulled offer shows the struck-through old label and "Pulled Wk 9: reason". | `tier.rank` |
   | Interest | `interestLabel` icon and label | `s.want` |
   | Depth chart | `#spot · role` with the role description as a tooltip | spot |
   | Philosophy | training, with race as a sub-line | – |
@@ -495,18 +509,16 @@ matches: 60% → 80% scholarship."
 
 ### 4.3 ⚖️ Compare
 Tick 2–3 rows to enable a **Compare** button. It opens a modal with one column
-per school, with these rows: Offer, NIL, est. yearly out-of-pocket (Phase 5),
+per school, with these rows: Offer, NIL, school bill after aid per semester and per year (Phase 5),
 Depth chart and role, Training/Race philosophy, Team rank, Distance, Visit
 grade, Your fit, and the fit breakdown (`fitFor().parts` per priority, with
 hidden values shown as "?" until a visit). Highlight the best value in each
 row.
 
-### 4.4 News and inbox
-- Add first-time moments: "🎓 First offer!", "🏅 First full scholarship
-  offer", "📚 First DIII offer with academic aid", "📈 Offer raised" and
-  "🚫 Offer pulled". Use the existing `Events().emit` → inbox path, and
-  don't flood: each type fires once per fall except raises and pulls.
-- National news stays limited to 4★+ or prestige ≥ 80, as now.
+### 4.4 News
+National news stays limited to 4★+ recruits or programs with prestige ≥ 80, as
+now. No new inbox messages for first offers or raises: the board's ↑/↓ arrows
+and the reactions modal already show them.
 
 ### 4.5 Help
 Add a collapsible "How divisions differ" note under the board, built from
@@ -515,47 +527,114 @@ academic aid.
 
 ---
 
-## Phase 5: Scholarships that matter after signing
+## Phase 5: Scholarships that cost or save real money
 
-### 5.1 Cost and student debt
-- Add a yearly cost of attendance per school, `D.costOfAttendance(school)`.
-  Make it deterministic from the school id hash, academics and division, in the
-  range $18k–$64k. DIII and high-academic schools sit higher. Cache it on the
-  school.
-- `contract` gains `aidPct`, which is the scholarship pct, or DIII `aidPct`, or 0
-  for walk-ons, and `coa`.
-- Each college semester (two charges a year at existing calendar beats; find
-  where `athletelife.js` handles the term or week), add
-  `coa/2 × (1 − aidPct/100) × (1 − familyShare)` to `gs.athleteCareer.debt`.
-  `familyShare` is 0.35 by default; the hometown and a future background option
-  could vary it. **Do not take it out of cash.**
-- Life screen (`js/ui/screens/athlife.js`): add a "Student debt" tile and a
-  per-year line in the money breakdown.
-- Graduation (`athletegrad.js`): show the final debt. If the player becomes a
-  coach, it reduces starting savings, or adds a one-time "loan payments" note.
-  Add a "Debt-free degree" accomplishment.
+The college economy is small. The wallet starts at $400, shop items
+(`js/data/athletedilemmas.js` ≈ line 1040) cost $350–$9,000, and a runner who
+isn't famous earns almost nothing. Contract NIL and brand money only go to
+elite or famous runners (`nilEligible`, `athletelife.js` ≈ line 881), so the
+only other income is the occasional choice event worth $80–$1,800. Everything
+below is sized to that economy.
 
-### 5.2 Yearly aid review (offseason)
-- At each college offseason, the head coach reviews your aid. This is
-  `athletecoach.js`'s relationship and buy-in plus the season's results: team
-  scorer, All-Conference, All-Region or All-American, GPA standing, and
-  discipline from dilemmas.
-- Outcomes:
-  - **Raise**, for a strong season with good buy-in: 10–30 points, up to full.
-  - **Hold.**
-  - **Cut**, DII only, rare, for a poor season and poor buy-in: −10 to −20.
-  - **Put on scholarship**: walk-on to 20–50% when they became a top-7
-    scorer. Clear `isWalkOn` and celebrate it in a pop-up ("Coach calls you in
-    after practice…").
-- DIII: academic aid holds if GPA standing ≥ C, and is cut by 10 below that.
-- Store `contract.aidHistory = [{ year, from, to, why }]` and show it on the
+### 5.1 The semester bill
+- `D.semesterBill(school)`: deterministic from a hash of the school id plus its
+  academics and prestige, in **$1,500–$4,000**. Higher academics and prestige
+  cost more. Being deterministic means nothing new has to be saved.
+- `contract.aidPct`: the scholarship pct, or the DIII academic `aidPct`, or 0
+  for a walk-on. Derive it from `contract.scholarship` when it's missing.
+  `setScholarship` keeps it in step.
+- **When:** the fall bill posts in college week 1 and the spring bill at
+  `CALENDAR.OFFSEASON_START` (week 16). The calendar is 21 weeks, and the
+  spring semester grades post at the rollover (`athleteweek.js` header).
+  Charge in college years only (`inCollege(gs)`), starting with the freshman
+  fall.
+- **Paying:** `owed = round(bill × (1 − aidPct/100), $10)`. Take it from the
+  wallet with `addMoney(gs, -x, 'School bill')`. If the wallet can't cover it,
+  take what's there (the wallet never goes below $0) and put the rest in
+  `ac.billOwed`. That starts the forced job (5.2).
+- **Telling the player:** a notice the week before ("Spring bill due next week:
+  about $1,040 after your 60% scholarship"), and a pop-up when it posts that
+  shows the bill, what aid covered and what you paid or owe. A full ride
+  gets a one-line note ("Your scholarship covers the whole bill.").
+- **Life screen (`js/ui/screens/athlife.js`):** a "School bill" tile showing the
+  next bill after aid and its week, and the amount owed if any. Bills appear in
+  the money breakdown as their own line.
+
+### 5.2 Part-time job: forced and optional
+One job system, `ac.job = { on, forced, since, pay }`.
+- **Pay:** $150–$250 a week, set once per school (town cost of living), and
+  deposited as 'Campus job'.
+- **Cost:** the job takes **20% of the weekly time budget** (Academics /
+  Running / Social in `athleteweek.js`), taken from the three shares in
+  proportion. So it lowers GPA (less study), development (less running) and
+  morale (less social) through the systems that already exist. It also adds
+  +1 fatigue a week. Show a "💼 Work 20%" segment in the time budget UI when
+  the job is on. Find how the shares are read; the cleanest hook is to scale
+  the three shares by 0.8 wherever their effects are computed.
+- **Forced:** it turns on automatically when `billOwed > 0`, and its pay goes to
+  `billOwed` first. It can't be turned off until the bill is paid. It turns off
+  by itself the week the bill is paid, with a short note ("Bill paid. You're
+  off the schedule."). A pop-up explains it the first time.
+- **Optional:** a "💼 Campus job" toggle on the Life screen, available any
+  college week. Pay goes to the wallet. During conference, regional and
+  national weeks, the toggle warns that the job costs training time.
+- **Balance targets** (checked in tests; tune pay and the share to hit them),
+  for a mid-cost school (about $2,600 a semester) with no NIL and the summer
+  plan set to train full-time:
+  - Full ride: never works.
+  - 60% scholarship: forced to work about 2–5 weeks a semester. A summer job
+    covers most of a year.
+  - Walk-on: forced to work about 8–12 weeks a semester, or about half that
+    with a summer job.
+  - A runner with an NIL contract at their level almost never needs the job.
+
+### 5.3 Summer plan (offseason)
+In the offseason (weeks 16–21, before summer training), the Life screen offers
+a **Summer plan** choice that applies to the coming summer development:
+| Plan | Pay | Effect |
+|---|---|---|
+| 🏃 Train full-time (default) | $0 | normal summer development |
+| 🧰 Summer job | about $2,000–$2,800 | summer development × 0.85 |
+| 👟 Coach youth running camps | about $1,200–$1,800 | summer development × 0.94, Leadership +1, small fame bump |
+- Pay arrives in instalments over the summer weeks, so it can clear
+  `billOwed` from the spring bill.
+- Apply the effect through `summerMod` (`athletelife.js` ≈ line 141). The
+  summer job and the 🏔️ altitude camp shop item can't both be picked (both take
+  the summer); camps and altitude can.
+
+### 5.4 Aid after signing (build on what exists)
+- Keep the current raises in `athletecoach.js`: the preseason `'aid'` promise,
+  the ask-for-a-raise interaction (+20) and NCAA All-America rewards. They now
+  save real money on the next bill. Say so in their result lines ("Your bill
+  drops to $780 a semester.").
+- Add a **yearly offseason aid review** that uses `setScholarship`, based on
+  coach relationship and buy-in plus the season's results: team scorer,
+  All-Conference, All-Region or All-American, GPA and discipline from
+  dilemmas.
+  - **Raise** 10–30 points for a strong season with good buy-in, up to the
+    division cap. **Hold** otherwise. **Cut** (DII only, rare) −10 to −20 for a
+    poor season and poor buy-in.
+  - **Put on scholarship:** a walk-on who became a top-7 scorer goes to 20–50%.
+    Clear `isWalkOn` and celebrate it in a pop-up ("Coach calls you in after
+    practice…").
+  - **DIII academic aid** follows your yearly GPA: 3.5 or better adds 10
+    points (up to 60%), 2.5–3.49 holds, and below 2.5 drops 10 points. Under
+    2.0 you're already academically ineligible to race (existing rule).
+  - **GPA in the athletic review (DI/DII):** a GPA under 2.5 blocks a raise
+    that year, and 3.5 or better adds a small tilt toward one.
+- Keep `contract.aidHistory = [{ year, from, to, why }]` and show it on the
   Life screen.
 
-### 5.3 Transfer portal
-`athleteportal.js` offers use the shared `scholarshipFor` and `offerTier`. The
-portal list shows the same Offer pill. Respect `targetDivisions` there too, so
-the player can only hear from divisions they're open to, with the same
-"open more divisions" control.
+### 5.5 Transfer portal
+`athleteportal.js` offers use the shared `scholarshipFor` and `offerTier`, and
+show the bill after aid at the new school. The portal list shows the same Offer
+pill. Respect `targetDivisions` there too, with the same "open more divisions"
+control. After a transfer, bills use the new school's `semesterBill`. Any
+`billOwed` carries over.
+
+### Not doing
+No weekly scholarship stipend, no student debt, no account holds, no family
+support, and the wallet never goes negative.
 
 ---
 
@@ -565,9 +644,9 @@ the player can only hear from divisions they're open to, with the same
   `contactsThisWeek` runs.
 - Old offers with no `offerHistory`, `aidPct` or `aidKind` work through
   `offerTier` without errors. Old DIII offers read as "Roster spot".
-- `contract.aidPct` missing is derived from `contract.scholarship`. `debt`
-  missing is 0. Debt only builds from the first semester after the update, with
-  no back-charging.
+- `contract.aidPct` missing is derived from `contract.scholarship`. `billOwed`
+  and `job` missing mean nothing owed and no job. Bills start with the first
+  semester after the update, with no back-charging for past semesters.
 - Run `tests/test-save-compaction.js` and `tests/test-save-pacing.js`. New
   default-valued fields should be left out of saves the same way existing ones
   are.
@@ -601,9 +680,21 @@ Use the Playwright plus `page.evaluate` pattern from
    heading), every row has an Offer cell, the filter chips change the row count,
    sorting by Offer works, Compare opens with two rows ticked, and there are no
    console errors at 1280 px and 390 px.
-9. **Phase 5:** debt builds by semester as cost × (1−aid), the offseason review
-   raises a strong walk-on to a scholarship, and the save round-trip keeps
-   debt, aid history and target divisions.
+9. **Phase 5:**
+   - Bills post in weeks 1 and 16 as `semesterBill × (1 − aid)`. A full ride
+     pays $0. DIII academic aid reduces the bill.
+   - A wallet that is short leaves `billOwed`, the forced job turns on and
+     can't be turned off, its pay clears the bill, and it turns itself off. The
+     wallet never goes below $0.
+   - With the job on, GPA, development and morale come out measurably lower
+     than an identical runner without it, over 6 weeks.
+   - The Phase 5.2 balance targets hold over at least 6 seeds per aid level.
+   - The summer job and camps pay and lower summer development by their
+     factors. The summer job and altitude camp can't both be picked.
+   - The offseason review puts a strong walk-on on scholarship, and the next
+     bill drops.
+   - The save round-trip keeps `billOwed`, `job`, the summer plan, aid history
+     and target divisions.
 10. **Old save:** load a save made before this work (strip the new fields from
     a fresh save) and play one week with no errors.
 
@@ -636,9 +727,11 @@ Use the Playwright plus `page.evaluate` pattern from
 | `js/ui/screens/athrecruit.js` | `programsCard`, filters, divisions control, compare modal, ask flow, pitch offer block, stat tiles |
 | `js/ui/screens/athlete.js` | recruitment summary card |
 | `js/engine/athleteportal.js` | shared `scholarshipFor` / `offerTier`, division respect |
-| `js/engine/athletelife.js`, `js/ui/screens/athlife.js` | debt, semester charges, Life tiles |
+| `js/engine/athletelife.js`, `js/ui/screens/athlife.js` | semester bill, forced and optional job, summer plan, Life tiles and toggles |
+| `js/engine/athleteweek.js` (+ its time-budget UI) | the job's 20% Work share and fatigue |
+| `js/data/constants.js` or `js/data/athletecareer.js` | `D.semesterBill`, job and summer-plan tunables |
 | `js/engine/athletecoach.js` or the offseason hook | yearly aid review |
-| `js/engine/athletegrad.js`, `js/engine/athletemilestones.js` | final debt, accomplishments |
+| `js/engine/athletemilestones.js` | optional accomplishments ("Walk-on to scholarship", "Never missed a bill") |
 | `css/main.css` | offer pill tones, division toggle state, compare modal, phone card tweaks |
 | `tests/test-athlete-recruit-divisions.js`, `tests/README.md`, `tests/test-athlete-phase2.js` | tests |
 | `README.md` | new version entry at the top (follow the "Version 16.7" style) |
@@ -651,5 +744,5 @@ Use the Playwright plus `page.evaluate` pattern from
 3. Phase 3 (the board and `offerTier`) → tests 5 and 8 (board part), plus
    screenshots.
 4. Phase 4 (ask, match, compare, news) → tests 6 and 7.
-5. Phase 5 (debt, aid review, portal) → tests 9 and 10.
+5. Phase 5 (bill, jobs, summer plan, aid review, portal) → tests 9 and 10.
 6. README entry, then `npm test`, and report any failures with their output.
