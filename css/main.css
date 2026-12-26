@@ -3194,3 +3194,4 @@ tr.me-row > td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .ac-exams { font-size: 13px; margin: 8px 0; }
 .ac-preset.disabled { opacity: 0.5; cursor: not-allowed; }
 .ac-item-hint { margin-top: 6px; }
+.screen-error-detail { white-space: pre-wrap; font-size: 11.5px; color: var(--text-dim); margin-top: 10px; max-height: 220px; overflow: auto; }

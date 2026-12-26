@@ -1293,7 +1293,41 @@
       if (obj.__migratedDivisions) {
         gs.logNews('🏛 Your dynasty has joined the new three-division NCAA: Division II and Division III programs now compete alongside you, with their own conferences, regionals, and championships. Your program, roster, and history carried over intact.');
       }
+      GameState.repairPlayerSeat(gs);
       return gs;
+    }
+
+    /*
+     * A coaching dynasty must point at a school and a coach that exist.
+     * If the player's school or coach went missing (a seat that a carousel,
+     * a promotion or a runner-to-coach hand-off left half-updated), rebuild the
+     * link from whichever side survived: the player's coach's school, or the
+     * school whose head or assistant seat holds the player's coach. Runs on
+     * every load; it changes nothing on a healthy save.
+     */
+    static repairPlayerSeat(gs) {
+      if (!gs || gs.playerRole === 'Athlete' || !gs.world) return false;
+      const schools = gs.world.schools || {};
+      const coaches = gs.world.coaches || {};
+      let coach = coaches[gs.playerCoachId];
+      if (!coach) {
+        coach = Object.values(coaches).find((c) => c && c.isPlayer) || null;
+        if (coach) gs.playerCoachId = coach.id;
+      }
+      if (schools[gs.playerSchoolId]) {
+        if (coach && coach.schoolId !== gs.playerSchoolId && !schools[coach.schoolId]) coach.schoolId = gs.playerSchoolId;
+        return false;
+      }
+      const seat = coach && Object.values(schools).find((s) => s.coachId === coach.id || s.assistantId === coach.id);
+      const school = (coach && schools[coach.schoolId]) || seat || null;
+      if (!school) return false;
+      gs.playerSchoolId = school.id;
+      if (coach) {
+        coach.schoolId = school.id;
+        if (school.coachId === coach.id) gs.playerRole = 'Head';
+        else if (school.assistantId === coach.id) gs.playerRole = 'Assistant';
+      }
+      return true;
     }
 
     /*
