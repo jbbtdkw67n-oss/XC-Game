@@ -37,12 +37,7 @@
     { key: 'prestigeVolatility',    type: 'slider', group: 'difficulty', label: 'Prestige volatility',     min: 0.5, max: 1.5, step: 0.05, def: 1 },
     { key: 'transferPressure',      type: 'slider', group: 'difficulty', label: 'Roster transfer pressure', min: 0.5, max: 2, step: 0.05, def: 1 },
     { key: 'theme',                 type: 'choice', group: 'display',    label: 'Theme', options: ['dark', 'light', 'system'], def: 'dark' },
-    { key: 'textScale',             type: 'slider', group: 'display',    label: 'Text size',               min: 0.85, max: 1.3, step: 0.05, def: 1 },
-    // The high school world (js/engine/hsworld.js): 'full' races every
-    // regular-season meet in the country (a quick results-only sim);
-    // 'championships' skips the regular-season meets that don't involve
-    // your runner or a followed school. Championships always run in full.
-    { key: 'hsWorld',               type: 'choice', group: 'world',      label: 'High school world', options: ['full', 'championships'], def: 'full' }
+    { key: 'textScale',             type: 'slider', group: 'display',    label: 'Text size',               min: 0.85, max: 1.3, step: 0.05, def: 1 }
   ];
   const BY_KEY = {};
   SCHEMA.forEach((s) => { BY_KEY[s.key] = s; });

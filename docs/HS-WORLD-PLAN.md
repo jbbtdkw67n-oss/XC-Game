@@ -1,5 +1,14 @@
 # High School World: implementation plan
 
+> **Shelved (December 2026).** The high school world was built and wired in
+> (commit ea88e85 on `claude/intelligent-dijkstra-7ls7qi`) and then taken
+> back out: it added about 25% to every week, 1-2 seconds to each new game
+> and about 5 MB to each save, for detail the game didn't need. The Athlete
+> Career senior season (js/engine/highschool.js) stays as it was. To bring
+> the world back, restore `js/engine/hsworld.js` and the wiring from that
+> commit. Kept from the work: NXN's slow, often muddy Portland course.
+
+
 Status: **Phase 0A in progress (save pacing and gzip built); the high school phases are not started.** This document covers a persistent
 high school cross country world: real schools and runners that last from year
 to year, team scores at every meet, rankings, titles and history. It also adds

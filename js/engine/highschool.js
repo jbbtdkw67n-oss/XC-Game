@@ -52,16 +52,6 @@
   const stateName = (st) => (D.STATE_NAMES && D.STATE_NAMES[st]) || st;
 
   function st(gs) { return gs && gs.athleteCareer && gs.athleteCareer.hs; }
-  // The high school world (js/engine/hsworld.js). A senior season built
-  // while the world exists (h.world) uses its schools, leagues, sectionals,
-  // underclassmen and fields; older seasons keep their own registry.
-  const HSW = () => window.XCD.engine.HSWorld;
-  function hasWorld(gs) { return !!(HSW() && gs && gs.hs && gs.hs.v); }
-  function worldOn(gs) {
-    if (!hasWorld(gs)) return false;
-    const h = st(gs);
-    return !h || h.skipped || !h.meets || !!h.world;
-  }
   function player(gs) {
     const id = gs.playerAthleteId;
     return (gs.world.recruits || {})[id] || (gs.world.athletes || {})[id] || null;
@@ -104,7 +94,6 @@
 
   function registry(gs, gender) {
     const h = st(gs);
-    if (worldOn(gs)) return worldRegistry(gs, gender || (h && h.gender) || 'M');
     if (!h) return null;
     const G = gender || h.gender;
     const key = `${gs.dynastyId}:${h.year}:${G}:${h.v || 1}`;
@@ -160,36 +149,8 @@
     return cache[G].reg;
   }
 
-  // The registry, read from the world: every school, its seniors of one
-  // gender, and each senior's school.
-  function worldRegistry(gs, G) {
-    const hw = gs.hs;
-    const key = `${gs.dynastyId}:w:${hw.ix || 0}:${gs.year}:${G}`;
-    if (cache[G] && cache[G].key === key) return cache[G].reg;
-    const W = HSW();
-    const byRec = {};
-    const recsBy = {};
-    Object.values(gs.world.recruits || {}).forEach((r) => {
-      if (r.gender !== G || r.source !== 'HS' || !r.hsSchoolId || r.hsRetired) return;
-      byRec[r.id] = r.hsSchoolId;
-      (recsBy[r.hsSchoolId] = recsBy[r.hsSchoolId] || []).push(r.id);
-    });
-    const schools = {};
-    Object.keys(hw.schools).forEach((sid) => {
-      const o = Object.assign({}, W.school(gs, sid));
-      o.recruits = (recsBy[sid] || []).sort();
-      o.fillerOnly = false;
-      schools[sid] = o;
-    });
-    const byState = {};
-    Object.keys(hw.byState).forEach((S) => { byState[S] = hw.byState[S].slice(); });
-    cache[G] = { key, reg: { schools, byRec, byState, gender: G, world: true } };
-    return cache[G].reg;
-  }
-
   function schoolInfo(gs, sid) {
     if (!isHsId(sid)) return undefined;
-    if (worldOn(gs)) return HSW().school(gs, sid);
     const h = st(gs);
     if (!h) return undefined;
     const reg = h.year === gs.year || h.year === gs.year - 1 ? safeRegistry(gs) : null;
@@ -254,24 +215,8 @@
     const school = reg && reg.schools[sid];
     if (!school) return [];
     const recs = school.recruits.map((id) => gs.world.recruits[id]).filter(Boolean);
-    const need = Math.max(0, HSD().ROSTER + 2 - recs.length);
-    const fill = reg.world ? worldFillers(gs, school, need, reg.gender) : fillers(gs, school, need, reg.gender);
+    const fill = fillers(gs, school, Math.max(0, HSD().ROSTER + 2 - recs.length), reg.gender);
     return recs.concat(fill);
-  }
-
-  // The world's made-up underclassmen, as full runners (stable all season).
-  function worldFillers(gs, school, count, G) {
-    const key = `${gs.dynastyId}:w:${gs.year}:${school.id}:${G}:${count}`;
-    if (fillerCache[key]) return fillerCache[key];
-    const W = HSW();
-    const out = W.roster(gs, school.id, G).filter((e) => e.uc).slice(0, count).map((e) => {
-      const a = W._expand(gs, e, G, 10);
-      a.hometownCity = school.city;
-      a.hometownState = school.state;
-      return a;
-    });
-    fillerCache[key] = out;
-    return out;
   }
 
   function isInjured(gs, id) { const h = st(gs); return !!(h && h.inj && h.inj[id] > 0); }
@@ -347,9 +292,7 @@
   function baseTime(gs, rating, gender, distanceM) {
     const h = st(gs);
     if (h && h.calib && !h.calib[gender]) h.calib[gender] = calibrate(gs, gender);
-    // Outside the senior season (world meets, coach mode) the world keeps
-    // the calibration, so it is worked out once a year, not every runner.
-    const c = (h && h.calib && h.calib[gender]) || (hasWorld(gs) ? HSW().calib(gs, gender) : calibrate(gs, gender));
+    const c = (h && h.calib && h.calib[gender]) || calibrate(gs, gender);
     // The very top of the class runs a little closer together than a
     // straight line predicts (prep 5K bests flatten out near 14 minutes).
     const r = rating > 70 ? 70 + (rating - 70) * 0.6 : rating;
@@ -408,8 +351,7 @@
       v: 1, year: gs.year, gender: rec.gender, state: meetState(rec.hometownState),
       region: H.nxnRegionFor(meetState(rec.hometownState)).key,
       schoolId: null, calib: {}, meets: {}, order: [], log: [], inj: {}, rest: {}, records: {},
-      teamNames: {}, status: { stage: 'season', state: null, nxr: null, nxn: null }, done: false,
-      world: hasWorld(gs)
+      teamNames: {}, status: { stage: 'season', state: null, nxr: null, nxn: null }, done: false
     };
     h.calib[rec.gender] = calibrate(gs, rec.gender);
     const reg = registry(gs);
@@ -422,18 +364,12 @@
     const near = (n) => nearest(gs, h.schoolId, allIds, n);
     const nearIn = (n) => nearest(gs, h.schoolId, inState, n);
     const leagueWord = H.LEAGUE_WORDS[hash(h.schoolId) % H.LEAGUE_WORDS.length];
-    // The league: the nearest in-state schools (the world's fixed league).
-    let league = [h.schoolId].concat(nearIn(Math.min(7, inState.length - 1)));
+    // The league: the nearest in-state schools.
+    const league = [h.schoolId].concat(nearIn(Math.min(7, inState.length - 1)));
     h.league = { name: `${leagueWord} League`, schools: league };
     // The sectional (state qualifier).
     const sectSize = Math.min(16, inState.length);
-    let sectional = [h.schoolId].concat(nearIn(sectSize - 1));
-    if (h.world) {
-      const lg = gs.hs.leagues[me.leagueId];
-      const sc = gs.hs.sects[me.sectionalId];
-      if (lg) { league = [h.schoolId].concat(lg.ids.filter((x) => x !== h.schoolId)); h.league = { name: lg.n, schools: league }; }
-      if (sc) sectional = [h.schoolId].concat(sc.ids.filter((x) => x !== h.schoolId));
-    }
+    const sectional = [h.schoolId].concat(nearIn(sectSize - 1));
     h.sectional = sectional;
 
     H.SCHEDULE.forEach((row) => {
@@ -475,8 +411,7 @@
         m.fieldSet = true;
       } else if (row.kind === 'regional') {
         const hostSid = sectional[hash('sect' + h.year) % sectional.length];
-        const secName = h.world && gs.hs.sects[me.sectionalId] ? gs.hs.sects[me.sectionalId].n : `${reg.schools[hostSid].city} Sectional`;
-        m = baseMeet(gs, h, w, 'regional', `${stateName(h.state)} Regional: ${secName}`, hostSid, courseFor(gs, 'regional', reg.schools[hostSid], rng));
+        m = baseMeet(gs, h, w, 'regional', `${stateName(h.state)} Regional: ${reg.schools[hostSid].city} Sectional`, hostSid, courseFor(gs, 'regional', reg.schools[hostSid], rng));
         m.field.teams = sectional.slice();
         m.fieldSet = true;
       } else if (row.kind === 'state') {
@@ -525,8 +460,6 @@
 
   /* ---------------- the field ---------------- */
   function entriesFor(gs, m, gender) {
-    // A world meet brings its own field (js/engine/hsworld.js).
-    if (m.world) return HSW() ? HSW().entriesFor(gs, m, gender) : [];
     const h = st(gs);
     if (!h) return [];
     const out = [];
@@ -827,28 +760,18 @@
       const stateIndiv = Math.min(Q.stateIndiv, Math.max(10, Math.round(n * 1.1)));
       const tMine = Utils.clamp(Math.round(stateTeams * S / n), 2, Q.regionalTeams);
       const iMine = Utils.clamp(Math.round(stateIndiv * S / n), 3, Q.regionalIndiv);
-      let teams = res.teamScores.slice(0, tMine).map((t) => t.schoolId);
-      let indiv = indivNotOn(res.finishers, teams).slice(0, iMine).map((f) => f.athleteId);
-      // The world: this sectional's qualifiers join every other sectional's.
-      const wm = h.world && HSW() ? HSW().importNow(gs, m) : null;
-      if (wm && wm.q) { teams = wm.q.teams.slice(); indiv = wm.q.indiv.slice(); }
-      res.teamScores.forEach((t) => { if (teams.includes(t.schoolId)) t.stateBid = true; });
+      const teams = res.teamScores.slice(0, tMine).map((t) => t.schoolId);
+      const indiv = indivNotOn(res.finishers, teams).slice(0, iMine).map((f) => f.athleteId);
+      res.teamScores.forEach((t, i) => { if (i < tMine) t.stateBid = true; });
       res.finishers.forEach((f) => { if (indiv.includes(f.athleteId)) f.stateIndividual = true; if (teams.includes(f.schoolId)) f.stateTeam = true; });
-      if (wm) {
-        // Every sectional in the state raced this week: the real field.
-        const q = HSW().stateQualifiers(gs, h.gender, h.state);
-        stateMeet.field.teams = q.teams.slice();
-        stateMeet.field.indiv = q.indiv.slice();
-      } else {
-        // The other sectionals send their best (by strength, with upsets).
-        const others = inState.filter((sid) => !m.field.teams.includes(sid));
-        const oTeams = strengthRank(others).slice(0, Math.max(0, stateTeams - teams.length));
-        const exclude = new Set(indiv);
-        const oIndiv = runnerRank(others.filter((sid) => !oTeams.includes(sid)), exclude).slice(0, Math.max(0, stateIndiv - indiv.length));
-        // Fillers that qualified individually race as individuals too.
-        stateMeet.field.teams = teams.concat(oTeams);
-        stateMeet.field.indiv = indiv.concat(oIndiv);
-      }
+      // The other sectionals send their best (by strength, with upsets).
+      const others = inState.filter((sid) => !m.field.teams.includes(sid));
+      const oTeams = strengthRank(others).slice(0, Math.max(0, stateTeams - teams.length));
+      const exclude = new Set(indiv);
+      const oIndiv = runnerRank(others.filter((sid) => !oTeams.includes(sid)), exclude).slice(0, Math.max(0, stateIndiv - indiv.length));
+      // Fillers that qualified individually race as individuals too.
+      stateMeet.field.teams = teams.concat(oTeams);
+      stateMeet.field.indiv = indiv.concat(oIndiv);
       stateMeet.fieldSet = true;
       const meIn = teams.includes(h.schoolId) || indiv.includes(gs.playerAthleteId);
       h.status.state = meIn ? (teams.includes(h.schoolId) ? 'team' : 'indiv') : 'out';
@@ -858,10 +781,8 @@
       // The state title changes hands: the winner of the race is champion.
       const champ = stateMeetAwards(gs, h.state, h.gender, res, m);
       if (champ && champ.athleteId !== gs.playerAthleteId) gs.logNews(`🏆 ${champ.name} wins the ${m.name}.`);
-      // Every other state crowns its champions the same weekend (in the
-      // world, those meets already ran this week).
-      const wState = h.world && HSW() ? HSW().importNow(gs, m) : null;
-      if (!wState) otherStateMeets(gs, rng);
+      // Every other state crowns its champions the same weekend.
+      otherStateMeets(gs, rng);
       h.status.stateResult = res.finishers.findIndex((f) => f.athleteId === gs.playerAthleteId) + 1 || null;
       // Nike Cross Regionals: the state's best teams and runners, plus the
       // region's other states (by strength).
@@ -881,24 +802,15 @@
       });
       nxr.field.teams = teams.slice(0, Q.nxrFieldTeams + 2);
       nxr.field.indiv = indiv;
-      if (wState) {
-        // The region's real state results.
-        const q = HSW().nxrFieldFor(gs, h.gender, h.region);
-        nxr.field.teams = q.teams.slice();
-        nxr.field.indiv = q.indiv.slice();
-      }
       nxr.fieldSet = true;
-      const onTeam = wState ? nxr.field.teams.includes(h.schoolId) : myTeams.includes(h.schoolId);
-      const meIn = onTeam || (wState ? nxr.field.indiv.includes(gs.playerAthleteId) : myIndiv.includes(gs.playerAthleteId));
-      h.status.nxr = meIn ? (onTeam ? 'team' : 'indiv') : 'out';
+      const meIn = myTeams.includes(h.schoolId) || myIndiv.includes(gs.playerAthleteId);
+      h.status.nxr = meIn ? (myTeams.includes(h.schoolId) ? 'team' : 'indiv') : 'out';
       if (h.status.state !== 'out') milestoneQual(gs, 'nxr', meIn, h.status.nxr, m);
       if (!meIn) nxnDecision(gs, false);
     } else if (m.hsKind === 'nxr') {
-      const wNxr = h.world && HSW() ? HSW().importNow(gs, m) : null;
       const w1 = res.finishers.find((f) => gs.world.recruits[f.athleteId]);
       const Legacy = window.XCD.engine.Legacy;
-      // (The world gives the NXR titles when it books the race.)
-      if (!wNxr && w1 && Legacy && Legacy.recordAccolade) Legacy.recordAccolade(gs.world.recruits[w1.athleteId], { year: h.year, division: null, conference: null, type: 'nxrChampion', label: m.name.replace('Nike Cross Regionals', 'NXR') + ' Champion', schoolId: null });
+      if (w1 && Legacy && Legacy.recordAccolade) Legacy.recordAccolade(gs.world.recruits[w1.athleteId], { year: h.year, division: null, conference: null, type: 'nxrChampion', label: m.name.replace('Nike Cross Regionals', 'NXR') + ' Champion', schoolId: null });
       const teams = res.teamScores.slice(0, Q.nxrTeams).map((t) => t.schoolId);
       const indiv = indivNotOn(res.finishers, teams).filter((f) => gs.world.recruits[f.athleteId]).slice(0, Q.nxrIndiv).map((f) => f.athleteId);
       res.teamScores.forEach((t, i) => { if (i < Q.nxrTeams) t.nationalsBid = 'auto'; });
@@ -929,14 +841,6 @@
       res.teamScores.forEach((t) => { if (atLarge.includes(t.schoolId)) t.nationalsBid = 'atlarge'; });
       nTeams = nTeams.concat(atLarge);
       nIndiv = nIndiv.filter((id) => !nTeams.includes(reg.byRec[id]));
-      if (wNxr) {
-        // All nine regionals raced this week: the real NXN field.
-        const q = HSW().nxnFieldFor(gs, h.gender);
-        nTeams = q.teams.slice();
-        nIndiv = q.indiv.slice();
-        res.teamScores.forEach((t, i) => { t.nationalsBid = i < Q.nxrTeams ? 'auto' : nTeams.includes(t.schoolId) ? 'atlarge' : undefined; if (!t.nationalsBid) delete t.nationalsBid; });
-        res.finishers.forEach((f) => { f.nationalsIndividual = nIndiv.includes(f.athleteId); });
-      }
       nxn.field.teams = nTeams;
       nxn.field.indiv = nIndiv;
       nxn.fieldSet = true;
@@ -945,7 +849,6 @@
       milestoneQual(gs, 'nxn', meIn, h.status.nxn, m);
       nxnDecision(gs, meIn);
     } else if (m.hsKind === 'nxn') {
-      if (h.world && HSW()) HSW().importNow(gs, m);
       const me = res.finishers.find((f) => f.athleteId === gs.playerAthleteId);
       const AR = window.XCD.engine.AthleteRecruiting;
       if (AR && me) {

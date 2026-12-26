@@ -26,7 +26,8 @@ Home Screen** — it installs as a full-screen, offline-capable app. See
   Nike Cross Regionals. Schedule (with the road to NXN), Roster and Recruit
   Rankings (national, state and regional ranks, filters by state, stars and
   source, plus **Find me**) work like the coach screens, with your runner
-  highlighted everywhere.
+  highlighted everywhere. NXN runs on Portland's slow December course, often
+  muddy, so sub-14 (boys) and sub-16 (girls) times are rare there.
 - **The state champion is whoever wins the state meet.** The title,
   accolade and profile badge move from the class generator's pick to the
   race winner.

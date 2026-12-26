@@ -457,9 +457,6 @@
       gs.recruiting.budgetLeft = school.budget.recruiting;
       window.XCD.engine.Recruiting.generateClass(gs, rng);
       window.XCD.engine.Recruiting.startNewWeek(gs);
-      // The high school world: permanent schools, the class placed at them,
-      // ten seasons of history.
-      GameState.ensureHsWorld(gs);
 
       // Team morale seeded from coach culture across the world.
       window.XCD.engine.Morale.init(gs);
@@ -522,8 +519,7 @@
       window.XCD.engine.Races.newSeason(gs, rng);
       window.XCD.engine.Rankings.compute(gs);
       gs.capturePreseasonRanks();
-      // The high school world, then the senior fall inside it.
-      GameState.ensureHsWorld(gs);
+      // The senior fall: a full high-school season before college.
       try { window.XCD.engine.HighSchool.build(gs); } catch (e) { gs.athleteCareer.hs = { skipped: true }; }
       gs.weeklyFlow = { trainingConfirmed: true, recruitingDone: true };
       gs.week1 = Object.assign(GameState.freshWeek1(), { progressionReviewed: true, rosterConfirmed: true, scheduleFinalized: true, staffConfirmed: true, setupConfirmed: true });
@@ -536,19 +532,6 @@
       return gs;
     }
 
-    // Build the high school world if the save has none (never fatal).
-    static ensureHsWorld(gs) {
-      const W = window.XCD.engine.HSWorld;
-      if (!W || !gs.world || !gs.world.recruits || !Object.keys(gs.world.recruits).length) return;
-      try { W.ensure(gs); } catch (e) { if (window.console) console.warn('HS world failed', e); gs.hs = null; }
-    }
-    // A world step that must never stop the week.
-    hsWorld(fn) {
-      const W = window.XCD.engine.HSWorld;
-      if (!W || !this.hs) return;
-      try { W[fn](this); } catch (e) { if (window.console) console.warn('HS world ' + fn + ' failed', e); }
-    }
-
     logNews(text) {
       this.newsLog.unshift({ year: this.year, week: this.week, text, id: Utils.generateId('news') });
       if (this.newsLog.length > 400) this.newsLog.length = 400;
@@ -556,14 +539,10 @@
 
     getSchool(id) {
       const s = this.world.schools[id];
-      if (s || typeof id !== 'string' || !id.startsWith('hs')) return s;
+      if (s || !this.athleteCareer || typeof id !== 'string' || !id.startsWith('hs')) return s;
       // Athlete Career: the high schools of the senior season.
       const HS = window.XCD.engine.HighSchool;
-      const a = this.athleteCareer && HS ? HS.schoolInfo(this, id) : undefined;
-      if (a) return a;
-      // The high school world, in every mode.
-      const W = window.XCD.engine.HSWorld;
-      return W && this.hs ? W.school(this, id) : undefined;
+      return HS ? HS.schoolInfo(this, id) : undefined;
     }
     getCoach(id) { return this.world.coaches[id]; }
     getAthlete(id) { return this.world.athletes[id]; }
@@ -703,12 +682,8 @@
       // Race day: every meet in the country runs this week's races.
       const meetBefore = this.season && this.season.playerMeetByWeek[this.week];
       window.XCD.engine.Races.processWeek(this, rng);
-      // The high school world races its week first, then the Athlete
-      // Career senior season (which drafts its next fields from the world),
-      // then the world books the senior season's race.
-      this.hsWorld('processWeek');
+      // Athlete Career: the senior high-school season races the same week.
       if (this.isAthlete() && window.XCD.engine.HighSchool) window.XCD.engine.HighSchool.processWeek(this);
-      this.hsWorld('afterWeek');
       this.lastPlayerMeetId = meetBefore ||
         (this.season && this.week === this.season.nationalWeek ? this.season.nationalsMeetId : null) ||
         this.lastPlayerMeetId;
@@ -957,12 +932,8 @@
       // 5) Budgets refresh, boosters reward success, AI programs build.
       window.XCD.engine.Finances.yearlyRefresh(this, rng);
 
-      // 5b) A brand-new national recruiting class appears. The high school
-      //     season closes into history first, then the new seniors are
-      //     placed at their schools.
-      this.hsWorld('onRollover');
+      // 5b) A brand-new national recruiting class appears.
       window.XCD.engine.Recruiting.resetForNewYear(this, rng);
-      this.hsWorld('onNewClass');
 
       // 6) Season development counters reset; stale training overrides clear.
       //    Every new season starts with a clean bill of health: the summer
@@ -1044,8 +1015,6 @@
         playerRole: this.playerRole,
         playerAthleteId: this.playerAthleteId || null,
         athleteCareer: this.athleteCareer || null,
-        // The high school world (js/engine/hsworld.js).
-        hs: this.hs ? SaveCodec.pack(this.hs) : null,
         year: this.year,
         week: this.week,
         newsLog: this.newsLog,
@@ -1268,8 +1237,6 @@
       gs.playerRole = obj.playerRole === 'Assistant' || obj.playerRole === 'Athlete' ? obj.playerRole : 'Head';
       gs.playerAthleteId = obj.playerAthleteId || null;
       gs.athleteCareer = obj.athleteCareer || null;
-      gs.hs = obj.hs ? (SaveCodec.isPacked(obj.hs) ? SaveCodec.unpack(obj.hs) : obj.hs) : null;
-      if (window.XCD.engine.HSWorld) window.XCD.engine.HSWorld.reset();
       if (gs.athleteCareer && window.XCD.engine.HighSchool) {
         try { window.XCD.engine.HighSchool.migrate(gs); } catch (e) { gs.athleteCareer.hs = { skipped: true }; }
       }
@@ -1295,14 +1262,6 @@
       }
       // Team morale: seed any school missing it (older saves / new field).
       window.XCD.engine.Morale.init(gs);
-
-      // The high school world, for a save from before it. Past Week 1 the
-      // season is already under way, so the world sits out until next fall
-      // (the season's state titles and NXN stand as they were).
-      if (!gs.hs) {
-        GameState.ensureHsWorld(gs);
-        if (gs.hs && gs.week > 1) gs.hs.live = false;
-      }
 
       // HS 5K PBs (Section 16): recruit classes saved before the feature get
       // deterministic PBs so the board is never blank mid-cycle.

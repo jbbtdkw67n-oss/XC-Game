@@ -64,7 +64,6 @@ const ASSETS = [
   './js/engine/athleterecruiting.js',
   './js/engine/athleteweek.js',
   './js/engine/highschool.js',
-  './js/engine/hsworld.js',
   './js/engine/athletemilestones.js',
   './js/engine/athleteraces.js',
   './js/engine/athletelife.js',
