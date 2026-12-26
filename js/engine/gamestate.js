@@ -1240,6 +1240,15 @@
       if (gs.athleteCareer && window.XCD.engine.HighSchool) {
         try { window.XCD.engine.HighSchool.migrate(gs); } catch (e) { gs.athleteCareer.hs = { skipped: true }; }
       }
+      // The runner who graduated before alumni kept their face gets it back
+      // (the graduation snapshot saved it).
+      const gradRunner = gs.athleteCareer && gs.athleteCareer.graduation && gs.athleteCareer.graduation.runner;
+      const gradLook = gradRunner && (gradRunner.appearance || (gs.athleteCareer.spec && gs.athleteCareer.spec.appearance));
+      if (gradLook && gradLook.skin !== undefined && gs.history) {
+        (gs.history.alumni || []).concat(gs.history.hallOfFame || []).forEach((rec) => {
+          if (rec && rec.athleteId === gradRunner.athleteId && !rec.appearance) rec.appearance = Object.assign({}, gradLook, { gender: rec.gender || gradRunner.gender });
+        });
+      }
       if (!gs.controlsTraining()) gs.weeklyFlow.trainingConfirmed = true;
       if (gs.week > WEEKS_PER_YEAR) gs.week = WEEKS_PER_YEAR;
       // A season built under a different calendar is rebuilt so every week

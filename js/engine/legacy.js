@@ -191,6 +191,9 @@
       gradYear: gameState.year,
       generational: !!athlete.generational,
       genProfile: athlete.genProfile || null,
+      // A built face (the Athlete Career runner) stays the same face on
+      // every profile after graduation; everyone else's is drawn from the name.
+      appearance: athlete.appearance && athlete.appearance.skin !== undefined ? Object.assign({}, athlete.appearance, { gender: athlete.gender }) : undefined,
       badges: Legacy.badgesFor(athlete),
       // The full career accolade ledger travels into the alumni record, so a
       // graduated athlete's profile still shows every division/conference honor.
