@@ -80,7 +80,7 @@ async function run() {
   ok(falls[5].nil > 10000, '5★ gets real NIL money: ' + falls[5].nil);
   ok(falls[5].offers >= 15 && falls[4].offers >= 8, 'top recruits collect many offers: ' + falls[5].offers + '/' + falls[4].offers);
   ok(new Set([...falls[4].divs, ...falls[2].divs, ...falls[1].divs]).size >= 2, 'contacts come from more than one division');
-  ok(falls[5].nxn && falls[5].nxn.invited && falls[5].nxn.place >= 1 && /\d+:\d\d/.test(falls[5].nxn.time), '5★ races NXN: ' + JSON.stringify(falls[5].nxn));
+  ok(falls[5].nxn && falls[5].nxn.invited && falls[5].nxn.place >= 1 && /\d+:\d\d/.test(falls[5].nxn.time), 'a 5★ earns NXN at Nike Cross Regionals: ' + JSON.stringify(falls[5].nxn));
   ok(!falls[2].nxn || !falls[2].nxn.invited, '2★ does not race NXN');
 
   // ---- 2) Top 5, visits, commit, decommit, signing (engine) ----
@@ -138,9 +138,12 @@ async function run() {
     const live = AR.liveOffers(g);
     out.noOfferCommit = AR.commit(g, ids.find((sid) => !st.schools[sid].offer) || 'x').ok;
     out.commit = AR.commit(g, live[0]).ok && g.world.recruits[g.playerAthleteId].committedTo === live[0] && st.top5[0] === live[0];
-    out.flip = AR.commit(g, live[1]).ok && st.committedTo === live[1] && st.decommits === 1;
-    out.decommit = AR.decommit(g).ok && st.decommits === 2 && !!st.schools[live[1]].pulled;
-    out.pulledCommit = AR.commit(g, live[1]).ok;
+    // Committing makes the other schools react, and some withdraw: flip to
+    // one that still has an offer on the table.
+    const flipTo = AR.liveOffers(g).find((sid) => sid !== live[0]);
+    out.flip = !!flipTo && AR.commit(g, flipTo).ok && st.committedTo === flipTo && st.decommits === 1;
+    out.decommit = !!flipTo && AR.decommit(g).ok && st.decommits === 2 && !!st.schools[flipTo].pulled;
+    out.pulledCommit = !!flipTo && AR.commit(g, flipTo).ok;
     // Signing Day: held until committed, then signed.
     while (g.week < X.data.RECRUITING.SIGNING_WEEK) g.advanceWeek();
     out.held = !!AC.blockingDecision(g);
@@ -258,7 +261,8 @@ async function run() {
       await page.click('#active-modal [data-modal-close]');
     }
     await page.click('#btn-advance-week');
-    await page.waitForTimeout(80);
+    // Result pop-ups open on timers (the NXN one 700 ms after the race final).
+    await page.waitForTimeout(1000);
   }
   // NXN is earned at Nike Cross Regionals now: no invitation, no result.
   const invited = await page.evaluate(() => { const n = window.XCD.engine.AthleteRecruiting.state(window.XCD.ui.state.game).nxn; return !!(n && n.invited); });
@@ -281,9 +285,9 @@ async function run() {
   await page.evaluate(() => window.XCD.ui.navigate('athrecruit'));
   await page.click('[data-commit]');
   await page.click('#do-commit');
-  // Committing shows how the other schools took it.
-  await page.waitForTimeout(150);
-  ok(await page.$('#active-modal .rx-list'), 'committing shows the schools\' reactions');
+  // Committing shows how the other schools took it (the pop-up opens a
+  // moment after the commit closes).
+  ok(await page.waitForSelector('#active-modal .rx-list', { timeout: 5000 }).catch(() => null), 'committing shows the schools\' reactions');
   await page.click('#active-modal [data-modal-close]').catch(() => {});
   await page.waitForTimeout(150);
   await page.click('#btn-advance-week');

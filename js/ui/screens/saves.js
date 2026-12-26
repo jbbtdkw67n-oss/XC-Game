@@ -99,7 +99,7 @@
     });
 
     container.querySelector('#btn-quit').addEventListener('click', async () => {
-      try { await SaveManager().autoSave(game); } catch (err) { /* best-effort */ }
+      try { await SaveManager().autoSave(game, { force: true }); } catch (err) { /* best-effort */ }
       UI.state.game = null;
       UI.renderShell();
     });

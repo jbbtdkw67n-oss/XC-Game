@@ -275,6 +275,54 @@
   // Importance at or above this marks the preference as a hidden motivation.
   AC.MOTIVATION_THRESHOLD = 70;
 
+  /* ---------------- College priorities (the creator's picks) ----------------
+   * The creator asks two plain questions instead of ten 0-100 sliders:
+   * where you want to go (near / far / doesn't matter), and your top three
+   * priorities, in order. They map onto the same preference values: the
+   * picks land at 95 / 85 / 75 (all of them become motivations), the rest
+   * keep their defaults, and a chosen direction sets Distance From Home.
+   */
+  AC.PRIORITY_PICKS = 3;
+  AC.PRIORITY_VALUES = [95, 85, 75];
+  AC.LOCATION_VALUE = 80; // Distance From Home when you chose near or far
+  // What each priority means for the schools you lean toward (plain words).
+  AC.PRIORITY_FIT = {
+    prestige: 'big-name programs', nil: 'schools with big NIL money', playingTime: 'teams where you race varsity right away',
+    development: 'coaches who develop runners', stability: 'staffs that stay put', culture: 'close, healthy teams',
+    facilities: 'the best facilities', championships: 'national title contenders', academics: 'strong academic schools'
+  };
+
+  /* ---------------- Quick-start templates ----------------
+   * One tap fills Talent, Style and College; everything stays editable.
+   * Every template fits the creation budget (tests check it).
+   */
+  AC.TEMPLATES = [
+    {
+      key: 'bluechip', icon: '🌟', label: 'Blue-Chip Star', desc: 'A top-1% recruit built to win the biggest races. Power programs fight over you.',
+      set: { stars: 5, potential: 88, devType: 'normal', running: ['bigmeet', 'kicker'], personality: ['competitive'], priorities: ['championships', 'prestige', 'nil'], locationDir: 'any' }
+    },
+    {
+      key: 'national', icon: '🎯', label: 'National Recruit', desc: 'A 4-star who contributes early and keeps climbing under good coaching.',
+      set: { stars: 4, potential: 84, devType: 'early', running: ['aerobic', 'consistent'], personality: ['hardworking', 'coachable'], priorities: ['development', 'championships', 'playingTime'], locationDir: 'any' }
+    },
+    {
+      key: 'underdog', icon: '🐺', label: 'Underdog', desc: 'Overlooked by the big schools, with a big ceiling and a chip on your shoulder.',
+      set: { stars: 2, potential: 84, devType: 'normal', running: ['mileage'], personality: ['hardworking', 'competitive'], priorities: ['playingTime', 'development', 'culture'], locationDir: 'any' }
+    },
+    {
+      key: 'latebloomer', icon: '🌱', label: 'Late Bloomer', desc: 'A solid 3-star who grows slowly at first, then takes off as an upperclassman.',
+      set: { stars: 3, potential: 90, devType: 'late', running: ['hills'], personality: ['hardworking', 'disciplined'], priorities: ['development', 'stability', 'playingTime'], locationDir: 'any' }
+    },
+    {
+      key: 'scholar', icon: '🎓', label: 'Scholar-Athlete', desc: 'Steady on the course and in the classroom. Grades open doors other runners can\'t.',
+      set: { stars: 3, potential: 78, devType: 'normal', running: ['consistent'], personality: ['academic', 'disciplined'], priorities: ['academics', 'culture', 'stability'], locationDir: 'near' }
+    },
+    {
+      key: 'homegrown', icon: '🏡', label: 'Hometown Hero', desc: 'The pride of your town. You want to stay close and lead a team you know.',
+      set: { stars: 3, potential: 80, devType: 'normal', running: ['aerobic'], personality: ['leader', 'social'], priorities: ['playingTime', 'culture', 'stability'], locationDir: 'near' }
+    }
+  ];
+
   /* ---------------- Majors ----------------
    * Difficulty 1 (lightest load) to 5 (heaviest). Harder majors need more
    * study hours each week to hold the same GPA (Phase 3), and some schools
@@ -301,9 +349,10 @@
   AC.majorInfo = (key) => AC.MAJORS.find((m) => m.key === key) || AC.MAJORS[0];
   AC.DIFFICULTY_LABELS = ['', 'Light', 'Manageable', 'Moderate', 'Demanding', 'Brutal'];
 
-  /* ---------------- Ratings the player can fine-tune ----------------
-   * After the star rating and tendencies set a base, the player shifts
-   * points between ratings (zero-sum, each within ±SHIFT_MAX of its base).
+  /* ---------------- Ratings ----------------
+   * The star rating and tendencies set these. The creator no longer offers
+   * hand shifts (spec.shifts stays empty), but the engine still honours
+   * shifts on older specs: zero-sum, each within ±SHIFT_MAX of its base.
    * Physical ratings are recalibrated to the star band when the game starts.
    */
   AC.PHYSICAL_RATINGS = [

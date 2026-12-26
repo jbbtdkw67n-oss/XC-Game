@@ -1,9 +1,10 @@
 // Athlete Career, Phase 1: foundation and athlete creation.
 // Verifies:
-//   - The main menu offers a New Athlete Career, and the creator walks all
-//     eight steps through the real UI (identity, look, talent, running,
-//     personality, ratings, recruiting, summary)
-//   - The creation budget: going over it disables Start, Sandbox lifts it,
+//   - The main menu offers a New Athlete Career, and the creator walks its
+//     tap-only flow through the real UI (quick start template, you, talent,
+//     style, college, review with Edit links); no sliders anywhere
+//   - Every quick-start template is a legal build
+//   - The creation budget: going over it disables Start, No limits lifts it,
 //     flaws refund points, conflicting tendencies can't be combined
 //   - The new game is an Athlete dynasty: no player school or coach, and the
 //     runner is a real recruit in the current class with the chosen star
@@ -33,7 +34,25 @@ async function run() {
 
   // ---- 1) The creator, through the UI ----
   await page.click('#btn-new-athlete');
+  // Quick Start: every template fits the budget and passes validation.
+  await page.waitForSelector('[data-template]');
+  const tplCheck = await page.evaluate(() => {
+    const AC = window.XCD.data.ATHLETE_CAREER, ENG = window.XCD.engine.AthleteCareer;
+    return AC.TEMPLATES.map((t) => {
+      const s = ENG.applyTemplate(ENG.defaultSpec(), t.key);
+      return { key: t.key, left: ENG.cost(s).left, errors: ENG.validate(s), prefs: s.prefs[t.set.priorities[0]] };
+    });
+  });
+  ok(tplCheck.length >= 4 && tplCheck.every((t) => t.left >= 0 && !t.errors.length && t.prefs === 95),
+    'every template must be a legal build with its first priority at 95: ' + JSON.stringify(tplCheck));
+  ok(!(await page.$('input[type="range"]')), 'the creator has no sliders');
+  // A template fills Talent, Style and College; then build from it.
+  await page.click('[data-template="latebloomer"]');
+
+  // You: name, team, hometown, major, look (all on one screen).
   await page.waitForSelector('#ac-first');
+  const stepText = await page.$eval('.acw-progress-text', (e) => e.textContent);
+  ok(/Step 1 of 4/.test(stepText), 'progress reads Step 1 of 4: ' + stepText);
   await page.fill('#ac-first', 'Maya');
   await page.fill('#ac-last', 'Okafor');
   await page.click('#ac-gender [data-g="W"]');
@@ -43,69 +62,119 @@ async function run() {
   const town = await page.$eval('#ac-town-picked', (s) => s.textContent);
   ok(/Boulder/.test(town) && /Colorado/.test(town), 'a hometown must be picked from the search results: ' + town);
   await page.selectOption('#ac-major', 'Engineering');
-  await page.click('#btn-next');
-  await page.waitForSelector('#ac-avatar-preview');
+  ok(!!(await page.$('#ac-avatar-preview')), 'the look builder is on the You screen');
+  const barName = await page.$eval('.acw-bb-name', (e) => e.textContent);
+  ok(/Maya Okafor/.test(barName), 'the build bar follows the name: ' + barName);
   await page.click('#btn-next');
 
-  // Talent: 5★ + Phenom + a high ceiling blows the budget.
+  // Talent: the template's values are filled in.
   await page.waitForSelector('[data-stars]');
+  const tplTalent = await page.evaluate(() => ({
+    star: document.querySelector('[data-stars].selected').dataset.stars,
+    pot: document.querySelector('#ac-pot-val').textContent,
+    dev: document.querySelector('[data-dev].selected').dataset.dev
+  }));
+  ok(tplTalent.star === '3' && tplTalent.pot === '90' && tplTalent.dev === 'late', 'the template fills Talent: ' + JSON.stringify(tplTalent));
+  // 5★ + Phenom + the top tier blows the budget.
   await page.click('[data-stars="5"]');
   await page.click('[data-dev="phenom"]');
-  await page.$eval('#ac-pot', (el) => { el.value = 99; el.dispatchEvent(new Event('input')); });
+  await page.click('[data-tier="95"]');
   const overText = await page.$eval('#ac-budget', (el) => el.className);
-  ok(/over/.test(overText), 'budget bar must flag an over-budget build: ' + overText);
+  ok(/over/.test(overText), 'build bar must flag an over-budget build: ' + overText);
   // Back down to a legal build: 4★, Late Bloomer, ceiling 78.
   await page.click('[data-stars="4"]');
   await page.click('[data-dev="late"]');
-  await page.$eval('#ac-pot', (el) => { el.value = 78; el.dispatchEvent(new Event('input')); });
+  await page.click('[data-tier="70"]');
+  let pot = await page.$eval('#ac-pot-val', (e) => e.textContent);
+  ok(pot === '70', 'a ceiling tier sets its floor: ' + pot);
+  // The − / + buttons pick an exact ceiling (70 → 79 → 78).
+  for (let i = 0; i < 9; i++) await page.click('#ac-pot-up');
+  await page.click('#ac-pot-dn');
+  pot = await page.$eval('#ac-pot-val', (e) => e.textContent);
+  ok(pot === '78', 'the − / + buttons set the potential: ' + pot);
+  // The buttons stop at the ends.
+  const potEnds = await page.evaluate(async () => {
+    const val = () => Number(document.querySelector('#ac-pot-val').textContent);
+    for (let i = 0; i < 40; i++) document.querySelector('#ac-pot-up').click();
+    const top = val();
+    for (let i = 0; i < 80; i++) document.querySelector('#ac-pot-dn').click();
+    const bottom = val();
+    return { top, bottom };
+  });
+  ok(potEnds.top === 99 && potEnds.bottom > 30 && potEnds.bottom < 78, 'the − / + buttons stop at the ends: ' + JSON.stringify(potEnds));
+  await page.click('[data-tier="70"]');
+  for (let i = 0; i < 8; i++) await page.click('#ac-pot-up');
+  pot = await page.$eval('#ac-pot-val', (e) => e.textContent);
+  ok(pot === '78', 'back to 78: ' + pot);
   await page.click('#btn-next');
 
-  // Running: a strength, a flaw (refund), and a conflict that stays locked.
+  // Style: running and personality on one screen. Start from the template's
+  // picks, then build our own.
   await page.waitForSelector('[data-tend="kicker"]');
+  const tplStyle = await page.$$eval('[data-tend].selected', (els) => els.map((e) => e.dataset.tend).sort());
+  ok(JSON.stringify(tplStyle) === JSON.stringify(['disciplined', 'hardworking', 'hills']), 'the template fills Style: ' + tplStyle);
+  await page.click('[data-tend="disciplined"]'); // remove
   await page.click('[data-tend="kicker"]');
-  await page.click('[data-tend="hills"]');
   await page.click('[data-tend="consistent"]');
   const inconsistentBlocked = await page.$eval('[data-tend="inconsistent"]', (el) => el.classList.contains('blocked'));
   ok(inconsistentBlocked, 'Inconsistent must be blocked once Consistent is picked');
   await page.click('[data-tend="inconsistent"]');
-  await page.click('#btn-next');
-
-  // Personality.
-  await page.waitForSelector('[data-tend="hardworking"]');
-  await page.click('[data-tend="hardworking"]');
   await page.click('[data-tend="rebellious"]');
   const coachableBlocked = await page.$eval('[data-tend="coachable"]', (el) => el.classList.contains('blocked'));
   ok(coachableBlocked, 'Coachable must be blocked by Rebellious');
+  const styleNow = await page.$$eval('[data-tend].selected', (els) => els.map((e) => e.dataset.tend).sort());
+  ok(JSON.stringify(styleNow) === JSON.stringify(['consistent', 'hardworking', 'hills', 'kicker', 'rebellious']), 'style picks: ' + styleNow);
   await page.click('#btn-next');
 
-  // Ratings: an unbalanced shift blocks Start until it's balanced.
-  await page.waitForSelector('[data-shift]');
-  await page.click('[data-shift="physical:speed:1"]');
-  await page.click('[data-shift="physical:speed:1"]');
-  await page.click('#btn-next');
-  await page.waitForSelector('[data-pref]');
-  await page.$eval('[data-pref="nil"]', (el) => { el.value = 90; el.dispatchEvent(new Event('input')); });
-  await page.$eval('[data-pref="location"]', (el) => { el.value = 80; el.dispatchEvent(new Event('input')); });
+  // College: near home, and NIL money as the top priority.
+  await page.waitForSelector('[data-prio]');
+  const tplPrio = await page.$$eval('[data-prio].selected', (els) => els.length);
+  ok(tplPrio === 3, 'the template fills three priorities: ' + tplPrio);
+  // Clear them, then pick NIL, Championships, Development in order.
+  for (const k of ['development', 'stability', 'playingTime']) await page.click(`[data-prio="${k}"]`);
+  for (const k of ['nil', 'championships', 'development']) await page.click(`[data-prio="${k}"]`);
+  await page.click('[data-prio="academics"]'); // a fourth is ignored
+  const ranks = await page.evaluate(() => [...document.querySelectorAll('[data-prio].selected')].map((e) => e.dataset.prio + ':' + e.querySelector('.acw-rank').textContent).sort());
+  ok(JSON.stringify(ranks) === JSON.stringify(['championships:2', 'development:3', 'nil:1']), 'priorities are ranked in tap order, three at most: ' + ranks);
   await page.click('[data-loc="near"]');
+  const lean = await page.$eval('#ac-lean', (e) => e.textContent);
+  ok(/NIL/.test(lean) && /near Boulder/.test(lean), 'the lean line explains the picks: ' + lean);
   await page.click('#btn-next');
+
+  // Review: Edit jumps back to a section and returns forward through the flow.
+  await page.waitForSelector('.wizard-summary-box');
+  await page.click('[data-edit="2"]');
+  await page.waitForSelector('[data-stars]');
+  ok((await page.$eval('#ac-pot-val', (e) => e.textContent)) === '78', 'Edit keeps the build');
+  for (let i = 0; i < 3; i++) await page.click('#btn-next');
+  await page.waitForSelector('.wizard-summary-box');
+  // Over budget blocks Start; No limits lifts it.
+  await page.click('[data-edit="2"]');
+  await page.waitForSelector('[data-stars]');
+  await page.click('[data-stars="5"]');
+  await page.click('[data-dev="phenom"]');
+  for (let i = 0; i < 3; i++) await page.click('#btn-next');
   await page.waitForSelector('.wizard-summary-box');
   let disabled = await page.$eval('#btn-next', (b) => b.disabled);
   const errs = await page.$$eval('.ac-errors div', (d) => d.map((x) => x.textContent));
-  ok(disabled && errs.some((e) => /balance|shift|zero/i.test(e)), 'unbalanced shifts must block Start: ' + JSON.stringify(errs));
-  // Go back and balance them.
-  for (let i = 0; i < 2; i++) await page.click('#btn-back');
-  await page.waitForSelector('[data-shift]');
-  await page.click('[data-shift="physical:stamina:-1"]');
-  await page.click('[data-shift="physical:stamina:-1"]');
-  await page.click('#btn-next');
-  await page.click('#btn-next');
+  ok(disabled && errs.length, 'an over-budget build must block Start: ' + JSON.stringify(errs));
+  await page.check('#ac-sandbox');
+  await page.waitForSelector('.wizard-summary-box');
+  disabled = await page.$eval('#btn-next', (b) => b.disabled);
+  ok(!disabled, 'No limits lifts the budget');
+  await page.uncheck('#ac-sandbox');
+  await page.click('[data-edit="2"]');
+  await page.waitForSelector('[data-stars]');
+  await page.click('[data-stars="4"]');
+  await page.click('[data-dev="late"]');
+  for (let i = 0; i < 3; i++) await page.click('#btn-next');
   await page.waitForSelector('.wizard-summary-box');
   disabled = await page.$eval('#btn-next', (b) => b.disabled);
   const errs2 = await page.$$eval('.ac-errors div', (d) => d.map((x) => x.textContent));
   ok(!disabled && !errs2.length, 'a legal build must enable Start: ' + JSON.stringify(errs2));
   const cost = await page.evaluate(() => {
     // The refund for Rebellious shows in the points breakdown.
-    return [...document.querySelectorAll('.wizard-summary-box div')].map((d) => d.textContent).find((t) => /Rebellious/.test(t)) || '';
+    return [...document.querySelectorAll('.acw-kv')].map((d) => d.textContent).find((t) => /Rebellious/.test(t)) || '';
   });
   ok(/−4/.test(cost), 'flaws must refund points in the breakdown: ' + cost);
   await page.click('#btn-next');
@@ -141,6 +210,9 @@ async function run() {
   ok(g1.state === 'CO' && g1.town, 'hometown kept');
   ok(g1.major === 'Engineering', 'major kept: ' + g1.major);
   ok(g1.app, 'appearance kept');
+  ok(g1.nilImp === 95, 'top priority sets NIL importance to 95: ' + g1.nilImp);
+  ok(['nil-money', 'title-chaser', 'project', 'homebody'].every((m) => (g1.motiv || []).includes(m)),
+    'priorities and staying near home become motivations: ' + g1.motiv);
   ok(g1.phase === 'recruiting', 'career phase is recruiting');
   ok(g1.rank > 0 && g1.rank <= 400, '4★ national rank in band: ' + g1.rank);
   ok(g1.hsPB > 0, 'runner has a high-school PB');

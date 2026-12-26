@@ -16,7 +16,7 @@
 //   - Decisions reach the Inbox; the state survives a save round-trip; the
 //     pop-up, My Runner decision card and the Life & NIL screen work
 const { chromium } = require('playwright');
-const { wireErrors, launchOpts, pinRandom } = require('./helpers');
+const { wireErrors, launchOpts, pinRandom, settlePopups } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -295,7 +295,11 @@ async function run() {
     await page.click('#active-modal [data-dresult-close]');
     ok(!(await page.$('.ac-decision')), 'the decision card clears once answered');
   }
+  // Pop-ups the week brought (race results, accomplishments) open on timers
+  // and chain; close them before using the shop.
+  await settlePopups(page);
   await page.evaluate(() => { window.XCD.data.ATHLETE_CAREER.DILEMMA_RATE = 0.36; window.XCD.ui.navigate('athlife'); });
+  await settlePopups(page);
   ok(await page.$('.ac-shop-item') && await page.$('.ac-ledger'), 'Life & NIL shows the shop and the ledger');
   const bal0 = await page.evaluate(() => window.XCD.engine.AthleteLife.summary(window.XCD.ui.state.game).balance);
   await page.click('[data-buy="spikes"]');

@@ -1,29 +1,35 @@
 /*
- * Athlete Career creator (Phase 1).
+ * Athlete Career creator.
  *
- * A guided, multi-step flow that builds the player's own runner:
+ * A short, tap-first flow that builds the player's own runner. No sliders:
+ * every choice is a tap.
  *
- *   1 Identity     name, dynasty name, gender, hometown, major
- *   2 Look         avatar builder (wears a team jersey)
- *   3 Talent       star rating, potential, development type, generational
- *   4 Running      running tendencies
- *   5 Personality  personality tendencies
- *   6 Ratings      fine-tune physical and mental ratings (zero-sum)
- *   7 Recruiting   what you look for in a school
- *   8 Summary      the full runner, the budget, and Start
+ *   Quick Start  pick a template (or build your own); it fills Talent,
+ *                Style and College, and everything stays editable
+ *   1 You        name, gender, hometown, major, and your look
+ *   2 Talent     star rating, potential (− / + or a ceiling tier),
+ *                development type, generational
+ *   3 Style      how you run and who you are (tendencies)
+ *   4 College    where you want to go, and your top three priorities
+ *   Review       the whole runner, an Edit link per section, and Start
  *
- * Every pick from Talent on is priced against the creation budget, shown
- * in a live bar with the Sandbox toggle (no budget). Engine rules live in
- * XCD.engine.AthleteCareer; this file only renders and collects.
+ * A build bar pinned at the top shows the runner as it takes shape: face,
+ * stars, starting overall → ceiling, and creation points left (with the
+ * No-limits switch). Engine rules live in XCD.engine.AthleteCareer; this
+ * file only renders and collects.
  *
  * UI.athleteWizard(root, opts, onComplete, onCancel)
  *   opts.initial  prefilled spec (back-navigation)
+ *   opts.step     screen to open on (0 = Quick Start)
  */
 (function () {
   const UI = window.XCD.ui;
   const Utils = window.XCD.core.Utils;
 
-  const STEPS = ['Identity', 'Look', 'Talent', 'Running', 'Personality', 'Ratings', 'Recruiting', 'Summary'];
+  // Screens in order. The numbered steps are the middle four.
+  const SCREENS = ['start', 'you', 'talent', 'style', 'college', 'review'];
+  const STEP_NAMES = { you: 'You', talent: 'Talent', style: 'Style', college: 'College' };
+  const NUMBERED = ['you', 'talent', 'style', 'college'];
 
   UI.athleteWizard = function (root, opts, onComplete, onCancel) {
     const D = window.XCD.data;
@@ -32,61 +38,78 @@
     const esc = Utils.escapeHtml;
 
     const spec = Object.assign(ENG.defaultSpec(), JSON.parse(JSON.stringify((opts && opts.initial) || {})));
-    spec.shifts = spec.shifts || { physical: {}, mental: {} };
-    spec.shifts.physical = spec.shifts.physical || {};
-    spec.shifts.mental = spec.shifts.mental || {};
-    let step = (opts && opts.step) || 0;
+    // Ratings are no longer hand-tuned: the build comes from stars and tendencies.
+    spec.shifts = { physical: {}, mental: {} };
+    if (!Array.isArray(spec.priorities)) spec.priorities = ENG.prioritiesFromPrefs(spec.prefs);
+    ENG.applyPriorities(spec);
+    let screen = Utils.clamp((opts && opts.step) || 0, 0, SCREENS.length - 1);
 
+    const stateName = (st) => (D.STATE_NAMES || {})[st] || st;
     const stateKeys = (D.US_TOWN_STATES || Object.keys(D.REAL_TOWNS || {})).slice().sort((a, b) =>
-      ((D.STATE_NAMES || {})[a] || a).localeCompare((D.STATE_NAMES || {})[b] || b));
+      stateName(a).localeCompare(stateName(b)));
     const townsFor = (st) => ((D.REAL_TOWNS || {})[st] || []).slice().sort();
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    const allTend = () => AC.RUNNING_TENDENCIES.concat(AC.PERSONALITY_TENDENCIES);
+    const tendLabel = (k) => (allTend().find((x) => x.key === k) || {}).label || k;
+    const prefDef = (k) => AC.RECRUITING_PREFS.find((p) => p.key === k) || {};
+    const face = (size) => UI.avatarSvg(Object.assign({}, spec.appearance, { gender: spec.gender }), { size, outfit: 'jersey' });
+    const potMinFor = () => Math.max(AC.POTENTIAL_MIN, ENG.previewRatings(spec).overall + 2);
+
+    const costTag = (pts) => {
+      if (!pts) return '<span class="ac-cost free">Free</span>';
+      return pts > 0 ? `<span class="ac-cost">${pts} pts</span>` : `<span class="ac-cost refund">+${-pts} pts back</span>`;
+    };
 
     /* ---------------- shared chrome ---------------- */
-    function stepDots() {
-      return `<div class="wizard-steps">
-        ${STEPS.map((s, i) => `
-          <span class="wizard-step ${i === step ? 'active' : i < step ? 'done' : ''}">${i < step ? '✓' : i + 1}<em>${s}</em></span>`).join('')}
-      </div>`;
-    }
-
-    function budgetBarHtml() {
-      const c = ENG.cost(spec);
-      const over = !spec.sandbox && c.left < 0;
-      const pct = Utils.clamp(c.spent / c.budget * 100, 0, 100);
+    function progressHtml() {
+      const name = SCREENS[screen];
+      const n = NUMBERED.indexOf(name);
+      if (n < 0) return '';
       return `
-        <div class="ac-budget ${over ? 'over' : ''} ${spec.sandbox ? 'sandbox' : ''}" id="ac-budget">
-          <div class="ac-budget-row">
-            <span class="ac-budget-label">Creation points</span>
-            <span class="ac-budget-val">${spec.sandbox ? `<b>Sandbox</b> · ${c.spent} used, no limit` : `<b>${c.spent}</b> / ${c.budget} · <b class="${over ? 'neg' : 'pos'}">${c.left}</b> left`}</span>
-            <label class="ac-sandbox" title="Sandbox ignores the creation budget: build anyone you like.">
-              <input type="checkbox" id="ac-sandbox" ${spec.sandbox ? 'checked' : ''}> Sandbox
-            </label>
-          </div>
-          ${spec.sandbox ? '' : `<div class="ac-budget-meter"><span style="width:${pct}%"></span></div>`}
+        <div class="acw-progress" aria-label="Step ${n + 1} of ${NUMBERED.length}">
+          <div class="acw-progress-text">Step ${n + 1} of ${NUMBERED.length} · <b>${STEP_NAMES[name]}</b></div>
+          <div class="acw-progress-bar">${NUMBERED.map((_, i) => `<span class="${i <= n ? 'on' : ''}"></span>`).join('')}</div>
         </div>`;
     }
 
-    function refreshBudget() {
-      const el = root.querySelector('#ac-budget');
-      if (!el) return;
-      el.outerHTML = budgetBarHtml();
-      wireSandbox();
+    // The runner as it takes shape, pinned at the top of every screen after
+    // Quick Start.
+    function buildBarHtml() {
+      const eff = ENG.effective(spec);
+      const prev = ENG.previewRatings(spec);
+      const c = ENG.cost(spec);
+      const over = !spec.sandbox && c.left < 0;
+      return `
+        <div class="acw-buildbar ${over ? 'over' : ''}" id="ac-budget">
+          <div class="acw-bb-face">${face(40)}</div>
+          <div class="acw-bb-main">
+            <div class="acw-bb-name">${esc(spec.first || 'Your')} ${esc(spec.last || 'Runner')}${spec.generational ? ' ⭐' : ''}</div>
+            <div class="acw-bb-line"><span class="acw-stars">${'★'.repeat(eff.stars)}<span class="ac-dim">${'★'.repeat(5 - eff.stars)}</span></span> <span class="acw-bb-ovr">OVR <b>${prev.overall}</b> · Ceiling <b>${eff.potential}</b></span></div>
+          </div>
+          <div class="acw-bb-pts">
+            ${spec.sandbox
+              ? '<div class="acw-bb-ptsval"><b>No limits</b></div>'
+              : `<div class="acw-bb-ptsval"><b class="${over ? 'neg' : 'pos'}">${c.left}</b> pts left</div>`}
+            <label class="ac-sandbox" title="No limits ignores the creation points: build anyone you like.">
+              <input type="checkbox" id="ac-sandbox" ${spec.sandbox ? 'checked' : ''}> No limits
+            </label>
+          </div>
+        </div>`;
     }
 
     function wireSandbox() {
       const box = root.querySelector('#ac-sandbox');
-      if (box) box.addEventListener('change', () => { spec.sandbox = box.checked; refreshBudget(); });
+      if (box) box.addEventListener('change', () => { spec.sandbox = box.checked; render(true); });
     }
 
-    // Re-drawing the same step (a click inside it) keeps the scroll position
-    // and skips the panel's entrance animation; a new step starts at the top.
-    let paintedStep = -1;
-    function frame(title, tagline, bodyHtml, { nextLabel = 'Next →', budget = false } = {}) {
-      const same = paintedStep === step;
+    // Re-drawing the same screen (a tap inside it) keeps the scroll position
+    // and skips the entrance animation; a new screen starts at the top.
+    let painted = -1;
+    function frame(title, tagline, bodyHtml, { nextLabel = 'Next →', bar = true, backLabel = '← Back' } = {}) {
+      const same = painted === screen;
       const old = root.querySelector('#menu-root');
       const keep = same && old ? old.scrollTop : 0;
-      paintedStep = step;
+      painted = screen;
       if (keep) {
         queueMicrotask(() => {
           const el = root.querySelector('#menu-root');
@@ -95,100 +118,193 @@
       }
       return `
         <div id="menu-root">
-          <div class="menu-panel" style="width:min(760px,96vw);${same ? ' animation:none;' : ''}">
-            <h1 style="font-size:22px;">${title}</h1>
+          <div class="menu-panel acw-panel" style="width:min(760px,96vw);${same ? ' animation:none;' : ''}">
+            ${bar ? buildBarHtml() : ''}
+            ${progressHtml()}
+            <h1 class="acw-title">${title}</h1>
             <p class="tagline">${tagline}</p>
-            ${stepDots()}
-            ${budget ? budgetBarHtml() : ''}
             ${bodyHtml}
-            <div style="display:flex; gap:10px; margin-top:16px;">
-              <button class="btn" id="btn-back">← Back</button>
-              <button class="btn primary" id="btn-next" style="flex:1;">${nextLabel}</button>
+            <div class="acw-nav">
+              <button class="btn" id="btn-back">${backLabel}</button>
+              ${nextLabel ? `<button class="btn primary" id="btn-next">${nextLabel}</button>` : ''}
             </div>
           </div>
         </div>`;
     }
 
+    function go(to) {
+      screen = Utils.clamp(to, 0, SCREENS.length - 1);
+      render();
+    }
+
     function wireNav(collect) {
       root.querySelector('#btn-back').addEventListener('click', () => {
         if (collect) collect();
-        if (step === 0) { if (onCancel) onCancel(spec); return; }
-        step -= 1;
-        render();
+        if (screen === 0) { if (onCancel) onCancel(spec); return; }
+        go(screen - 1);
       });
-      root.querySelector('#btn-next').addEventListener('click', () => {
+      const next = root.querySelector('#btn-next');
+      if (next) next.addEventListener('click', () => {
         if (collect) collect();
-        if (step === STEPS.length - 1) {
+        if (SCREENS[screen] === 'review') {
           if (ENG.validate(spec).length) return;
           onComplete(spec);
           return;
         }
-        step += 1;
-        render();
+        go(screen + 1);
       });
       wireSandbox();
     }
 
-    const costTag = (pts) => {
-      if (!pts) return '<span class="ac-cost free">Free</span>';
-      return pts > 0 ? `<span class="ac-cost">${pts} pts</span>` : `<span class="ac-cost refund">Refunds ${-pts}</span>`;
-    };
-
-    /* ---------------- 1: Identity ---------------- */
-    function renderIdentity() {
+    /* ---------------- Quick Start ---------------- */
+    function renderStart() {
+      const card = (t) => {
+        const probe = ENG.applyTemplate(JSON.parse(JSON.stringify(spec)), t.key);
+        const c = ENG.cost(probe);
+        const v = t.set;
+        return `
+            <button type="button" class="acw-template ${spec.template === t.key ? 'selected' : ''}" data-template="${t.key}">
+              <span class="acw-t-icon">${t.icon}</span>
+              <span class="acw-t-body">
+                <span class="acw-t-name">${esc(t.label)}</span>
+                <span class="acw-t-desc">${esc(t.desc)}</span>
+                <span class="acw-t-chips">
+                  <span>${'★'.repeat(v.stars)}</span>
+                  <span>Ceiling ${v.potential}</span>
+                  <span>${esc(AC.devType(v.devType).label)}</span>
+                  ${[...v.running, ...v.personality].map((k) => `<span>${esc(tendLabel(k))}</span>`).join('')}
+                  <span class="acw-t-pts">${c.spent} of ${c.budget} pts</span>
+                </span>
+              </span>
+            </button>`;
+      };
       root.innerHTML = frame(
         'Create Your <span>Runner</span>',
-        'Athlete Career: start as a high-school senior, choose your college, and build a career that leads into coaching.',
+        'Start as a high-school senior, pick your college, and build a career that leads into coaching. Choose a starting point: you can change anything after.',
+        `
+        <div class="acw-templates">
+          ${(AC.TEMPLATES || []).map(card).join('')}
+          <button type="button" class="acw-template acw-custom ${spec.template === 'custom' ? 'selected' : ''}" data-template="custom">
+            <span class="acw-t-icon">🛠️</span>
+            <span class="acw-t-body">
+              <span class="acw-t-name">Build My Own</span>
+              <span class="acw-t-desc">Start from a plain 3-star runner and choose everything yourself.</span>
+            </span>
+          </button>
+        </div>`,
+        { nextLabel: null, bar: false, backLabel: '← Back' }
+      );
+      root.querySelectorAll('[data-template]').forEach((b) => b.addEventListener('click', () => {
+        const key = b.dataset.template;
+        if (key === 'custom') {
+          const d = ENG.defaultSpec();
+          Object.assign(spec, { stars: d.stars, potential: d.potential, devType: d.devType, generational: false, running: [], personality: [], priorities: [], locationDir: 'any', template: 'custom' });
+          ENG.applyPriorities(spec);
+        } else {
+          ENG.applyTemplate(spec, key);
+        }
+        go(1);
+      }));
+      wireNav(null);
+    }
+
+    /* ---------------- 1: You ---------------- */
+    function renderYou() {
+      const AV = UI.AVATAR;
+      const app = spec.appearance;
+      app.gender = spec.gender;
+      if (spec.gender === 'W') app.beard = 0;
+      if (app.glasses === undefined) app.glasses = false;
+      if (app.expression === undefined) app.expression = 0;
+      const male = spec.gender !== 'W';
+      const SKIN_NAMES = ['Fair', 'Light', 'Light Tan', 'Tan', 'Medium', 'Medium Brown', 'Brown', 'Deep'];
+      const styleNames = AV.HAIR_STYLE_NAMES[male ? 'M' : 'W'];
+      const look = (a, size) => UI.avatarSvg(a, { size, outfit: 'jersey' });
+      const swatches = (key, colors, names) => `
+        <div class="av-swatches" role="radiogroup">
+          ${colors.map((c, i) => `<button type="button" class="av-swatch ${app[key] === i ? 'selected' : ''}" data-app="${key}" data-v="${i}" style="background:${c};" title="${names ? names[i] : ''}" aria-label="${names ? names[i] : key + ' ' + (i + 1)}"></button>`).join('')}
+        </div>`;
+      const thumbs = (key, names) => `
+        <div class="av-thumbs" role="radiogroup">
+          ${names.map((n, i) => `<button type="button" class="av-thumb ${app[key] === i ? 'selected' : ''}" data-app="${key}" data-v="${i}" aria-label="${n}">
+            <span data-thumb="${key}:${i}">${look(Object.assign({}, app, { [key]: i }), 46)}</span><em>${n}</em></button>`).join('')}
+        </div>`;
+      const group = (label, body) => `<div class="av-group"><div class="av-group-head"><span>${label}</span></div>${body}</div>`;
+
+      root.innerHTML = frame(
+        'About <span>You</span>',
+        'Who you are and where you\'re from. Where you grew up shapes who recruits you.',
         `
         <div class="grid cols-2">
-          <div class="field"><label class="name-label">First Name <button type="button" class="btn" id="rand-name" title="Random name">🎲 Random Name</button></label><input id="ac-first" value="${esc(spec.first)}" maxlength="20"></div>
-          <div class="field"><label class="name-label">Last Name</label><input id="ac-last" value="${esc(spec.last)}" maxlength="20"></div>
+          <div class="field"><label class="name-label">First Name <button type="button" class="btn" id="rand-name" title="Random name">🎲 Random</button></label><input id="ac-first" value="${esc(spec.first)}" maxlength="20" autocomplete="off"></div>
+          <div class="field"><label class="name-label">Last Name</label><input id="ac-last" value="${esc(spec.last)}" maxlength="20" autocomplete="off"></div>
         </div>
-        <div class="field"><label>Dynasty Name</label><input id="ac-dyn" value="${esc(spec.dynName)}" placeholder="e.g. The ${esc(spec.last || 'Reyes')} Story" maxlength="40"></div>
         <div class="field">
-          <label>Gender <span style="color:var(--text-faint); font-weight:400;">— you race on the ${spec.gender === 'W' ? "women's" : "men's"} team</span></label>
+          <label>Team</label>
           <div class="pill-tabs" id="ac-gender">
             <button type="button" data-g="M" class="${spec.gender !== 'W' ? 'active' : ''}">Men's</button>
             <button type="button" data-g="W" class="${spec.gender === 'W' ? 'active' : ''}">Women's</button>
           </div>
         </div>
         <div class="field ac-town-field">
-          <label>Hometown <span style="color:var(--text-faint); font-weight:400;">— ${(D.townCount ? D.townCount() : 0).toLocaleString()} US cities and towns</span> <button type="button" class="btn" id="rand-town" style="padding:1px 8px; font-size:11px;" title="Random hometown">🎲</button></label>
-          <div class="ac-town-picked" id="ac-town-picked">${spec.hometownCity ? `📍 <b>${esc(spec.hometownCity)}</b>, ${esc((D.STATE_NAMES || {})[spec.hometownState] || spec.hometownState)}` : 'No hometown picked yet'}</div>
+          <label>Hometown <button type="button" class="btn" id="rand-town" style="padding:1px 8px; font-size:11px;" title="Random hometown">🎲</button></label>
+          <div class="ac-town-picked" id="ac-town-picked">${spec.hometownCity ? `📍 <b>${esc(spec.hometownCity)}</b>, ${esc(stateName(spec.hometownState))}` : 'No hometown picked yet'}</div>
           <input id="ac-town-search" type="search" inputmode="search" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search"
-            placeholder="Type your town: e.g. “spr”, “Springfield, IL”, “Boise”" aria-label="Search for your hometown" aria-controls="ac-town-results">
+            placeholder="Type your town: “Boise”, “Springfield, IL”" aria-label="Search for your hometown" aria-controls="ac-town-results">
           <div class="ac-town-results" id="ac-town-results" role="listbox" aria-label="Matching towns"></div>
+          <div class="ac-note">${(D.townCount ? D.townCount() : 0).toLocaleString()} US cities and towns. Nearby programs recruit you hardest.</div>
         </div>
-        <div class="ac-note">Where you're from shapes your recruitment: nearby programs recruit you hardest, and your recruiting preferences decide whether home is a pull or a push.</div>
-        <div class="field" style="margin-top:10px;">
+        <div class="field">
           <label>Intended Major</label>
-          <select id="ac-major">${AC.MAJORS.map((m) => `<option value="${m.key}" ${m.key === spec.major ? 'selected' : ''}>${esc(m.key)} — ${AC.DIFFICULTY_LABELS[m.difficulty]} workload</option>`).join('')}</select>
-          <div class="ac-note">Harder majors need more study hours each week to keep your GPA up, and you need a 2.0 every semester to stay eligible to race.</div>
+          <select id="ac-major">${AC.MAJORS.map((m) => `<option value="${m.key}" ${m.key === spec.major ? 'selected' : ''}>${esc(m.key)} (${AC.DIFFICULTY_LABELS[m.difficulty].toLowerCase()} workload)</option>`).join('')}</select>
+          <div class="ac-note">Harder majors take more study time to keep your GPA up. You need a 2.0 every semester to race.</div>
+        </div>
+
+        ${UI.sectionLabel('Your Look')}
+        <div class="avatar-builder">
+          <div class="av-stage">
+            <div id="ac-avatar-preview">${look(app, 132)}</div>
+            <button type="button" class="btn" id="rand-avatar" style="margin-top:10px;">🎲 Randomize</button>
+          </div>
+          <div class="av-options">
+            ${group('Skin', swatches('skin', AV.SKIN_TONES, SKIN_NAMES))}
+            ${group('Hair Color', swatches('hair', AV.HAIR_COLORS, AV.HAIR_COLOR_NAMES))}
+            ${group('Hair Style', thumbs('hairStyle', styleNames))}
+            ${group('Expression', thumbs('expression', AV.EXPRESSION_NAMES))}
+            ${male ? group('Facial Hair', thumbs('beard', AV.BEARD_NAMES)) : ''}
+            ${group('Glasses', `<div class="pill-tabs">
+              <button type="button" data-app="glasses" data-v="0" class="${app.glasses ? '' : 'active'}">None</button>
+              <button type="button" data-app="glasses" data-v="1" class="${app.glasses ? 'active' : ''}">Glasses</button></div>`)}
+          </div>
         </div>`,
-        { nextLabel: 'Next: Your Look →' }
+        { nextLabel: 'Next: Talent →' }
       );
 
       const collect = () => {
         spec.first = root.querySelector('#ac-first').value.trim();
         spec.last = root.querySelector('#ac-last').value.trim();
-        spec.dynName = root.querySelector('#ac-dyn').value.trim();
         spec.major = root.querySelector('#ac-major').value;
       };
+      ['#ac-first', '#ac-last'].forEach((sel) => root.querySelector(sel).addEventListener('input', () => {
+        collect();
+        const n = root.querySelector('.acw-bb-name');
+        if (n) n.textContent = `${spec.first || 'Your'} ${spec.last || 'Runner'}${spec.generational ? ' ⭐' : ''}`;
+      }));
       root.querySelectorAll('#ac-gender [data-g]').forEach((b) => b.addEventListener('click', () => {
         collect();
         spec.gender = b.dataset.g;
         spec.appearance.gender = spec.gender;
         if (spec.gender === 'W') spec.appearance.beard = 0;
-        renderIdentity();
+        render(true);
       }));
       root.querySelector('#rand-name').addEventListener('click', () => {
         root.querySelector('#ac-first').value = pick(spec.gender === 'W' ? D.FIRST_NAMES_W : D.FIRST_NAMES_M);
         root.querySelector('#ac-last').value = pick(D.LAST_NAMES);
+        root.querySelector('#ac-first').dispatchEvent(new Event('input'));
       });
       // Hometown search: type a few letters, tap a match.
       const searchEl = root.querySelector('#ac-town-search');
       const resultsEl = root.querySelector('#ac-town-results');
-      const stateName = (st) => (D.STATE_NAMES || {})[st] || st;
       const pickTown = (city, st) => {
         spec.hometownCity = city;
         spec.hometownState = st;
@@ -217,61 +333,15 @@
         const list = D.townsFor ? D.townsFor(st).slice(0, 120) : townsFor(st).map((n) => ({ name: n }));
         pickTown(pick(list).name, st);
       });
-      wireNav(collect);
-    }
 
-    /* ---------------- 2: Look ---------------- */
-    function renderLook() {
-      const AV = UI.AVATAR;
-      const app = spec.appearance;
-      app.gender = spec.gender;
-      if (spec.gender === 'W') app.beard = 0;
-      if (app.glasses === undefined) app.glasses = false;
-      if (app.expression === undefined) app.expression = 0;
-      const male = spec.gender !== 'W';
-      const SKIN_NAMES = ['Fair', 'Light', 'Light Tan', 'Tan', 'Medium', 'Medium Brown', 'Brown', 'Deep'];
-      const styleNames = AV.HAIR_STYLE_NAMES[spec.gender === 'W' ? 'W' : 'M'];
-      const face = (a, size) => UI.avatarSvg(a, { size, outfit: 'jersey' });
-      const swatches = (key, colors, names) => `
-        <div class="av-swatches" role="radiogroup">
-          ${colors.map((c, i) => `<button type="button" class="av-swatch ${app[key] === i ? 'selected' : ''}" data-app="${key}" data-v="${i}" style="background:${c};" title="${names ? names[i] : ''}" aria-label="${names ? names[i] : key + ' ' + (i + 1)}"></button>`).join('')}
-        </div>`;
-      const thumbs = (key, names) => `
-        <div class="av-thumbs" role="radiogroup">
-          ${names.map((n, i) => `<button type="button" class="av-thumb ${app[key] === i ? 'selected' : ''}" data-app="${key}" data-v="${i}" aria-label="${n}">
-            <span data-thumb="${key}:${i}">${face(Object.assign({}, app, { [key]: i }), 46)}</span><em>${n}</em></button>`).join('')}
-        </div>`;
-      const group = (label, body) => `<div class="av-group"><div class="av-group-head"><span>${label}</span></div>${body}</div>`;
-
-      root.innerHTML = frame(
-        'Your <span>Look</span>',
-        'This face follows your whole career: every result, every profile, and later the coaching office.',
-        `
-        <div class="avatar-builder">
-          <div class="av-stage">
-            <div id="ac-avatar-preview">${face(app, 148)}</div>
-            <div class="av-name">${esc(spec.first)} ${esc(spec.last)}</div>
-            <div class="av-role">High-school senior · ${esc(spec.hometownCity)}, ${esc(spec.hometownState)}</div>
-            <button type="button" class="btn" id="rand-avatar" style="margin-top:10px;">🎲 Randomize</button>
-          </div>
-          <div class="av-options">
-            ${group('Skin', swatches('skin', AV.SKIN_TONES, SKIN_NAMES))}
-            ${group('Hair Color', swatches('hair', AV.HAIR_COLORS, AV.HAIR_COLOR_NAMES))}
-            ${group('Hair Style', thumbs('hairStyle', styleNames))}
-            ${group('Expression', thumbs('expression', AV.EXPRESSION_NAMES))}
-            ${male ? group('Facial Hair', thumbs('beard', AV.BEARD_NAMES)) : ''}
-            ${group('Glasses', `<div class="pill-tabs">
-              <button type="button" data-app="glasses" data-v="0" class="${app.glasses ? '' : 'active'}">None</button>
-              <button type="button" data-app="glasses" data-v="1" class="${app.glasses ? 'active' : ''}">Glasses</button></div>`)}
-          </div>
-        </div>`,
-        { nextLabel: 'Next: Talent →' }
-      );
+      // Look: every tap redraws the preview, the thumbnails and the build bar face.
       const sync = () => {
-        root.querySelector('#ac-avatar-preview').innerHTML = face(app, 148);
+        root.querySelector('#ac-avatar-preview').innerHTML = look(app, 132);
+        const bf = root.querySelector('.acw-bb-face');
+        if (bf) bf.innerHTML = face(40);
         root.querySelectorAll('[data-thumb]').forEach((el) => {
           const [key, v] = el.dataset.thumb.split(':');
-          el.innerHTML = face(Object.assign({}, app, { [key]: Number(v) }), 46);
+          el.innerHTML = look(Object.assign({}, app, { [key]: Number(v) }), 46);
         });
         root.querySelectorAll('[data-app]').forEach((btn) => {
           const key = btn.dataset.app;
@@ -293,285 +363,283 @@
         app.expression = Math.floor(Math.random() * AV.EXPRESSION_NAMES.length);
         sync();
       });
-      wireNav(null);
+      wireNav(collect);
     }
 
-    /* ---------------- 3: Talent ---------------- */
+    /* ---------------- 2: Talent ---------------- */
     function renderTalent() {
       const eff = ENG.effective(spec);
-      const preview = ENG.previewRatings(spec);
-      const potMin = Math.max(AC.POTENTIAL_MIN, preview.overall + 2);
+      const potMin = potMinFor();
       if (!spec.generational && spec.potential < potMin) spec.potential = potMin;
+      const star = AC.starInfo(eff.stars);
       const tier = AC.potentialTier(eff.potential);
       const G = AC.GENERATIONAL;
+      const prev = ENG.previewRatings(spec);
+      const lock = spec.generational ? 'disabled' : '';
+      // Ceiling tiers to tap (the bottom one is the lowest you can pick).
+      const tiers = AC.POTENTIAL_TIERS.filter((t) => t.min > 0).slice().reverse();
       root.innerHTML = frame(
         'Your <span>Talent</span>',
-        'How good you are today, how good you could become, and how you get there.',
+        'How good you are now, and how good you could become.',
         `
-        ${UI.sectionLabel('Star Rating')}
-        <div class="ac-star-grid">
-          ${AC.STARS.map((s) => `
-            <div class="archetype-card ac-star ${eff.stars === s.stars ? 'selected' : ''} ${spec.generational ? 'locked' : ''}" data-stars="${s.stars}">
-              <div class="arch-name">${'★'.repeat(s.stars)}<span class="ac-dim">${'★'.repeat(5 - s.stars)}</span> ${costTag(s.cost)}</div>
-              <div class="arch-desc"><b>${s.label}.</b> ${s.desc} Typical starting overall: ${s.ovr}.</div>
-            </div>`).join('')}
+        ${UI.sectionLabel('How good are you now?')}
+        <div class="acw-stars-row" role="radiogroup" aria-label="Star rating">
+          ${AC.STARS.map((s) => `<button type="button" class="acw-star-btn ${eff.stars === s.stars ? 'selected' : ''}" data-stars="${s.stars}" ${lock} aria-label="${s.stars} stars">${s.stars}★</button>`).join('')}
+        </div>
+        <div class="acw-explain">
+          <div class="acw-explain-head"><b>${'★'.repeat(eff.stars)} ${esc(star.label)}</b> ${costTag(star.cost)}</div>
+          <div>${esc(star.desc)}</div>
+          <div class="ac-dim">Starts around ${star.ovr} overall.</div>
         </div>
 
-        ${UI.sectionLabel('Potential')}
-        <div class="field">
-          <label>Ceiling: <b id="ac-pot-val">${eff.potential}</b> · <span id="ac-pot-tier">${tier.label}</span> · <span id="ac-pot-cost">${costTag(Math.round(AC.potentialCost(eff.potential) * 10) / 10)}</span></label>
-          <input type="range" id="ac-pot" min="${potMin}" max="${AC.POTENTIAL_MAX}" value="${eff.potential}" ${spec.generational ? 'disabled' : ''}>
-          <div class="ac-note" id="ac-pot-desc">${tier.desc}</div>
-          <div class="ac-note">${AC.POTENTIAL_NOTE} Each point above 50 costs half a creation point.</div>
+        ${UI.sectionLabel('How good could you become?')}
+        <div class="acw-pot">
+          <button type="button" class="btn acw-pot-step" id="ac-pot-dn" aria-label="Lower potential" ${lock}>−</button>
+          <div class="acw-pot-val"><b id="ac-pot-val">${eff.potential}</b><span>ceiling</span></div>
+          <button type="button" class="btn acw-pot-step" id="ac-pot-up" aria-label="Raise potential" ${lock}>+</button>
+        </div>
+        <div class="acw-tiers" role="radiogroup" aria-label="Ceiling tier">
+          ${tiers.map((t) => {
+            const v = Math.max(t.min, potMin);
+            const on = AC.potentialTier(eff.potential).min === t.min;
+            return `<button type="button" class="acw-tier ${on ? 'selected' : ''}" data-tier="${t.min}" ${lock || (v > AC.POTENTIAL_MAX ? 'disabled' : '')}>${esc(t.label.replace(' ceiling', ''))}<em>${v}+</em></button>`;
+          }).join('')}
+        </div>
+        <div class="acw-explain" id="ac-pot-explain">
+          <div class="acw-explain-head"><b id="ac-pot-tier">${esc(tier.label)}</b> <span id="ac-pot-cost">${costTag(Math.round(AC.potentialCost(eff.potential) * 10) / 10)}</span></div>
+          <div id="ac-pot-desc">${esc(tier.desc)}</div>
+          <div class="ac-dim">You start around <b>${prev.overall}</b> overall and could reach <b id="ac-pot-reach">${eff.potential}</b>. ${esc(AC.POTENTIAL_NOTE.split('. ').slice(1).join('. '))}</div>
         </div>
 
-        ${UI.sectionLabel('Development Type')}
-        <div class="archetype-grid">
+        ${UI.sectionLabel('How do you develop?')}
+        <div class="acw-dev-grid">
           ${AC.DEV_TYPES.map((d) => `
-            <div class="archetype-card ${eff.devType === d.key ? 'selected' : ''} ${spec.generational ? 'locked' : ''}" data-dev="${d.key}">
-              <div class="arch-name">${d.icon} ${d.label} ${costTag(d.cost)}</div>
-              <div class="arch-desc">${d.desc}</div>
-              <div class="arch-desc ac-detail">${d.detail}</div>
-            </div>`).join('')}
+            <button type="button" class="acw-dev ${eff.devType === d.key ? 'selected' : ''}" data-dev="${d.key}" ${lock}>
+              <span class="acw-dev-name">${d.icon} ${esc(d.label)} ${costTag(d.cost)}</span>
+              <span class="acw-dev-desc">${esc(d.desc)}</span>
+            </button>`).join('')}
         </div>
-        <div class="ac-note">${AC.DEV_NOTE}</div>
 
-        ${UI.sectionLabel('Generational Talent')}
-        <div class="archetype-card ac-gen ${spec.generational ? 'selected' : ''}" id="ac-gen">
-          <div class="arch-name">⭐ ${G.label} ${costTag(G.cost)} <span class="ac-toggle">${spec.generational ? 'ON' : 'OFF'}</span></div>
-          <div class="arch-desc">${G.desc}</div>
-          <ul class="ac-bullets">${G.bullets.map((b) => `<li>${b}</li>`).join('')}</ul>
-        </div>`,
-        { nextLabel: 'Next: Running Tendencies →', budget: true }
+        <button type="button" class="acw-gen ${spec.generational ? 'selected' : ''}" id="ac-gen">
+          <span class="acw-dev-name">⭐ ${esc(G.label)} ${costTag(G.cost)} <span class="ac-toggle">${spec.generational ? 'ON' : 'OFF'}</span></span>
+          <span class="acw-dev-desc">${esc(G.desc)} Sets 5★, a 99 ceiling and Phenom. Needs more points than the budget, so turn on No limits.</span>
+        </button>`,
+        { nextLabel: 'Next: Style →' }
       );
 
       root.querySelectorAll('[data-stars]').forEach((el) => el.addEventListener('click', () => {
         if (spec.generational) return;
         spec.stars = Number(el.dataset.stars);
-        renderTalent();
+        render(true);
       }));
-      const pot = root.querySelector('#ac-pot');
-      pot.addEventListener('input', () => {
-        spec.potential = Number(pot.value);
-        const t = AC.potentialTier(spec.potential);
-        root.querySelector('#ac-pot-val').textContent = spec.potential;
-        root.querySelector('#ac-pot-tier').textContent = t.label;
-        root.querySelector('#ac-pot-desc').textContent = t.desc;
-        root.querySelector('#ac-pot-cost').innerHTML = costTag(Math.round(AC.potentialCost(spec.potential) * 10) / 10);
-        refreshBudget();
-      });
+      const setPotential = (v) => {
+        if (spec.generational) return;
+        spec.potential = Utils.clamp(Math.round(v), potMinFor(), AC.POTENTIAL_MAX);
+        render(true);
+      };
+      root.querySelector('#ac-pot-dn').addEventListener('click', () => setPotential(spec.potential - 1));
+      root.querySelector('#ac-pot-up').addEventListener('click', () => setPotential(spec.potential + 1));
+      root.querySelectorAll('[data-tier]').forEach((b) => b.addEventListener('click', () => setPotential(Number(b.dataset.tier))));
       root.querySelectorAll('[data-dev]').forEach((el) => el.addEventListener('click', () => {
         if (spec.generational) return;
         spec.devType = el.dataset.dev;
-        renderTalent();
+        render(true);
       }));
       root.querySelector('#ac-gen').addEventListener('click', () => {
         spec.generational = !spec.generational;
-        renderTalent();
+        render(true);
       });
       wireNav(null);
     }
 
-    /* ---------------- 4/5: Tendencies ---------------- */
-    function renderTendencies(kind) {
-      const list = kind === 'running' ? AC.RUNNING_TENDENCIES : AC.PERSONALITY_TENDENCIES;
-      const chosen = spec[kind];
+    /* ---------------- 3: Style ---------------- */
+    function renderStyle() {
       const allChosen = new Set([...(spec.running || []), ...(spec.personality || [])]);
       const blockedBy = (t) => (t.conflicts || []).find((c) => allChosen.has(c));
-      const label = (k) => {
-        const all = AC.RUNNING_TENDENCIES.concat(AC.PERSONALITY_TENDENCIES);
-        return (all.find((x) => x.key === k) || {}).label || k;
+      const card = (t) => {
+        const on = allChosen.has(t.key);
+        const block = !on && blockedBy(t);
+        return `
+          <button type="button" class="acw-tend ${on ? 'selected' : ''} ${block ? 'blocked' : ''}" data-tend="${t.key}" aria-pressed="${on}">
+            <span class="acw-tend-head"><span>${t.icon} <b>${esc(t.label)}</b></span>${costTag(t.cost)}</span>
+            <span class="acw-tend-desc">${esc(t.desc)}</span>
+            ${on ? `<span class="acw-tend-fx">${t.effects.map((e) => `• ${esc(e)}`).join('<br>')}</span>` : ''}
+            ${block ? `<span class="ac-blocked">Can't combine with ${esc(tendLabel(block))}</span>` : ''}
+          </button>`;
       };
-      const running = kind === 'running';
       root.innerHTML = frame(
-        running ? 'Running <span>Tendencies</span>' : 'Personality <span>Tendencies</span>',
-        running
-          ? 'What kind of runner are you? Pick as many as you like. Strengths cost points, flaws refund them.'
-          : 'Who are you off the course? These decide which situations you face in college, which answers you can give, and how they land.',
+        'Your <span>Style</span>',
+        'Tap anything that sounds like you. Strengths cost points; flaws give points back. Tap again to remove.',
         `
-        <div class="archetype-grid">
-          ${list.map((t) => {
-            const on = chosen.includes(t.key);
-            const block = !on && blockedBy(t);
-            return `
-            <div class="archetype-card ac-tend ${on ? 'selected' : ''} ${block ? 'blocked' : ''}" data-tend="${t.key}">
-              <div class="arch-name">${t.icon} ${t.label} ${costTag(t.cost)}</div>
-              <div class="arch-desc">${t.desc}</div>
-              <ul class="ac-bullets">${t.effects.map((e) => `<li>${e}</li>`).join('')}</ul>
-              ${block ? `<div class="ac-blocked">Can't combine with ${esc(label(block))}</div>` : ''}
-            </div>`;
-          }).join('')}
-        </div>`,
-        { nextLabel: running ? 'Next: Personality →' : 'Next: Ratings →', budget: true }
+        ${UI.sectionLabel('How you run')}
+        <div class="acw-tend-grid">${AC.RUNNING_TENDENCIES.map(card).join('')}</div>
+        ${UI.sectionLabel('Who you are')}
+        <div class="acw-tend-grid">${AC.PERSONALITY_TENDENCIES.map(card).join('')}</div>`,
+        { nextLabel: 'Next: College →' }
       );
       root.querySelectorAll('[data-tend]').forEach((el) => el.addEventListener('click', () => {
         const key = el.dataset.tend;
-        const t = list.find((x) => x.key === key);
-        const i = chosen.indexOf(key);
-        if (i >= 0) chosen.splice(i, 1);
-        else if (!blockedBy(t)) chosen.push(key);
-        // Tendencies reshape the base ratings; drop shifts that now overrun.
-        renderTendencies(kind);
+        const running = AC.RUNNING_TENDENCIES.some((x) => x.key === key);
+        const list = running ? spec.running : spec.personality;
+        const t = (running ? AC.RUNNING_TENDENCIES : AC.PERSONALITY_TENDENCIES).find((x) => x.key === key);
+        const i = list.indexOf(key);
+        if (i >= 0) list.splice(i, 1);
+        else if (!blockedBy(t)) list.push(key);
+        render(true);
       }));
       wireNav(null);
     }
 
-    /* ---------------- 6: Ratings ---------------- */
-    function renderRatings() {
-      const prev = ENG.previewRatings(spec);
-      const cap = AC.SHIFT_MAX;
-      const bal = (g) => Object.values(spec.shifts[g]).reduce((t, v) => t + (v || 0), 0);
-      const row = (group, def, base, value) => {
-        const d = spec.shifts[group][def.key] || 0;
-        return `
-          <div class="ac-rate-row">
-            <div class="ac-rate-name"><b>${def.label}</b><span>${def.desc}</span></div>
-            <div class="ac-rate-ctl">
-              <button type="button" class="btn small" data-shift="${group}:${def.key}:-1" ${d <= -cap ? 'disabled' : ''} aria-label="Lower ${def.label}">−</button>
-              <span class="ac-rate-val">${value}<em class="${d > 0 ? 'pos' : d < 0 ? 'neg' : ''}">${d ? (d > 0 ? '+' : '') + d : ''}</em></span>
-              <button type="button" class="btn small" data-shift="${group}:${def.key}:1" ${d >= cap ? 'disabled' : ''} aria-label="Raise ${def.label}">+</button>
-            </div>
-          </div>`;
-      };
-      const balTag = (g) => {
-        const b = bal(g);
-        return b === 0 ? '<span class="ac-cost free">Balanced</span>'
-          : `<span class="ac-cost ${b > 0 ? '' : 'refund'}">${b > 0 ? `Take ${b} from another rating` : `${-b} point${b === -1 ? '' : 's'} to place`}</span>`;
-      };
+    /* ---------------- 4: College ---------------- */
+    function renderCollege() {
+      const picks = spec.priorities || [];
+      const choices = AC.RECRUITING_PREFS.filter((p) => p.key !== 'location');
+      const town = spec.hometownCity || 'home';
+      const dirs = [
+        { key: 'near', icon: '🏡', label: 'Stay close to home', desc: `Schools near ${town} appeal more.` },
+        { key: 'far', icon: '✈️', label: 'Somewhere new', desc: 'You want to leave home. Faraway schools appeal more.' },
+        { key: 'any', icon: '🤷', label: 'Doesn\'t matter', desc: 'Distance won\'t sway you either way.' }
+      ];
+      const fit = AC.PRIORITY_FIT || {};
+      const leanParts = picks.map((k) => fit[k]).filter(Boolean);
+      if (spec.locationDir === 'near') leanParts.push(`schools near ${town}`);
+      if (spec.locationDir === 'far') leanParts.push('schools far from home');
+      const lean = leanParts.length
+        ? `You'll lean toward ${leanParts.length > 1 ? leanParts.slice(0, -1).join(', ') + ' and ' + leanParts[leanParts.length - 1] : leanParts[0]}. Schools that fit recruit you harder, and their pitches speak to what you picked.`
+        : 'Pick what matters to you, and schools that fit will recruit you harder. Nothing picked means you\'ll weigh every school evenly.';
       root.innerHTML = frame(
-        'Fine-Tune Your <span>Ratings</span>',
-        `Your star rating and tendencies set these. Shift points between ratings to shape the runner you want (up to ±${cap} each). Every point you add must come from another rating in the same group.`,
+        'Your <span>College</span>',
+        'Two quick questions decide which schools you lean toward when the offers come in.',
         `
-        <div class="ac-ovr-line">Starting overall preview: <b>${prev.overall}</b>. When the game starts, your physical ratings are fitted to your ${ENG.effective(spec).stars}-star band in the real recruiting class, keeping the shape you build here.</div>
-        ${UI.sectionLabel('Physical')} <div class="ac-bal">${balTag('physical')}</div>
-        <div class="ac-rate-list">${AC.PHYSICAL_RATINGS.map((def) => row('physical', def, prev.base.physical[def.key], prev.physical[def.key])).join('')}</div>
-        ${UI.sectionLabel('Mental')} <div class="ac-bal">${balTag('mental')}</div>
-        <div class="ac-rate-list">${AC.MENTAL_RATINGS.map((def) => row('mental', def, prev.base.mental[def.key], prev.mental[def.key])).join('')}</div>
-        <button type="button" class="btn" id="ac-reset-shifts" style="margin-top:8px;">Reset adjustments</button>`,
-        { nextLabel: 'Next: Recruiting Preferences →', budget: true }
-      );
-      root.querySelectorAll('[data-shift]').forEach((b) => b.addEventListener('click', () => {
-        const [g, k, d] = b.dataset.shift.split(':');
-        const next = Utils.clamp((spec.shifts[g][k] || 0) + Number(d), -cap, cap);
-        if (next === 0) delete spec.shifts[g][k]; else spec.shifts[g][k] = next;
-        renderRatings();
-      }));
-      root.querySelector('#ac-reset-shifts').addEventListener('click', () => {
-        spec.shifts = { physical: {}, mental: {} };
-        renderRatings();
-      });
-      wireNav(null);
-    }
-
-    /* ---------------- 7: Recruiting preferences ---------------- */
-    function renderRecruiting() {
-      root.innerHTML = frame(
-        'Recruiting <span>Preferences</span>',
-        'What you look for in a school, from 0 (don\'t care) to 100 (deal-breaker). Your top priorities decide which programs you lean toward, and schools that fit them recruit you harder.',
-        `
-        <div class="ac-pref-list">
-          ${AC.RECRUITING_PREFS.map((p) => `
-            <div class="ac-pref">
-              <div class="ac-pref-head"><span>${p.icon} <b>${p.label}</b></span><span class="ac-pref-val" id="ac-pv-${p.key}">${spec.prefs[p.key] ?? p.def}</span></div>
-              <input type="range" min="0" max="100" step="5" data-pref="${p.key}" value="${spec.prefs[p.key] ?? p.def}" aria-label="${p.label} importance">
-              <div class="ac-note">${p.desc}</div>
-              ${p.key === 'location' ? `
-                <div class="pill-tabs" id="ac-locdir" style="margin-top:6px;">
-                  ${AC.LOCATION_DIRECTIONS.map((l) => `<button type="button" data-loc="${l.key}" class="${spec.locationDir === l.key ? 'active' : ''}" title="${l.desc}">${l.label}</button>`).join('')}
-                </div>` : ''}
-            </div>`).join('')}
+        ${UI.sectionLabel('Where do you want to go to school?')}
+        <div class="acw-dir-grid" role="radiogroup">
+          ${dirs.map((d) => `
+            <button type="button" class="acw-dir ${spec.locationDir === d.key ? 'selected' : ''}" data-loc="${d.key}" aria-pressed="${spec.locationDir === d.key}">
+              <span class="acw-dir-icon">${d.icon}</span><b>${esc(d.label)}</b><span>${esc(d.desc)}</span>
+            </button>`).join('')}
         </div>
-        <div class="ac-note" style="margin-top:8px;">Anything at ${AC.MOTIVATION_THRESHOLD}+ becomes one of your defining motivations, the same hidden drivers every recruit in the game has.</div>`,
-        { nextLabel: 'Next: Summary →', budget: true }
+
+        ${UI.sectionLabel('What matters most?')}
+        <div class="ac-note" style="margin:-2px 0 8px;">Tap up to ${AC.PRIORITY_PICKS}, in order of importance. Tap a pick again to remove it.</div>
+        <div class="acw-prio-grid">
+          ${choices.map((p) => {
+            const rank = picks.indexOf(p.key);
+            const full = rank < 0 && picks.length >= AC.PRIORITY_PICKS;
+            return `
+              <button type="button" class="acw-prio ${rank >= 0 ? 'selected' : ''} ${full ? 'dim' : ''}" data-prio="${p.key}" aria-pressed="${rank >= 0}">
+                ${rank >= 0 ? `<span class="acw-rank">${rank + 1}</span>` : ''}
+                <span class="acw-prio-head">${p.icon} <b>${esc(p.label)}</b></span>
+                <span class="acw-prio-desc">${esc(p.desc)}</span>
+              </button>`;
+          }).join('')}
+        </div>
+        <div class="acw-explain" id="ac-lean"><div>${esc(lean)}</div></div>`,
+        { nextLabel: 'Next: Review →' }
       );
-      root.querySelectorAll('[data-pref]').forEach((el) => el.addEventListener('input', () => {
-        spec.prefs[el.dataset.pref] = Number(el.value);
-        root.querySelector(`#ac-pv-${el.dataset.pref}`).textContent = el.value;
-      }));
       root.querySelectorAll('[data-loc]').forEach((b) => b.addEventListener('click', () => {
         spec.locationDir = b.dataset.loc;
-        root.querySelectorAll('[data-loc]').forEach((n) => n.classList.toggle('active', n.dataset.loc === spec.locationDir));
+        ENG.applyPriorities(spec);
+        render(true);
+      }));
+      root.querySelectorAll('[data-prio]').forEach((b) => b.addEventListener('click', () => {
+        const key = b.dataset.prio;
+        const i = spec.priorities.indexOf(key);
+        if (i >= 0) spec.priorities.splice(i, 1);
+        else if (spec.priorities.length < AC.PRIORITY_PICKS) spec.priorities.push(key);
+        else return;
+        ENG.applyPriorities(spec);
+        render(true);
       }));
       wireNav(null);
     }
 
-    /* ---------------- 8: Summary ---------------- */
-    function renderSummary() {
+    /* ---------------- Review ---------------- */
+    function renderReview() {
       const eff = ENG.effective(spec);
       const prev = ENG.previewRatings(spec);
       const c = ENG.cost(spec);
       const errors = ENG.validate(spec);
       const dev = AC.devType(eff.devType);
-      const allT = AC.RUNNING_TENDENCIES.concat(AC.PERSONALITY_TENDENCIES);
-      const chips = [...spec.running, ...spec.personality].map((k) => allT.find((t) => t.key === k)).filter(Boolean);
-      const topPrefs = AC.RECRUITING_PREFS.slice()
-        .sort((a, b) => (spec.prefs[b.key] ?? b.def) - (spec.prefs[a.key] ?? a.def)).slice(0, 4);
+      const chips = [...spec.running, ...spec.personality].map((k) => allTend().find((t) => t.key === k)).filter(Boolean);
       const major = AC.majorInfo(spec.major);
+      const dir = { near: '🏡 Stay close to home', far: '✈️ Somewhere new', any: '🤷 Distance doesn\'t matter' }[spec.locationDir] || '';
+      const edit = (to) => `<button type="button" class="btn small acw-edit" data-edit="${SCREENS.indexOf(to)}">Edit</button>`;
+      const box = (title, to, body) => `
+        <div class="wizard-summary-box">
+          <div class="acw-box-head"><span class="wizard-summary-title">${title}</span>${to ? edit(to) : ''}</div>
+          ${body}
+        </div>`;
       root.innerHTML = frame(
-        'Career <span>Summary</span>',
-        'One last look before your senior fall begins.',
+        'Ready to <span>Run</span>',
+        'Check your runner. Tap Edit to change anything.',
         `
-        <div class="wizard-preview">
-          <div>${UI.avatarSvg(Object.assign({}, spec.appearance, { gender: spec.gender }), { size: 72, outfit: 'jersey' })}</div>
-          <div>
-            <div style="font-weight:700; font-size:17px;">${esc(spec.first)} ${esc(spec.last)} ${spec.generational ? '⭐' : ''}</div>
-            <div style="color:var(--text-dim); font-size:13px;">${'★'.repeat(eff.stars)} ${esc(AC.starInfo(eff.stars).label)} · ${spec.gender === 'W' ? "Women's" : "Men's"} team</div>
-            <div style="color:var(--text-dim); font-size:13px;">${esc(spec.hometownCity)}, ${esc(spec.hometownState)} · ${esc(major.key)} (${AC.DIFFICULTY_LABELS[major.difficulty]})</div>
-          </div>
-        </div>
-        <div class="grid cols-2">
-          <div class="wizard-summary-box">
-            <div class="wizard-summary-title">Talent</div>
-            <div>Overall preview <b>${prev.overall}</b></div>
-            <div>Potential <b>${eff.potential}</b> · ${esc(AC.potentialTier(eff.potential).label)}</div>
-            <div>${dev.icon} ${esc(dev.label)}</div>
-            ${spec.generational ? '<div>⭐ Generational Talent</div>' : ''}
-          </div>
-          <div class="wizard-summary-box">
-            <div class="wizard-summary-title">Creation Points</div>
-            ${c.lines.map((l) => `<div style="display:flex; justify-content:space-between;"><span>${esc(l.label)}</span><b>${l.pts > 0 ? l.pts : l.pts < 0 ? '−' + (-l.pts) : '0'}</b></div>`).join('')}
-            <div style="display:flex; justify-content:space-between; border-top:1px solid var(--border); margin-top:4px; padding-top:4px;"><span>${spec.sandbox ? 'Sandbox (no limit)' : 'Left of ' + c.budget}</span><b class="${!spec.sandbox && c.left < 0 ? 'neg' : 'pos'}">${spec.sandbox ? c.spent + ' used' : c.left}</b></div>
-          </div>
-        </div>
-        <div class="wizard-summary-box" style="margin-top:8px;">
-          <div class="wizard-summary-title">Tendencies</div>
-          <div class="chip-row">${chips.length ? chips.map((t) => `<span class="soft-chip">${t.icon} ${esc(t.label)}</span>`).join('') : '<span style="color:var(--text-dim);">None. A blank slate.</span>'}</div>
-        </div>
+        ${box('You', 'you', `
+          <div class="wizard-preview" style="margin:0; border:none; padding:0; background:none;">
+            <div>${face(64)}</div>
+            <div>
+              <div style="font-weight:700; font-size:17px;">${esc(spec.first)} ${esc(spec.last)} ${spec.generational ? '⭐' : ''}</div>
+              <div class="ac-dim">${spec.gender === 'W' ? "Women's" : "Men's"} team · ${esc(spec.hometownCity)}, ${esc(spec.hometownState)}</div>
+              <div class="ac-dim">${esc(major.key)} (${AC.DIFFICULTY_LABELS[major.difficulty].toLowerCase()} workload)</div>
+            </div>
+          </div>`)}
         <div class="grid cols-2" style="margin-top:8px;">
-          <div class="wizard-summary-box">
-            <div class="wizard-summary-title">Physical</div>
-            ${AC.PHYSICAL_RATINGS.map((r) => `<div style="display:flex; justify-content:space-between;"><span>${r.label}</span><b>${prev.physical[r.key]}</b></div>`).join('')}
-          </div>
-          <div class="wizard-summary-box">
-            <div class="wizard-summary-title">Mental</div>
-            ${AC.MENTAL_RATINGS.map((r) => `<div style="display:flex; justify-content:space-between;"><span>${r.label}</span><b>${prev.mental[r.key]}</b></div>`).join('')}
-          </div>
+          ${box('Talent', 'talent', `
+            <div>${'★'.repeat(eff.stars)} ${esc(AC.starInfo(eff.stars).label)}</div>
+            <div>Starts around <b>${prev.overall}</b> overall</div>
+            <div>Ceiling <b>${eff.potential}</b> · ${esc(AC.potentialTier(eff.potential).label)}</div>
+            <div>${dev.icon} ${esc(dev.label)}</div>
+            ${spec.generational ? '<div>⭐ Generational Talent</div>' : ''}`)}
+          ${box('College', 'college', `
+            <div>${dir}</div>
+            ${(spec.priorities || []).length
+              ? spec.priorities.map((k, i) => `<div>${i + 1}. ${prefDef(k).icon || ''} ${esc(prefDef(k).label || k)}</div>`).join('')
+              : '<div class="ac-dim">No top priorities: you weigh every school evenly.</div>'}`)}
         </div>
-        <div class="wizard-summary-box" style="margin-top:8px;">
-          <div class="wizard-summary-title">Top Recruiting Priorities</div>
-          ${topPrefs.map((p) => `<div style="display:flex; justify-content:space-between;"><span>${p.icon} ${esc(p.label)}${p.key === 'location' ? ` (${esc((AC.LOCATION_DIRECTIONS.find((l) => l.key === spec.locationDir) || {}).label || '')})` : ''}</span><b>${spec.prefs[p.key] ?? p.def}</b></div>`).join('')}
+        <div style="margin-top:8px;">
+          ${box('Style', 'style', `<div class="chip-row">${chips.length ? chips.map((t) => `<span class="soft-chip">${t.icon} ${esc(t.label)}</span>`).join('') : '<span class="ac-dim">None. A blank slate.</span>'}</div>`)}
         </div>
-        <div class="wizard-summary-box" style="margin-top:8px;">
-          <div class="wizard-summary-title">What Happens Next</div>
-          <div style="color:var(--text-dim);">Your senior fall begins in Week 1 of the ${2026} season. College programs scout you, call, visit and make offers through the fall; you'll take official visits, build your top ten, run at Nike Cross Nationals if you're good enough, and choose your school by Signing Day. Then five seasons of college running, and a coaching career after that.</div>
+        <details class="acw-details" style="margin-top:8px;">
+          <summary>Starting ratings and points</summary>
+          <div class="grid cols-2" style="margin-top:8px;">
+            <div class="wizard-summary-box">
+              <div class="wizard-summary-title">Physical</div>
+              ${AC.PHYSICAL_RATINGS.map((r) => `<div class="acw-kv"><span>${r.label}</span><b>${prev.physical[r.key]}</b></div>`).join('')}
+            </div>
+            <div class="wizard-summary-box">
+              <div class="wizard-summary-title">Mental</div>
+              ${AC.MENTAL_RATINGS.map((r) => `<div class="acw-kv"><span>${r.label}</span><b>${prev.mental[r.key]}</b></div>`).join('')}
+            </div>
+          </div>
+          <div class="wizard-summary-box" style="margin-top:8px;">
+            <div class="wizard-summary-title">Creation points</div>
+            ${c.lines.map((l) => `<div class="acw-kv"><span>${esc(l.label)}</span><b>${l.pts > 0 ? l.pts : l.pts < 0 ? '−' + (-l.pts) : '0'}</b></div>`).join('')}
+            <div class="acw-kv" style="border-top:1px solid var(--border); margin-top:4px; padding-top:4px;"><span>${spec.sandbox ? 'No limits' : 'Left of ' + c.budget}</span><b class="${!spec.sandbox && c.left < 0 ? 'neg' : 'pos'}">${spec.sandbox ? c.spent + ' used' : c.left}</b></div>
+            <div class="ac-note">Your ratings come from your stars and your style. When the game starts they're fitted to your star level in the real recruiting class, keeping this shape.</div>
+          </div>
+        </details>
+        <div class="field" style="margin-top:10px;">
+          <label>Story Name <span class="ac-dim" style="font-weight:400;">(optional, names your save)</span></label>
+          <input id="ac-dyn" value="${esc(spec.dynName)}" placeholder="The ${esc(spec.last || 'Reyes')} Story" maxlength="40">
         </div>
         ${errors.length ? `<div class="ac-errors">${errors.map((e) => `<div>⚠️ ${esc(e)}</div>`).join('')}</div>` : ''}`,
-        { nextLabel: '🏁 Start Your Senior Fall', budget: true }
+        { nextLabel: '🏁 Start Your Senior Fall' }
       );
+      const collect = () => { spec.dynName = root.querySelector('#ac-dyn').value.trim(); };
       if (errors.length) root.querySelector('#btn-next').disabled = true;
-      wireNav(null);
-      const box = root.querySelector('#ac-sandbox');
-      if (box) box.addEventListener('change', () => renderSummary());
+      root.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => { collect(); go(Number(b.dataset.edit)); }));
+      wireNav(collect);
     }
 
-    const renderers = [renderIdentity, renderLook, renderTalent,
-      () => renderTendencies('running'), () => renderTendencies('personality'),
-      renderRatings, renderRecruiting, renderSummary];
-    function render() {
-      renderers[step]();
-      const scroller = root.querySelector('#menu-root');
-      if (scroller) scroller.scrollTop = 0;
-      window.scrollTo(0, 0);
+    const renderers = { start: renderStart, you: renderYou, talent: renderTalent, style: renderStyle, college: renderCollege, review: renderReview };
+    // `same` re-draws the current screen in place (keeps the scroll position).
+    function render(same) {
+      if (!same) painted = -1;
+      renderers[SCREENS[screen]]();
+      if (!same) {
+        const scroller = root.querySelector('#menu-root');
+        if (scroller) scroller.scrollTop = 0;
+        window.scrollTo(0, 0);
+      }
     }
     render();
   };

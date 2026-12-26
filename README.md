@@ -475,8 +475,9 @@ Signing Day.
   - Visiting elsewhere while committed strains the commitment.
   - Programs remember: a second decommitment usually costs that offer and
     lowers NIL numbers everywhere.
-- **Nike Cross Nationals.** NXN regionals settle the field in Week 12: every
-  5★ qualifies and some 4★ runners do. You race in Nationals week, and your
+- **Nike Cross Nationals.** The only way in is Nike Cross Regionals: finish
+  high enough there (on your team or as an individual) and you race NXN.
+  Star rating plays no part. You race in Nationals week, and your
   place, time and the top 10 open in a pop-up. An All-American run makes a
   4★ a 5★ and brings calls from the big programs.
 - **Signing Day.** The week holds until you commit. When it advances you sign
@@ -497,24 +498,31 @@ the foundation and the runner creator.
 
 - **New Athlete Career** on the main menu. The CPU runs every program,
   including yours; you control one runner.
-- **An eight-step creator.**
-  - **Identity:** name, dynasty name, men's or women's team, a real
-    hometown, and a major. Majors are rated by workload, and harder ones will
-    need more study hours.
-  - **Look:** the avatar builder, wearing a team jersey.
-  - **Talent:** a 1★–5★ starting level, a potential ceiling, and a
-    development type (Steady Climber, Early Riser, Late Bloomer or Phenom).
-    A **Generational Talent** option forces 5★, 99 potential and Phenom.
-  - **Running and personality tendencies.** There are no slot limits.
-    Strengths cost points, flaws refund them, and opposites can't be combined.
-  - **Fine-tune ratings:** move points between physical and mental ratings
-    (±12 each, and every group must balance).
-  - **Recruiting preferences:** ten things a school can offer, each with an
-    importance slider, plus whether you want to stay near home or get away.
-    Priorities of 70 or more become your recruiting motivations.
-  - **Summary:** a points breakdown and a final check.
-- **Creation budget with Sandbox.** Every pick from Talent on costs points
-  from a 65-point budget, shown in a live bar. Sandbox removes the limit.
+- **A short, tap-only creator.** No sliders: every choice is a tap.
+  - **Quick start:** pick a template (Blue-Chip Star, National Recruit,
+    Underdog, Late Bloomer, Scholar-Athlete, Hometown Hero) or Build My Own.
+    A template fills Talent, Style and College, and everything stays
+    editable.
+  - **You:** name, men's or women's team, a real hometown, a major (rated by
+    workload), and the avatar builder, all on one screen.
+  - **Talent:** a 1★–5★ starting level, a potential ceiling set with − / +
+    or by tapping a ceiling tier (Varsity to Legend), and a development type
+    (Steady Climber, Early Riser, Late Bloomer or Phenom). A **Generational
+    Talent** option forces 5★, 99 potential and Phenom.
+  - **Style:** running and personality tendencies on one screen. There are
+    no slot limits. Strengths cost points, flaws give points back, and
+    opposites can't be combined.
+  - **College:** two questions. Where you want to go (stay close to home,
+    somewhere new, or doesn't matter), and your top three priorities in
+    order. Your picks become your recruiting motivations, and a line explains
+    which schools you'll lean toward.
+  - **Review:** each section with an Edit button, your starting ratings and
+    points breakdown, an optional story name, and a final check.
+  - Your ratings come from your stars and your style; there is no separate
+    ratings screen.
+- **Creation budget with No limits.** Every pick from Talent on costs points
+  from a 65-point budget. A bar pinned at the top shows your face, stars,
+  starting overall, ceiling and points left. No limits removes the budget.
 - **A real recruit.** Your runner joins the current recruiting class with the
   star rating you chose. Their ratings are fitted to that star band in the
   real class, keeping the shape you built. They get a national and state

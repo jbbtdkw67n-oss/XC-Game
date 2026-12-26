@@ -37,6 +37,55 @@
   // year per dynasty, without an extra IndexedDB read on the hot save path.
   const backupYears = {};
 
+  // Autosave pacing and compression (phone performance pass).
+  const SAVE = { EVERY_WEEKS: 3, EVERY_MS: 120000, CHUNK: 256 * 1024 };
+  const ENC_GZIP = 'gzip-json';
+  const CAN_GZIP = typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
+  const lastWrite = {};          // dynastyId → { year, week, at } of the last write
+  const pending = new Map();     // dynastyId → game with changes not yet written
+  const dynOf = (g) => g.dynastyId || 'legacy';
+  const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+  // gzip a string in CHUNK pieces, yielding between them so the screen keeps
+  // drawing. A piece never ends between the two halves of an emoji (a UTF-16
+  // surrogate pair). Once the page is hidden (timers are throttled there), the
+  // rest goes in one piece.
+  async function gzipText(text, fast) {
+    const cs = new CompressionStream('gzip');
+    const out = new Response(cs.readable).arrayBuffer();
+    const w = cs.writable.getWriter();
+    const enc = new TextEncoder();
+    let i = 0;
+    while (i < text.length) {
+      let end = (fast || isHidden()) ? text.length : Math.min(text.length, i + SAVE.CHUNK);
+      if (end < text.length) {
+        const c = text.charCodeAt(end - 1);
+        if (c >= 0xD800 && c <= 0xDBFF) end++;
+      }
+      await w.write(enc.encode(text.slice(i, end)));
+      i = end;
+      if (i < text.length && !fast && !isHidden()) await new Promise((r) => setTimeout(r, 0));
+    }
+    await w.close();
+    return out;
+  }
+
+  async function gunzipText(buf) {
+    const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream).text();
+  }
+
+  // A stored record's game data, plain or gzipped. A gzipped record's
+  // top-level name wins (renaming a dynasty updates only the record).
+  const hasData = (r) => !!(r && (r.data || r.dataGz));
+  async function recordData(r) {
+    if (r.data) return r.data;
+    if (!r.dataGz) return null;
+    const obj = JSON.parse(await gunzipText(r.dataGz));
+    if (r.dynastyName) obj.dynastyName = r.dynastyName;
+    return obj;
+  }
+
   function openDB() {
     return new Promise((resolve, reject) => {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -137,9 +186,9 @@
     return 0;
   }
 
-  function buildRecord(gameState, type) {
+  function buildRecord(gameState, type, opts) {
     const dynId = gameState.dynastyId || 'legacy';
-    return {
+    const rec = {
       slotId: canonicalKey(dynId),
       dynastyId: dynId,
       label: gameState.dynastyName,
@@ -152,9 +201,10 @@
         (gameState.isAthlete && gameState.isAthlete() ? (gameState.focusSchool()?.name || 'Recruit') : ''),
       coachName: gameState.getPlayerCoach()?.fullName ||
         (gameState.isAthlete && gameState.isAthlete() ? (gameState.getPlayerAthlete()?.fullName || '') : ''),
-      teamWins: teamWinsOf(gameState),
-      data: gameState.toJSON()
+      teamWins: teamWinsOf(gameState)
     };
+    if (!(opts && opts.noData)) rec.data = gameState.toJSON();
+    return rec;
   }
 
   const META_FIELDS = ['slotId', 'dynastyId', 'label', 'dynastyName', 'savedAt',
@@ -204,25 +254,81 @@
       .map((r) => r.slotId);
   }
 
+  /*
+   * Write one record: the world is turned into JSON at once (a consistent
+   * snapshot), then gzipped in small pieces so the screen keeps drawing.
+   * Browsers without CompressionStream store the plain object as before.
+   */
+  async function writeRecord(gameState, type, opts) {
+    const dynId = dynOf(gameState);
+    const o = opts || {};
+    const at = { year: gameState.year, week: gameState.week, at: Date.now() };
+    let record;
+    if (CAN_GZIP) {
+      record = buildRecord(gameState, type, { noData: true });
+      const json = JSON.stringify(gameState.toJSON());
+      record.enc = ENC_GZIP;
+      record.dataGz = await gzipText(json, !!o.fast);
+    } else {
+      record = buildRecord(gameState, type);
+    }
+    await withStore('readwrite', (store) => {
+      store.put(record);
+      store.put(buildMeta(record));
+      // Retire the old separate autosave slot (and its backup) so a dynasty
+      // never shows both an autosave and a main save again.
+      store.delete('auto_' + dynId);
+      store.delete('auto_' + dynId + BAK_SUFFIX);
+      store.delete(META_PREFIX + 'auto_' + dynId);
+    });
+    lastWrite[dynId] = at;
+    // A rolling backup once per in-game year (fire-and-forget).
+    if (type === 'auto' && backupYears[dynId] !== gameState.year) {
+      backupYears[dynId] = gameState.year;
+      const copy = Object.assign({}, record, { slotId: canonicalKey(dynId) + BAK_SUFFIX });
+      withStore('readwrite', (store) => store.put(copy)).catch(() => { /* best-effort */ });
+    }
+    return record;
+  }
+
+  // Rebuild a game from a stored record. Loading counts as saved: the next
+  // autosave is paced from here.
+  async function loadGame(rec) {
+    const data = await recordData(rec);
+    if (!data) return null;
+    const game = window.XCD.engine.GameState.fromJSON(data);
+    lastWrite[dynOf(game)] = { year: game.year, week: game.week, at: Date.now() };
+    return game;
+  }
+
+  // Writes run one at a time, in the order asked for, so an older snapshot
+  // can never land on top of a newer one.
+  let queue = Promise.resolve();
+  function enqueue(job) {
+    const run = queue.then(job, job);
+    queue = run.catch(() => { /* the caller sees the error */ });
+    return run;
+  }
+
+  // Is an autosave due now, or can it wait for the next one?
+  function autosaveDue(gameState) {
+    const lw = lastWrite[dynOf(gameState)];
+    if (!lw) return true;                                    // never saved this session
+    if (gameState.year !== lw.year) return true;             // a new season (rollover)
+    if (gameState.week < lw.week) return true;
+    if (gameState.week - lw.week >= SAVE.EVERY_WEEKS) return true;
+    return Date.now() - lw.at >= SAVE.EVERY_MS;
+  }
+
   const SaveManager = {
     /*
-     * Write the dynasty's single save record (used by both autoSave and
-     * manualSave). Also clears any legacy per-dynasty autosave slot so exactly
-     * one record remains going forward.
+     * Write the dynasty's single save record now (used by manualSave and by
+     * autosaves that are due). Also clears any legacy per-dynasty autosave
+     * slot so exactly one record remains going forward.
      */
-    async save(gameState, type) {
-      const dynId = gameState.dynastyId || 'legacy';
-      const record = buildRecord(gameState, type || 'manual');
-      await withStore('readwrite', (store) => {
-        store.put(record);
-        store.put(buildMeta(record));
-        // Retire the old separate autosave slot (and its backup) so a dynasty
-        // never shows both an autosave and a main save again.
-        store.delete('auto_' + dynId);
-        store.delete('auto_' + dynId + BAK_SUFFIX);
-        store.delete(META_PREFIX + 'auto_' + dynId);
-      });
-      return record;
+    async save(gameState, type, opts) {
+      pending.delete(dynOf(gameState)); // this write covers anything waiting
+      return enqueue(() => writeRecord(gameState, type || 'manual', opts));
     },
 
     async manualSave(gameState) {
@@ -230,40 +336,58 @@
     },
 
     /*
-     * Autosave: the same single record, tagged as an auto write, plus a
-     * background rolling backup once per in-game year (fire-and-forget, so it
-     * never adds latency to advancing a week).
+     * Autosave (phone performance): turning the whole world into a save takes
+     * long enough to hitch the screen, so a sim week no longer writes every
+     * time. The game is marked unsaved, and the write happens when one is due:
+     * every few sim weeks, a minute or two of play, a new season, the first
+     * save of a session, or `force`. Leaving the app (hidden / pagehide) and
+     * quitting to the menu write whatever is waiting.
      */
-    async autoSave(gameState) {
-      const dynId = gameState.dynastyId || 'legacy';
-      const record = await this.save(gameState, 'auto');
-      if (backupYears[dynId] !== gameState.year) {
-        backupYears[dynId] = gameState.year;
-        const copy = Object.assign({}, record, { slotId: canonicalKey(dynId) + BAK_SUFFIX });
-        withStore('readwrite', (store) => store.put(copy)).catch(() => { /* best-effort */ });
-      }
-      return record;
+    async autoSave(gameState, opts) {
+      const o = opts || {};
+      pending.set(dynOf(gameState), gameState);
+      if (!o.force && !autosaveDue(gameState)) return null;
+      return this.save(gameState, 'auto', o);
     },
+
+    // Write every autosave still waiting. `fast` gzips in one go (used when
+    // the app is going to the background and nothing is on screen).
+    async flush(opts) {
+      const games = Array.from(pending.values());
+      const out = [];
+      for (const g of games) out.push(await this.save(g, 'auto', opts));
+      await queue; // and any write already under way
+      return out;
+    },
+
+    hasUnsaved() { return pending.size > 0; },
+    SETTINGS: SAVE,
 
     /*
      * Load a dynasty by id. Tries the canonical record, then legacy key shapes,
      * then their backups, then a full scan — so any save, however old, loads.
      */
     async load(dynId) {
+      // Anything still waiting to be written goes first, so the store is current.
+      await this.flush().catch(() => { /* best-effort */ });
       const db = await openDB();
       try {
         const bases = [canonicalKey(dynId), 'auto_' + dynId, dynId];
         for (const base of bases) {
           let rec = await getRecord(db, base).catch(() => null);
-          if (!rec || !rec.data) rec = await getRecord(db, base + BAK_SUFFIX).catch(() => null);
-          if (rec && rec.data) return window.XCD.engine.GameState.fromJSON(rec.data);
+          let game = rec && hasData(rec) ? await loadGame(rec).catch(() => null) : null;
+          if (!game) {
+            rec = await getRecord(db, base + BAK_SUFFIX).catch(() => null);
+            game = rec && hasData(rec) ? await loadGame(rec).catch(() => null) : null;
+          }
+          if (game) return game;
         }
         // Last resort: newest non-backup record that belongs to this dynasty.
         const all = await getAllRecords(db);
         const match = all
-          .filter((r) => !r.slotId.endsWith(BAK_SUFFIX) && r.data && belongsToDynasty(r, dynId))
+          .filter((r) => !r.slotId.endsWith(BAK_SUFFIX) && hasData(r) && belongsToDynasty(r, dynId))
           .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
-        if (match && match.data) return window.XCD.engine.GameState.fromJSON(match.data);
+        if (match) return loadGame(match);
         return null;
       } finally {
         db.close();
@@ -430,6 +554,14 @@
       });
     }
   };
+
+  // Leaving the app (switching away, locking the phone, closing the tab):
+  // write whatever is waiting, in one go, while there is still time.
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    const leave = () => { if (pending.size) SaveManager.flush({ fast: true }).catch(() => { /* best-effort */ }); };
+    document.addEventListener('visibilitychange', () => { if (isHidden()) leave(); });
+    window.addEventListener('pagehide', leave);
+  }
 
   window.XCD.engine.SaveManager = SaveManager;
 })();
