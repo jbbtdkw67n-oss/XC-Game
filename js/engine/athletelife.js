@@ -212,9 +212,11 @@
   }
 
   /* ---------------- definitions ---------------- */
-  function dilemmaDef(key) { return AC().DILEMMAS.find((d) => d.key === key) || null; }
+  // Recruiting drama (js/data/athletedrama.js) is scheduled by AthleteDrama,
+  // never drawn from the random pool, but plays out like any other decision.
+  function dilemmaDef(key) { return AC().DILEMMAS.find((d) => d.key === key) || (AC().DRAMA_DILEMMAS || []).find((d) => d.key === key) || (AC().SPOTLIGHT_DILEMMAS || []).find((d) => d.key === key) || null; }
   function examDef(key) { return (AC().EXAM_DILEMMAS || []).find((d) => d.key === key) || null; }
-  function storyDef(key) { return AC().STORYLINES.find((s) => s.key === key) || null; }
+  function storyDef(key) { return AC().STORYLINES.find((s) => s.key === key) || (AC().DRAMA_STORYLINES || []).find((s) => s.key === key) || null; }
 
   // The stage or dilemma object behind a pending item.
   // Coach meetings (Phase 5) pick their choices from a variant.
@@ -343,7 +345,7 @@
   }
 
   /* ---------------- applying effects ---------------- */
-  function applyFx(gs, fx, vars, choiceIdx, lines, label) {
+  function applyFx(gs, fx, vars, choiceIdx, lines, label, rng) {
     if (!fx) return;
     const s = state(gs);
     const a = runner(gs);
@@ -414,10 +416,13 @@
       else lines.push('Portal closed to you right now');
       portalText = r.ok ? 'You entered the transfer portal. Offers will come in over the next week or two.' : `You could not enter the portal: ${r.message || 'it is closed to you right now'}`;
     }
+    // Recruiting drama: deadlines, a booster's envelope, the commitment show.
+    const Drama = window.XCD.engine.AthleteDrama;
+    const dramaText = fx.drama && Drama ? Drama.applyFx(gs, fx.drama, vars, lines, rng) : null;
     // Coach relationship, standing and coach actions (Phase 5).
     const C = window.XCD.engine.AthleteCoach;
-    if (C && (fx.rel || fx.standing || fx.coach)) return C.coachFx(gs, fx, vars, lines) || portalText;
-    return portalText;
+    if (C && (fx.rel || fx.standing || fx.coach)) return C.coachFx(gs, fx, vars, lines) || dramaText || portalText;
+    return dramaText || portalText;
   }
 
   /* ---------------- pros and cons ---------------- */
@@ -625,6 +630,8 @@
     const s = state(gs);
     const p = s && s.pending;
     if (!p) return { ok: false, message: 'Nothing to decide.' };
+    // A decision left open when the runner graduated: the career has moved on.
+    if (!runner(gs)) { s.pending = null; return { ok: false, message: 'Your running career is over.' }; }
     const def = defOf(p);
     let choice = def && def.choices[idx];
     if (!choice) return { ok: false, message: 'Pick one of the choices.' };
@@ -638,7 +645,7 @@
     const rng = new window.XCD.core.SeededRNG((gs.seed + p.id * 7919 + gs.year * 31) >>> 0);
     const lines = [];
     const label = fill(gs, def.title, p.vars);
-    const over = applyFx(gs, choice.fx, p.vars, idx, lines, label);
+    const over = applyFx(gs, choice.fx, p.vars, idx, lines, label, rng);
     let text = (choice.fx && choice.fx.text) || over;
     let next = choice.next || null;
     let picked = null;
@@ -649,7 +656,7 @@
       const val = (x) => fxDims(x.fx).reduce((tt, d) => tt + d.sign * d.w, 0);
       const o = rng.weightedChoice(choice.outcomes, (x) => x.p * Utils.clamp(1 + t.m * Math.sign(val(x)) * 1.6, 0.35, 2));
       picked = o;
-      const over2 = applyFx(gs, o.fx, p.vars, idx, lines, label);
+      const over2 = applyFx(gs, o.fx, p.vars, idx, lines, label, rng);
       if (o.fx && o.fx.text) text = o.fx.text; else if (over2) text = over2;
       if (o.next) next = o.next;
     }
@@ -772,6 +779,9 @@
     });
     s.mods = s.mods.filter((m) => m.until >= t);
     s.perks = s.perks.filter((p) => p.until >= t);
+    // A coach who holds a grudge from your recruitment becomes yours.
+    const Drama = window.XCD.engine.AthleteDrama;
+    if (Drama) Drama.processWeek(gs);
     if (s.suspension && s.suspension.until < t) {
       s.suspension = null;
       gs.logNews(`✅ ${a.fullName}'s suspension is over.`);
@@ -799,9 +809,12 @@
     s.fame = Utils.clamp(s.fame, 0, 100);
     growFollowers(gs, s, a, hurt);
 
-    // 5) Exam week comes first: one exam choice, never stacked with
-    //    another decision. Then a meeting the coach calls (Phase 5), a
+    // 5) A moment that can't wait comes first of all: the interview after a
+    //    national title. Then exam week: one exam choice, never stacked
+    //    with another decision. Then a meeting the coach calls (Phase 5), a
     //    storyline stage that is due, or a new dilemma.
+    const now1 = Drama ? Drama.urgent(gs) : null;
+    if (now1) { present(gs, now1.kind, now1.key, null, rng, now1.vars); return; }
     const examKind = AC().ACADEMICS.EXAM_WEEKS[gs.week + 1];
     if (examKind && AW() && AW().active(gs)) {
       const ex = pickExam(gs, rng, examKind, gs.week + 1);
@@ -825,6 +838,13 @@
     const due = Object.entries(s.stories).find(([, st]) => !st.done && st.stage && st.at != null && st.at <= t);
     if (due) {
       present(gs, 'story', due[0], due[1].stage, rng, due[1].vars);
+      return;
+    }
+    // Recruiting drama: a deadline, an envelope, a camera crew...
+    const dr = Drama ? Drama.due(gs, rng) : null;
+    if (dr) {
+      if (dr.kind === 'story') s.stories[dr.key] = { stage: 'start', at: t, done: false, started: { y: gs.year, w: gs.week } };
+      present(gs, dr.kind, dr.key, dr.kind === 'story' ? 'start' : null, rng, dr.vars);
       return;
     }
     if (!rng.bool(AC().DILEMMA_RATE)) return;
@@ -1097,6 +1117,7 @@
     const s = state(gs);
     const p = s && s.pending;
     if (!p) return null;
+    if (!runner(gs)) { s.pending = null; return null; }
     const def = defOf(p);
     if (!def) return null;
     const outlook = p.kind === 'exam' ? examOutlook(gs, def) : null;
@@ -1135,6 +1156,6 @@
     gradeMod, devMod, injMod, raceMult, summerMod, isSuspended,
     studyMod, hasPerk, perkWeeks, examBonus, settleExam,
     teamSponsor, settleLeftover, onTransfer,
-    _present: present, _applyFx: applyFx, _fill: fill
+    _present: present, _applyFx: applyFx, _fill: fill, _bump: bump
   };
 })();

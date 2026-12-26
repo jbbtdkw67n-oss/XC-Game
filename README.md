@@ -14,6 +14,74 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.10 — Athlete Career: Title Goals & the Champion's Interview
+
+### Aim for a title
+- Two new **season goals** for a team leader at the preseason meeting:
+  **Win the national title** (NCAA individual champion) and **Win the
+  conference title**.
+- The national title is the biggest goal there is: hit it and the Week 17
+  review pays the most of any goal (coach relationship +12, morale +6, and
+  twice the scholarship or NIL raise of an All-American goal). Miss it and
+  it costs the least trust of any goal: it was a long shot.
+- The conference title pays like All-American: a big reward, a little more
+  scholarship or NIL money.
+
+### The champion's interview
+- Win the individual NCAA title and a reporter meets you at the finish, live
+  on TV, right after the title pop-up. Thank your team, call your shot, tell
+  your story, or keep it short: every answer builds your fame, the bold
+  ones the most.
+
+### Fixes
+- **Pop-ups open the week they happen.** Closing one opens the next one
+  waiting: hurt the week you won a race, the injury pop-up shows and then
+  the win, instead of the win waiting a week. An injury behind a coach's
+  note, or a decision behind an injury, opens right away too.
+- **The transfer portal has room to breathe** on the Coach screen: a clear
+  gap before the rest of the screen, more padding, and "Withdraw and stay"
+  in its own footer under the offers. The **Enter the transfer portal**
+  card gets the same room: more padding, the button in its own row, and a
+  wider gap before the rest of the screen.
+
+## Version 16.9 — Athlete Career: Recruiting Drama
+
+### Commit by Friday (every recruit)
+- In about **a third of careers**, and at most once, two programs on your
+  **Top 5** that have offered you call on the same night in weeks 6-12:
+  commit by Friday or the offer is gone.
+- **Commit** to either one, **ask both for more time** (a strong
+  relationship or a good visit helps), or **call their bluff** (also what
+  happens if you don't answer).
+- Each program decides on its own whether it was bluffing: the more it wants
+  you, the likelier it's a bluff, and a generational talent almost always
+  calls it right. A program that meant it **pulls its offer for good**, and
+  its **coach holds a grudge**: the board marks it, that coach's program
+  won't take you in the transfer portal, and if they ever end up coaching you
+  your relationship starts in a hole.
+
+### Generational talents
+- **An envelope from a booster:** $25,000 in cash from a program recruiting
+  you. Take it (that program goes all in), slide it back, or report it.
+  Taken money can come back in college: an **NCAA probe** if you signed
+  there, or the jilted booster talking if you didn't. Tell the truth, deny
+  it, or hire a lawyer: suspensions, and the cash repaid.
+- **The documentary:** a streaming crew films your senior season, a
+  three-part storyline (sign on, cameras everywhere, the premiere).
+- **The biggest podcast in running:** bring the heat, keep it humble, or
+  pass.
+- **Commitment day, live:** a national TV show the day you commit, a hat
+  fake-out that burns a finalist (and earns a grudge), or a quiet post with
+  your family.
+- **"Overrated":** after a loss, a national analyst and a rival senior pile
+  on. Fire back, train angry, or say nothing.
+- Each lands in some careers but not all, a few weeks apart.
+
+### Fixes
+- Buying something or spending an upgrade no longer makes the page jerk:
+  a redraw of the screen you're on skips the slide-in animation, and the
+  card you clicked stays exactly where it was on screen.
+
 ## Version 16.8 — Athlete Career: Pick Your Divisions, One Recruiting Board & Grades That Matter
 
 ### Recruiting at every level

@@ -329,7 +329,15 @@
     const a = runner(gs);
     const log = (a.raceLog || []).filter((r) => r.y === gs.year && !r.dnf);
     let met = false, progress = '';
-    if (g.key === 'allamerican') {
+    if (g.key === 'natchamp' || g.key === 'confchamp') {
+      // An individual title: win the NCAA or the conference championship.
+      const type = g.key === 'natchamp' ? 'national' : 'conference';
+      const name = type === 'national' ? 'the NCAA Championships' : 'the conference championship';
+      const wkDone = type === 'national' ? CAL().NATIONAL_WEEK : CAL().CONFERENCE_WEEK;
+      const r = log.find((x) => { const m = bigMeet(gs, x); return m && m.type === type; });
+      met = !!(r && r.p === 1);
+      progress = r ? (r.p === 1 ? `Champion at ${name}` : `${ordinal(r.p)} at ${name}`) : gs.week > wkDone ? `You did not race at ${name}` : `${name.replace(/^./, (c) => c.toUpperCase())} still to come`;
+    } else if (g.key === 'allamerican') {
       const nat = log.find((r) => { const m = bigMeet(gs, r); return m && m.type === 'national'; });
       met = !!(nat && nat.p <= 40);
       progress = nat ? `${ordinal(nat.p)} at the NCAA Championships` : gs.week > CAL().NATIONAL_WEEK ? 'You did not race at the NCAA Championships' : 'NCAA Championships still to come';
@@ -520,22 +528,26 @@
     st.goalLog.unshift({ year: gs.year, key: g.key, label: g.label, met: g.met, progress: g.progress });
     let text;
     if (g.met) {
-      const up = [3, 5, 8][tier - 1];
+      const up = [3, 5, 8, 12][tier - 1];
       setRel(gs, rel(gs) + up); lines.push(`Coach relationship +${up}`);
       st.standing = Utils.clamp(st.standing + tier * 2, -AC().COACH.STANDING_MAX, AC().COACH.STANDING_MAX);
-      a.morale = Utils.clamp((a.morale ?? 70) + 4, 0, 100); lines.push('Morale +4');
+      const mo = tier >= 4 ? 6 : 4;
+      a.morale = Utils.clamp((a.morale ?? 70) + mo, 0, 100); lines.push(`Morale +${mo}`);
       a.confidence = Utils.clamp((a.confidence ?? 60) + tier, 10, 99); lines.push(`Confidence +${tier}`);
       text = `You hit your goal: ${g.label} (${g.progress}). ${coachName(headCoach(gs))} is proud of you.`;
       if (tier >= 3) {
-        if (scholarshipCap(gs) > scholarshipPct(gs)) { const d = setScholarship(gs, scholarshipPct(gs) + 10, 'goal'); if (d > 0) { lines.push(`Scholarship +${d}%`); const bn = billNote(gs); if (bn) lines.push(bn); text += ' A goal that big earned you more scholarship money.'; } }
-        else if (nilPool(gs) && nilNow(gs) < nilCap(gs)) { const d = raiseNil(gs); if (d > 0) { lines.push(`NIL +${money(d)} a year`); text += ' A goal that big earned you more NIL money.'; } }
+        // A national title (tier 4) is worth twice the money of a tier-3 goal.
+        if (scholarshipCap(gs) > scholarshipPct(gs)) { const d = setScholarship(gs, scholarshipPct(gs) + (tier >= 4 ? 20 : 10), 'goal'); if (d > 0) { lines.push(`Scholarship +${d}%`); const bn = billNote(gs); if (bn) lines.push(bn); text += ' A goal that big earned you more scholarship money.'; } }
+        else if (nilPool(gs) && nilNow(gs) < nilCap(gs)) { const d = raiseNil(gs, tier >= 4 ? 2 : 1); if (d > 0) { lines.push(`NIL +${money(d)} a year`); text += ' A goal that big earned you more NIL money.'; } }
       }
     } else {
-      const down = [6, 4, 3][tier - 1];
+      // Missing a long shot costs the least trust.
+      const down = [6, 4, 3, 2][tier - 1];
       setRel(gs, rel(gs) - down); lines.push(`Coach relationship -${down}`);
       const L = AW().state(gs);
       if (L) { L.buyIn = Utils.clamp(L.buyIn - 3, 0, 100); lines.push('Coach buy-in -3'); }
-      a.morale = Utils.clamp((a.morale ?? 70) - 4, 0, 100); lines.push('Morale -4');
+      const mo = tier >= 4 ? 2 : 4;
+      a.morale = Utils.clamp((a.morale ?? 70) - mo, 0, 100); lines.push(`Morale -${mo}`);
       text = `You came up short of your goal: ${g.label} (${g.progress}). ${tier === 1 ? `${coachName(headCoach(gs))} expected you to get there.` : `${coachName(headCoach(gs))} is disappointed.`}`;
     }
     return { text, met: g.met, label: g.label };

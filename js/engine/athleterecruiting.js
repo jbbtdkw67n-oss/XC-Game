@@ -1148,11 +1148,14 @@
       ? `🔄 FLIP: ${rec.fullName} (${'★'.repeat(rec.starRating)}) flips from ${(gs.getSchool(flipFrom) || {}).name} to ${school.name}!`
       : `✍️ ${rec.fullName} (${'★'.repeat(rec.starRating)}, ${rec.hometownState}) commits to ${school.name}!`);
     Events().emit(gs, 'athlete:committed', { schoolId: sid, school: school.name, flip: !!flipFrom });
+    // A booked commitment show plays out now (js/engine/athletedrama.js).
+    const Drama = window.XCD.engine.AthleteDrama;
+    const show = Drama ? Drama.onCommit(gs, sid) : null;
     const rng = new window.XCD.core.SeededRNG((gs.seed + gs.year * 59 + gs.week * 101 + st.history.length * 17) >>> 0);
     const rx = commitReactions(gs, sid, rng);
     st.lastReactions = { ctx: 'commit', week: gs.week, list: rx, seen: false };
     if (rx.length) Events().emit(gs, 'athlete:recruitReactions', { ctx: 'commit', lines: rx.map((r) => `${RX_ICON[r.type] || '•'} ${r.text}`) });
-    return { ok: true, reactions: rx };
+    return { ok: true, reactions: rx, show };
   }
 
   function decommit(gs, opts) {
