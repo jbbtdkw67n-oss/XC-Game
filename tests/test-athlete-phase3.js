@@ -214,7 +214,7 @@ async function run() {
     const run = (choice, focusKey) => {
       let speed = 0;
       // Ratings move in whole points, so average enough runs to see it.
-      for (let k = 0; k < 10; k++) {
+      for (let k = 0; k < 16; k++) {
         const h = X.engine.GameState.fromJSON(JSON.parse(snap));
         h.seed += k * 37;
         AW.setTraining(h, choice, focusKey);
@@ -222,7 +222,7 @@ async function run() {
         while (h.week <= 12) h.advanceWeek();
         speed += h.getPlayerAthlete().speed - s0;
       }
-      return speed / 10;
+      return speed / 16;
     };
     const res = { follow: run('follow'), speed: run('own', 'speed') };
     X.data.ATHLETE_CAREER.DILEMMA_RATE = rate;
@@ -248,18 +248,18 @@ async function run() {
     if (g.athleteCareer.recruiting.signed) g.athleteCareer.recruiting.signed.seen = true;
     X.ui.renderShell();
   });
-  ok(await page.$('.ac-slider') && await page.$('[data-train]') && await page.$('[data-strategy]'), 'This Week shows the budget, plan and race cards');
+  ok(await page.$('.ac-preset') && !(await page.$('input[type=range][data-share]')) && await page.$('[data-train]') && await page.$('[data-strategy]'), 'This Week shows the budget, plan and race cards');
   ok(await page.$('.ac-board-row.me'), 'the season board marks your spot');
   await page.click('[data-preset="grind"]');
   await page.click('[data-train="own"]');
   await page.click('[data-focus="hills"]');
   await page.click('[data-strategy="aggressive"]');
-  await page.$eval('[data-share="social"]', (el) => { el.value = 20; el.dispatchEvent(new Event('change', { bubbles: true })); });
   const ui = await page.evaluate(() => {
     const L = window.XCD.ui.state.game.athleteCareer.life;
     return { b: L.budget, t: L.training, r: L.raceStrategy, preset: L.preset };
   });
-  ok(ui.b.social === 20 && ui.b.academics + ui.b.running + ui.b.social === 100, 'the social slider rebalances the week: ' + JSON.stringify(ui.b));
+  ok(ui.preset === 'grind' && ui.b.social === 5 && ui.b.academics + ui.b.running + ui.b.social === 100, 'a preset sets the week: ' + JSON.stringify(ui.b));
+  ok(await page.$$eval('.ac-preset', (els) => els.length === 5 && els.every((e) => /\d+ h/.test(e.textContent) && /Dev \d+%/.test(e.textContent))), 'every preset shows its hours and effects');
   ok(ui.t.choice === 'own' && ui.t.focus === 'hills' && ui.r === 'aggressive', 'training and race choices stick: ' + JSON.stringify(ui));
   await page.click('#btn-advance-week');
   // Close any pop-up the week brought (they open on timers, one after another).

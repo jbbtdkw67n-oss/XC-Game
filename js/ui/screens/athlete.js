@@ -2,7 +2,7 @@
  * My Runner (Athlete Career mode): the runner's hub.
  *
  *   This Week: the weekly decisions (Phase 3). The time budget (Academics /
- *     Running / Social sliders and presets), what to do with the coach's
+ *     Running / Social presets, each with its breakdown), what to do with the coach's
  *     training plan, your own race plan, grades and eligibility, your spot
  *     on the team's season-performance board, and this season's results.
  *   Profile: who you are, your ratings and ceiling, tendencies, recruiting
@@ -232,21 +232,27 @@
     const fx = AW().budgetEffects(game);
     const b = L.budget;
     const college = AW().inCollege(game);
-    const sliders = AC.TIME_AREAS.map((t) => `
-      <div class="ac-slider">
-        <div class="ac-slider-head"><span title="${esc(t.desc)}">${t.icon} ${esc(t.label)}</span><b id="tb-${t.key}-val">${b[t.key]}% · ${fx.hours[t.key]} h</b></div>
-        <input type="range" min="${AC.TIME_MIN}" max="${100 - 2 * AC.TIME_MIN}" step="${AC.TIME_STEP}" value="${b[t.key]}" data-share="${t.key}" aria-label="${esc(t.label)} share">
-        <div class="ac-note">${esc(t.desc)}</div>
-      </div>`).join('');
-    const presets = AC.TIME_PRESETS.map((p) => `<button class="btn small ${L.preset === p.key ? 'primary' : ''}" data-preset="${p.key}" title="${esc(p.desc)}">${p.icon} ${esc(p.label)}</button>`).join('');
+    // Presets only: each card shows its hours and what it does every week.
+    const area = (k) => AC.TIME_AREAS.find((t) => t.key === k) || { icon: '', label: k };
+    const sgn = (n) => (n > 0 ? `+${n}` : `${n}`);
+    const presets = AC.TIME_PRESETS.map((p) => {
+      const pf = AW().budgetEffects(game, p);
+      const on = L.preset === p.key;
+      return `<button class="ac-choice ac-preset${on ? ' selected' : ''}" data-preset="${p.key}" aria-pressed="${on}">
+        <b>${p.icon} ${esc(p.label)}${on ? ' <span class="soft-chip">Current</span>' : ''}</b>
+        <span>${esc(p.desc)}</span>
+        <span class="ac-preset-hours">${['academics', 'running', 'social'].map((k) => `<i title="${esc(area(k).label)}">${area(k).icon} ${pf.hours[k]} h</i>`).join('')}</span>
+        <span class="ac-preset-fx"><i>Dev ${pf.dev}%</i><i>Fatigue ${sgn(pf.fatigue)}/wk</i><i>Injury ${pf.injury}%</i><i>GPA ${gpaTxt(pf.gpa)}</i><i>Morale ${sgn(pf.morale)}/wk</i>${pf.burnoutRisk ? '<i>⚠️ Burnout risk</i>' : ''}</span>
+      </button>`;
+    }).join('');
     const preset = AC.TIME_PRESETS.find((p) => p.key === L.preset);
     return `
       <div class="card">
-        <div class="card-title"><h2>⏳ Your Week</h2><span class="soft-chip">${preset ? `${preset.icon} ${esc(preset.label)}` : 'Custom'}</span></div>
-        <div class="ac-note" style="margin-bottom:8px;">About ${AC.WEEK_HOURS} free hours a week outside class and sleep. Your split stays until you change it, all year round.</div>
-        <div class="chip-row ac-presets">${presets}</div>
-        ${sliders}
-        <div class="ac-fx">
+        <div class="card-title"><h2>⏳ Your Week</h2><span class="soft-chip">${preset ? `${preset.icon} ${esc(preset.label)}` : 'Custom (older save)'}</span></div>
+        <div class="ac-note" style="margin-bottom:8px;">About ${AC.WEEK_HOURS} free hours a week outside class and sleep. Pick how you spend them; your choice stays until you change it, all year round.${preset ? '' : ' Your custom split from an older save stays until you pick one.'}</div>
+        <div class="ac-choices ac-preset-list">${presets}</div>
+        <div class="ac-sub-title">This week</div>
+        <div class="ac-fx" style="margin-top:0; border-top:0; padding-top:0;">
           <span title="How much of a normal week's development you get">📈 Development <b>${fx.dev}%</b></span>
           <span title="Extra fatigue per week from your running and late nights">🥵 Fatigue <b>${fx.fatigue > 0 ? '+' : ''}${fx.fatigue}/wk</b></span>
           <span title="Training injury risk compared with normal">🩹 Injury risk <b>${fx.injury}%</b></span>
@@ -430,12 +436,6 @@
     on('[data-go]', 'click', (b) => UI.navigate(b.dataset.go));
     on('#ac-tab-week', 'click', () => { tab = 'week'; rerender(container); });
     on('#ac-tab-profile', 'click', () => { tab = 'profile'; rerender(container); });
-    // Time budget: live numbers while dragging, rebalance on release.
-    on('[data-share]', 'input', (el) => {
-      const lab = container.querySelector(`#tb-${el.dataset.share}-val`);
-      if (lab) lab.textContent = `${el.value}%`;
-    });
-    on('[data-share]', 'change', (el) => { AW().setShare(game, el.dataset.share, Number(el.value)); save(game); rerender(container); });
     on('[data-preset]', 'click', (b) => { AW().applyPreset(game, b.dataset.preset); save(game); rerender(container); });
     on('[data-train]', 'click', (b) => { AW().setTraining(game, b.dataset.train); save(game); rerender(container); });
     on('[data-focus]', 'click', (b) => { AW().setTraining(game, 'own', b.dataset.focus); save(game); rerender(container); });

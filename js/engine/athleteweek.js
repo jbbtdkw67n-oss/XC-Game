@@ -544,10 +544,11 @@
   }
 
   // Effects of the current budget, for the UI.
-  function budgetEffects(gs) {
+  // What a split does each week: the current one, or any preset's.
+  function budgetEffects(gs, split) {
     const L = state(gs);
     const a = runner(gs);
-    const b = L.budget;
+    const b = split || L.budget;
     return {
       dev: Math.round((0.6 + b.running * 0.01) * 100),
       fatigue: Math.round(((b.running - 35) * 0.08 + (b.social >= 40 ? 1.5 : 0)) * 10) / 10,

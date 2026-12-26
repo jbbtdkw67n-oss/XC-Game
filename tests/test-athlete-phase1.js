@@ -232,7 +232,7 @@ async function run() {
   // A non-athlete screen redirects home.
   await page.evaluate(() => window.XCD.ui.navigate('roster'));
   ok(await page.evaluate(() => window.XCD.ui.state.currentScreen) === 'athlete', 'program screens redirect to My Runner');
-  ok(await page.$('.ac-slider'), 'My Runner opens on This Week');
+  ok(await page.$('.ac-preset'), 'My Runner opens on This Week');
   await page.click('#ac-tab-profile');
   ok(await page.$('.ac-hero'), 'My Runner renders the profile');
   await page.click('#ac-tab-week');

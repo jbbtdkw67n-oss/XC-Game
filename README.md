@@ -451,11 +451,12 @@ over weeks.
 My Runner opens on a new **This Week** tab (your profile is on the
 **Profile** tab):
 
-- **Your week.** Three sliders split about 60 free hours between
-  **Academics**, **Running** and **Social**, in steps of 5%. Moving one
-  rebalances the others. Presets: Balanced, Student First, All-In Runner,
-  Social Life, Grind Mode. Your split stays until you change it, all year,
-  in high school and college. A live readout shows what it does:
+- **Your week.** Pick one of five presets for your 60 free hours:
+  Balanced, Student First, All-In Runner, Social Life or Grind Mode. Each
+  preset's card shows its hours for **Academics**, **Running** and
+  **Social** and what it does every week (development, fatigue, injury
+  risk, projected GPA, morale, burnout risk). There are no sliders. Your
+  choice stays until you change it, all year, in high school and college:
   - **Running** speeds your development and your summer gains, and adds
     fatigue and injury risk at the high end.
   - **Academics** drives your GPA, together with your Academics rating and
