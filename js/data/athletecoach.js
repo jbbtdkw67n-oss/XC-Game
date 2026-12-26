@@ -38,6 +38,31 @@
   ];
 
   /* ================= 10 talks you start ================= */
+  /*
+   * Coach personalities: every head coach has one (fixed for the coach).
+   *   relUp / relDown  scale relationship gains and losses
+   *   keep             how often they keep a promise when it comes due
+   *   race             how much a pre-race talk with them is worth
+   *   nil              their pull with the NIL collective
+   */
+  AC.COACH_PERSONALITIES = [
+    { key: 'mentor', icon: '🤝', label: "Players' coach", relUp: 1.3, relDown: 0.8, keep: 0.8, race: 1, nil: 1,
+      desc: 'Warm and loyal. Trust builds faster, slips slower, and they usually keep their word.' },
+    { key: 'taskmaster', icon: '📋', label: 'Taskmaster', relUp: 0.85, relDown: 1.3, keep: 0.55, race: 1.1, nil: 0.9,
+      desc: 'Demanding and old-school. Trust is slow to earn and quick to lose.' },
+    { key: 'tactician', icon: '🧠', label: 'Tactician', relUp: 1, relDown: 1, keep: 0.65, race: 1.6, nil: 1,
+      desc: 'A race-day strategist. Talking a race through with them is worth the most.' },
+    { key: 'builder', icon: '🏛️', label: 'Program builder', relUp: 0.95, relDown: 0.95, keep: 0.45, race: 0.8, nil: 1.35,
+      desc: 'Busy with recruits and boosters. Promises come easy and slip often, but they can find NIL money.' }
+  ];
+
+  // What a coach promises at the preseason meeting, and when it comes due.
+  AC.COACH_PROMISES = {
+    top7: { icon: '🏁', text: 'Keep improving and you will race the championships.', due: 'The championship call' },
+    aid: { icon: '💰', text: 'Hit your goal and I will find you more scholarship money.', due: 'The end-of-season meeting' },
+    nil: { icon: '💵', text: 'Have a big year and I will take your name to the collective.', due: 'The end-of-season meeting' }
+  };
+
   AC.COACH_TALKS = [
     { key: 'feedback', icon: '🗣️', label: 'Ask for feedback', cooldown: 3, base: 0.85,
       desc: 'Ask how they think you are doing. Shows how they read your training, and a good talk sharpens the next few weeks.',
@@ -59,6 +84,10 @@
       desc: 'Division I only, once a year. Ask the program to get you NIL money, or more of it. How you have been racing, your spot on the team, your name, your relationship and how much NIL money the program has all count.',
       win: { rel: 1, coach: 'nil', text: '{coach} took your case to the collective, and they came through.' },
       lose: { rel: -3, text: '{coach} said the NIL money is spoken for right now. Win some races and ask again next year.' } },
+    { key: 'tactics', icon: '🗺️', label: 'Talk this week\'s race through', cooldown: 1, base: 0.6,
+      desc: 'Race weeks only. Go over the course and the field: a good talk makes this week\'s race a little faster. A tactician coach makes it count most.',
+      win: { rel: 1, coach: 'tactics', text: '{coach} walked you through the course mile by mile. You know exactly where to move.' },
+      lose: { text: '{coach} was busy with the travel plans. "Just run your race."' } },
     { key: 'pitch', icon: '🧭', label: 'Pitch your own training ideas', cooldown: 6, base: 0.4,
       desc: 'Win them over and "Do my own thing" costs you nothing with the coach for four weeks, and works a little better.',
       win: { rel: 2, coach: 'bless', text: '{coach} liked your thinking. Run your own plan for a month, with their blessing.' },
@@ -154,6 +183,15 @@
           { label: 'Stay quiet', hint: 'Swallow it', fx: { morale: -3, text: 'You nodded and walked out.' } }]
       },
       choices: [] },
+    // Before the regional and the national championships (the conference
+    // one has the championship call).
+    { key: 'prerace', icon: '🗺️', title: 'Race-week talk', ignore: 2,
+      text: '{note}',
+      choices: [
+        { label: "Run {coach}'s race plan", hint: 'Faster if you trust it', pc: [['Faster race, with buy-in'], ['Their plan, not yours']], fx: { coach: 'prerace:plan' } },
+        { label: 'Ask for one thing to focus on', hint: 'Calm and confident', fx: { confidence: 3, race: [0.998, 1], text: '"Stay relaxed through two miles, then go." Simple.' } },
+        { label: 'Tell them your own plan', hint: 'Confidence, some friction', fx: { confidence: 2, rel: -2, text: '{coach} let you have it your way, but did not love it.' } }
+      ] },
     { key: 'exit', icon: '🗓️', title: 'End-of-season meeting', ignore: 0,
       text: '{coach} looks back at your season. {note}',
       variants: {

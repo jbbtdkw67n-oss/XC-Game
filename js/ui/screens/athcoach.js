@@ -191,12 +191,22 @@
       <div class="ac-choices">${items}</div></div>`;
   }
 
+  // The coach's promises: open ones, and how past ones turned out.
+  function promiseList(sum) {
+    const P = AC().COACH_PROMISES;
+    const mark = { open: '⏳', kept: '✅', broken: '💔', void: '—' };
+    const rows = (sum.promises || []).map((p) => `<div class="ac-note">${mark[p.status] || ''} ${p.y}: "${esc(p.text)}" <span>${p.status === 'open' ? `(due: ${esc((P[p.key] || {}).due || 'later')})` : esc(p.note || '')}</span></div>`).join('');
+    const pers = sum.coach && sum.coach.personality;
+    return `<div class="ac-sub-title">Promises</div>${rows || '<div class="ac-note">Your coach may promise you something at the preseason meeting.</div>'}${pers ? `<div class="ac-note">${pers.icon} ${esc(pers.label)}: ${esc(pers.desc)}</div>` : ''}`;
+  }
+
   function goalCard(sum) {
     const g = sum.goal;
     const past = sum.goalLog.map((x) => `<div class="ac-note">${x.year}: ${esc(x.label)} ${x.met ? '✅' : '❌'} <span>(${esc(x.progress)})</span></div>`).join('');
-    return `<div class="card"><div class="card-title"><h2>🎯 Goal and Scholarship</h2></div>
+    return `<div class="card"><div class="card-title"><h2>🎯 Goal, Promises and Aid</h2></div>
       ${g ? `<div><b>${esc(g.label)}</b> ${g.met ? '✅' : ''}</div><div class="ac-note">${esc(g.progress)}</div>` : '<div class="ac-note">Your coach sets a season goal with you in the first weeks of the season.</div>'}
       ${past ? `<div class="ac-sub-title">Past goals</div>${past}` : ''}
+      ${promiseList(sum)}
       <div class="ac-sub-title">Your aid</div>
       <div>${esc(sum.scholarship ? sum.scholarship.label : 'None')}${sum.nil ? ` · ${money(sum.nil)} NIL a year` : ''}</div>
       <div class="ac-note">Hit your goal with a strong relationship and the end-of-season meeting can raise it. In the doghouse at season's end, you can lose it.</div></div>`;
@@ -228,7 +238,7 @@
       ${changeCard(game)}${portalCard(game)}${!Portal().view(game) && Portal().canEnter(game).ok ? entryCard(game) : ''}
       ${UI.athleteDecisionCard ? UI.athleteDecisionCard(game) : ''}
       <div class="grid cols-4" style="margin-bottom:14px;">
-        ${tile('Head Coach', sum.coach ? esc(sum.coach.name) : 'Vacant', sum.coach ? `${esc(sum.coach.philosophy || '')} · people skills ${sum.coach.relationships}` : 'the search is on')}
+        ${tile('Head Coach', sum.coach ? esc(sum.coach.name) : 'Vacant', sum.coach ? `<span title="${esc(sum.coach.personality.desc)}">${sum.coach.personality.icon} ${esc(sum.coach.personality.label)}</span> · ${esc(sum.coach.philosophy || '')}` : 'the search is on')}
         ${tile('Relationship', `${sum.rel}`, `<span style="color:${sum.label.color}">${esc(sum.label.label)}</span>`)}
         ${tile('Buy-in', `${sum.buyIn}`, 'how they read your training')}
         ${tile('Season Goal', sum.goal ? esc(sum.goal.label) : '—', sum.goal ? esc(sum.goal.progress) : 'set at the preseason meeting')}

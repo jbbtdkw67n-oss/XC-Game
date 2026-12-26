@@ -237,9 +237,9 @@ transfer portal.
     up to 6% worse in the doghouse.
   - **Talk odds** and **scholarship money** at the end of the season.
 
-### 20 coach interactions
+### 23 coach interactions
 
-- **11 talks you start** on the Coach screen, one a week. Each has a
+- **12 talks you start** on the Coach screen, one a week. Each has a
   cooldown and shows your odds of it going your way. Odds rise with your
   relationship and with a coach who is good with people.
   - Ask for feedback.
@@ -257,8 +257,10 @@ transfer portal.
   - Push back on a coaching decision. High risk, high reward.
   - Talk about your confidence.
   - Ask to rest through an invitational. Championships always count.
+  - Talk this week's race through (race weeks only): a good talk makes that
+    week's race a little faster.
   - Say thank you.
-- **10 meetings the coach calls**, which arrive as decisions like Phase 4's:
+- **11 meetings the coach calls**, which arrive as decisions like Phase 4's:
   - **Preseason goal-setting:** All-American, make the Top 7, develop, or
     grades.
   - **Midseason review.**
@@ -271,7 +273,25 @@ transfer portal.
     or say you're thinking about transferring. In the doghouse with two or
     more years left, the coach tells you you're not in their plans: fight
     for your spot and lose your scholarship, or enter the portal.
+  - **Race-week talks** before the regional and national championships, if
+    you're on the line: run the coach's race plan (faster the more you've
+    bought in), ask for one thing to focus on, or tell them your own plan.
   - **Job rumors** about your coach.
+  The end-of-season meeting can't be skipped by a conduct or grades meeting
+  the same week: it waits a week instead. In your last season it's a
+  farewell.
+- **Coach personalities.** Every head coach is a Players' coach (trust
+  builds faster and slips slower, keeps their word), a Taskmaster (slow to
+  trust, quick to lose it), a Tactician (race-week talks are worth the
+  most) or a Program builder (can find NIL money, but promises slip). The
+  Coach screen shows yours.
+- **Promises.** At the preseason meeting the coach may promise you a
+  championship spot, more scholarship money or an NIL push. A Top 7
+  promise comes due at the championship call (a coach who keeps their word
+  makes your case on the season board if you're close); money promises
+  come due at the end-of-season meeting if you hit your goal. A kept
+  promise builds trust; a broken one costs it and your morale. A coach who
+  leaves takes their promises with them.
 - **Goals and scholarship.** Meet your season goal with a strong
   relationship and the end-of-season meeting can raise your aid, up to what
   your division allows. DIII gives no athletic aid.

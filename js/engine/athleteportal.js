@@ -240,7 +240,7 @@
     // A fresh start with the new staff and team.
     const coachSt = ac.coach;
     if (coachSt) {
-      Object.assign(coachSt, { known: true, coachId: to.coachId || null, standing: 0, caseYear: null, blessUntil: -1, skipNext: false, change: null, goal: null });
+      Object.assign(coachSt, { known: true, coachId: to.coachId || null, standing: 0, caseYear: null, blessUntil: -1, skipNext: false, change: null, goal: null, promises: [] });
     }
     const L = window.XCD.engine.AthleteWeek && window.XCD.engine.AthleteWeek.state(gs);
     if (L) { L.bond = 40; L.buyIn = 60; }

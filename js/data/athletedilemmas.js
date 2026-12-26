@@ -776,11 +776,11 @@
             { p: 0.3, fx: { rel: -8, text: '{coach} found out. "Are you even on this team?"' }, next: ['offer', 'offseason'] }] },
           { label: 'Tell your coach', hint: 'Loyalty', fx: { rel: 6, standing: 2, text: '{coach} reported the contact and thanked you for your loyalty.' } },
           { label: 'Ignore it', hint: 'Stay focused', fx: { text: 'You left the message on read.' } }] },
-      offer: { title: '{otherSchool} calls back', ignore: 1,
+      offer: { title: '{otherSchool} calls back', ignore: 0,
         text: 'Nationals are over. {otherSchool} calls again: there is a spot for you if you enter the transfer portal.',
         choices: [
-          { label: 'Enter the transfer portal', hint: 'A fresh start', fx: { portal: true } },
-          { label: 'Stay where you are', hint: 'Loyalty', fx: { rel: 3, unflag: 'portalIntent', text: 'You told them no. You are staying.' } }] }
+          { label: 'Stay where you are', hint: 'Loyalty', fx: { rel: 3, unflag: 'portalIntent', text: 'You told them no. You are staying.' } },
+          { label: 'Enter the transfer portal', hint: 'A fresh start', fx: { portal: true } }] }
     } },
   ];
 

@@ -56,7 +56,7 @@ async function run() {
       unique: new Set(AC.COACH_TALKS.map((t) => t.key).concat(AC.COACH_MEETINGS.map((m) => m.key))).size, bad
     };
   });
-  ok(content.talks === 11 && content.meetings === 10 && content.unique === 21, '21 coach interactions (11 talks, 10 meetings): ' + JSON.stringify(content));
+  ok(content.talks === 12 && content.meetings === 11 && content.unique === 23, '23 coach interactions (12 talks, 11 meetings): ' + JSON.stringify(content));
 
   // ---- NIL: make your case to the coach (Division I only) ----
   const nil = await page.evaluate(() => {
@@ -317,7 +317,7 @@ async function run() {
   ok(await page.$('.ac-coach-strip'), 'My Runner shows the coach strip');
   ok(await page.$('#sidebar [data-nav="athcoach"]'), 'Coach is in the menu');
   await page.evaluate(() => window.XCD.ui.navigate('athcoach'));
-  ok((await page.$$('.ac-talk')).length === 11, 'the Coach screen lists the 11 talks');
+  ok((await page.$$('.ac-talk')).length === 12, 'the Coach screen lists the 12 talks');
   ok(await page.$('.ac-driver') || await page.$('.ac-list'), 'the Coach screen explains the relationship');
   await page.click('[data-talk]:not([disabled])');
   ok(await page.$('#active-modal [data-cresult-close]'), 'a talk shows its result');
