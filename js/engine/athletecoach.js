@@ -523,6 +523,59 @@
     return { text, met: g.met, label: g.label };
   }
 
+  /* ---------------- the last-ditch offer ---------------- */
+  // You entered the portal on good terms with the coach and the team: the
+  // coach may call with an offer to keep you (more money, or a bigger role).
+  // relBefore and bondBefore are from before the portal's own penalty.
+  function maybeLastDitch(gs, relBefore, bondBefore) {
+    const st = state(gs);
+    const c = headCoach(gs);
+    if (!c || relBefore < 62 || bondBefore < 55) return false;
+    const spot = AW().teamSpot(gs);
+    const rank = spot ? spot.rank : 10;
+    const odds = Utils.clamp(0.3 + (relBefore - 62) * 0.015 + (bondBefore - 55) * 0.01 + st.standing * 0.01 + (rank <= 3 ? 0.15 : rank <= 7 ? 0.05 : -0.1), 0.15, 0.8);
+    const rng = new window.XCD.core.SeededRNG((gs.seed + now(gs) * 67 + 23) >>> 0);
+    if (!rng.bool(odds)) return false;
+    const offer = {};
+    const room = scholarshipCap(gs) - scholarshipPct(gs);
+    if (room > 0) offer.aid = Math.min(scholarshipCap(gs), scholarshipPct(gs) + Math.min(room, rank <= 3 ? 30 : 20));
+    else if (nilPool(gs) && nilNow(gs) < nilCap(gs)) {
+      const share = (rank <= 2 ? 0.05 : rank <= 5 ? 0.03 : rank <= 7 ? 0.015 : 0.008) * 1.5;
+      offer.nil = Math.min(nilCap(gs), nilNow(gs) + Math.max(500, Math.round(nilPool(gs) * share / 250) * 250));
+    } else offer.role = true;
+    const name = coachName(c);
+    const what = offer.aid ? `a scholarship raise to ${offer.aid}%` : offer.nil ? `an NIL deal worth ${money(offer.nil)} a year` : 'a bigger role: a featured spot in the race plans and a voice on the team';
+    const lines = [offer.aid ? `Scholarship ${scholarshipPct(gs)}% → ${offer.aid}%` : offer.nil ? `NIL ${money(nilNow(gs))} → ${money(offer.nil)} a year` : 'Standing with the coach +8', 'Coach relationship back up +10', 'Team bond +4', 'No penalty for coming back'];
+    notice(gs, { kind: 'lastditch', icon: '🙏', title: 'A last-ditch offer', text: `${name} called as soon as your name hit the portal. "We don't want to lose you." They're offering ${what} if you pull your name out.`, lines, offer, decided: false });
+    return true;
+  }
+
+  function answerLastDitch(gs, id, stay) {
+    const st = state(gs);
+    const n = st.notices.find((x) => x.id === id && x.kind === 'lastditch');
+    if (!n || n.decided) return { ok: false, message: 'That offer is gone.' };
+    const P = window.XCD.engine.AthletePortal;
+    const t = gs.athleteCareer.transfer;
+    n.shown = true; n.decided = true;
+    if (!t || !t.open || t.committed) return { ok: false, message: 'You are no longer in the portal.' };
+    const lines = [];
+    if (!stay) {
+      setRel(gs, rel(gs) - 2); lines.push('Coach relationship -2');
+      gs.logNews(`${runner(gs).fullName} turns down a last-ditch offer to stay and keeps shopping in the portal.`);
+      return { ok: true, text: `${coachName(headCoach(gs))} wished you luck. The offers keep coming in.`, lines };
+    }
+    const o = n.offer || {};
+    P.withdraw(gs, { kept: true });
+    if (o.aid) { const d = setScholarship(gs, o.aid, 'kept'); if (d > 0) lines.push(`Scholarship +${d}% (now ${scholarshipPct(gs)}%)`); }
+    if (o.nil) { gs.athleteCareer.contract.nil = Math.max(nilNow(gs), o.nil); lines.push(`NIL now ${money(nilNow(gs))} a year`); }
+    if (o.role) { st.standing = Utils.clamp(st.standing + 8, -AC().COACH.STANDING_MAX, AC().COACH.STANDING_MAX); lines.push('Standing with the coach +8'); }
+    setRel(gs, rel(gs) + 10); lines.push('Coach relationship +10');
+    const L = AW().state(gs);
+    if (L && L.bond != null) { L.bond = Utils.clamp(L.bond + 4, 0, 100); lines.push('Team bond +4'); }
+    gs.logNews(`${runner(gs).fullName} pulls out of the transfer portal after a last-ditch offer and stays put.`);
+    return { ok: true, text: `You pulled your name out of the portal. ${coachName(headCoach(gs))} kept their word.`, lines };
+  }
+
   // A pop-up from the coach (the review, a raise): shown once.
   function notice(gs, n) {
     const st = state(gs);
@@ -533,7 +586,10 @@
   function pendingNotice(gs) {
     const st = gs && gs.athleteCareer && gs.athleteCareer.coach;
     if (!st || !st.notices) return null;
-    return st.notices.find((n) => !n.shown && n.y === gs.year) || null;
+    // In the portal, the old coach's only pop-up is a last-ditch offer, and
+    // that offer lapses once you are out of the portal.
+    const out = leaving(gs);
+    return st.notices.find((n) => !n.shown && n.y === gs.year && (n.kind === 'lastditch' ? out && !gs.athleteCareer.transfer.committed : !out)) || null;
   }
   function markNotice(gs, id) { const n = state(gs).notices.find((x) => x.id === id); if (n) n.shown = true; }
 
@@ -934,6 +990,6 @@
     talkStatus, talkOdds, talk, dueMeeting, meetingDef, coachFx, action, goalStatus,
     checkCoachChange, decideChange, blockingDecision, markChangeShown,
     processWeek, afterRollover, scholarshipPct, scholarshipCap, setScholarship, headCoach, coachName,
-    personality, personalityOf, goalReview, nilCaliber, nationalsBump, pendingNotice, markNotice, notice
+    personality, personalityOf, goalReview, maybeLastDitch, answerLastDitch, leaving, nilCaliber, nationalsBump, pendingNotice, markNotice, notice
   };
 })();

@@ -629,6 +629,19 @@
     return { ok: true, text, lines, auto: !!auto };
   }
 
+  // A transfer: storylines tied to the old school (school: true) end, and a
+  // pending stage of one goes with them.
+  function onTransfer(gs) {
+    const s = state(gs);
+    if (!s) return;
+    Object.entries(s.stories).forEach(([k, st]) => {
+      const def = storyDef(k);
+      if (def && def.school && !st.done) { st.done = true; st.stage = null; }
+    });
+    const p = s.pending;
+    if (p && p.kind === 'story' && (storyDef(p.key) || {}).school) s.pending = null;
+  }
+
   // On the move to college: an open high-school decision takes its default,
   // so it never pops up on campus.
   function settleLeftover(gs) {
@@ -988,7 +1001,7 @@
     state, active, processWeek, resolve, affordable, pendingView, storiesView, markShown,
     buy, shopStatus, summary, addMoney, dealAmount, prosCons, reputationView, onRaceResult, onMilestone, followers: followerCount, fameProfile, nilEligible,
     gradeMod, devMod, injMod, raceMult, summerMod, isSuspended,
-    teamSponsor, settleLeftover,
+    teamSponsor, settleLeftover, onTransfer,
     _present: present, _applyFx: applyFx, _fill: fill
   };
 })();

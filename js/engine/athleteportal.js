@@ -150,6 +150,9 @@
     const ac = gs.athleteCareer;
     if (!a || !a.schoolId) return { ok: false, message: 'Only a college runner can transfer.' };
     if (ac.transfer && (ac.transfer.open || ac.transfer.committed)) return { ok: false, message: 'You are already in the portal.' };
+    // Any meeting the coach called goes unanswered once you are in the portal.
+    const life0 = window.XCD.engine.AthleteLife && window.XCD.engine.AthleteLife.state(gs);
+    if (life0 && life0.pending && life0.pending.kind === 'coach') life0.pending = null;
     const offseason = gs.week > CAL().NATIONAL_WEEK;
     const deadlineWeek = offseason ? W() - 1 : Math.max(3, Math.min(gs.week + 2, CAL().REGULAR_SEASON_START - 1));
     ac.transfer = {
@@ -186,25 +189,27 @@
     return { ok: true, offer, now: st.window === 'summer' };
   }
 
-  function withdraw(gs) {
+  // opts.kept: you stayed on the coach's last-ditch offer (no penalty for
+  // coming back).
+  function withdraw(gs, opts) {
     const st = state(gs);
     if (!st || !st.open) return { ok: false, message: 'Not in the portal.' };
-    close(gs, 'withdrew');
+    close(gs, 'withdrew', opts);
     return { ok: true };
   }
 
-  function close(gs, why) {
+  function close(gs, why, opts) {
     const ac = gs.athleteCareer;
     const st = ac.transfer;
     const a = runner(gs);
     const from = gs.getSchool(st.fromSchoolId);
     ac.transfers = ac.transfers || [];
-    ac.transfers.push({ y: st.y, reason: st.reason, outcome: why, from: from ? from.name : '?', to: null, offers: st.offers.length, voluntary: !!st.voluntary });
+    ac.transfers.push({ y: st.y, reason: st.reason, outcome: opts && opts.kept ? 'stayed on a last-ditch offer' : why, from: from ? from.name : '?', to: null, offers: st.offers.length, voluntary: !!st.voluntary });
     ac.transfer = null;
     // Coming back after shopping yourself around: your spot's money may be
     // gone (Phase 6).
     let lost = 0;
-    if (st.voluntary) lost = returnPenalty(gs);
+    if (st.voluntary && !(opts && opts.kept)) lost = returnPenalty(gs);
     gs.logNews(why === 'withdrew'
       ? `${a.fullName} pulls their name from the portal and stays at ${from ? from.name : 'school'}.`
       : `The portal window closes. ${a.fullName} stays at ${from ? from.name : 'school'}.`);
@@ -240,13 +245,15 @@
     // A fresh start with the new staff and team.
     const coachSt = ac.coach;
     if (coachSt) {
-      Object.assign(coachSt, { known: true, coachId: to.coachId || null, standing: 0, caseYear: null, blessUntil: -1, skipNext: false, change: null, goal: null, promises: [] });
+      Object.assign(coachSt, { known: true, coachId: to.coachId || null, standing: 0, caseYear: null, blessUntil: -1, skipNext: false, change: null, goal: null, promises: [], notices: [] });
     }
     const L = window.XCD.engine.AthleteWeek && window.XCD.engine.AthleteWeek.state(gs);
     if (L) { L.bond = 40; L.buyIn = 60; }
     // A meeting the old coach called and you never answered goes with them.
     const life = window.XCD.engine.AthleteLife && window.XCD.engine.AthleteLife.state(gs);
     if (life && life.pending && life.pending.kind === 'coach') life.pending = null;
+    // Storylines tied to the old school (its coach, teammates, boosters) end.
+    if (window.XCD.engine.AthleteLife && window.XCD.engine.AthleteLife.onTransfer) window.XCD.engine.AthleteLife.onTransfer(gs);
     ac.contract = Object.assign({ schoolId: to.id, school: to.name, transfer: true }, st.committed);
     ac.stops.push({ schoolId: to.id, school: to.name, division: divOf(to), startYear: st.window === 'summer' ? gs.year : gs.year, transfer: true });
     ac.schoolId = to.id;
@@ -311,15 +318,20 @@
     const ac = gs.athleteCareer;
     const win = windowNow(gs);
     ac.portalCycles = (ac.portalCycles || []).concat([win.cycle]);
+    const Coach = window.XCD.engine.AthleteCoach;
+    const AW0 = window.XCD.engine.AthleteWeek;
+    const relBefore = (runner(gs) && runner(gs).coachRelationship) || 50;
+    const bondBefore = ((AW0 && AW0.state(gs)) || {}).bond ?? 50;
     const res = open(gs, 'Your decision', { voluntary: true });
     if (!res.ok) return res;
     const lines = [];
-    const Coach = window.XCD.engine.AthleteCoach;
     if (Coach && Coach.coachFx) Coach.coachFx(gs, { rel: -12, standing: -4 }, {}, lines);
     const AW = window.XCD.engine.AthleteWeek;
     const L = AW && AW.state(gs);
     if (L && L.bond != null) { L.bond = Utils.clamp(L.bond - 6, 0, 100); lines.push('Team bond -6'); }
-    return { ok: true, offers: res.offers, lines, window: win.key };
+    // On good terms, the coach may try to keep you (a pop-up).
+    const lastDitch = !!(Coach && Coach.maybeLastDitch && Coach.maybeLastDitch(gs, relBefore, bondBefore));
+    return { ok: true, offers: res.offers, lines, window: win.key, lastDitch };
   }
 
   function returnPenalty(gs) {

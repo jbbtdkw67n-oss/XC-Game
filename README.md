@@ -204,6 +204,19 @@ the transfer portal on their own.
   teammates (team bond −6). Withdraw, or let the window close, and you go
   back. Your scholarship may be cut while you were gone, more likely if
   your relationship is weak.
+- **A last-ditch offer.** Enter on good terms with the coach and the team
+  (relationship and team bond both strong) and the coach may call to keep
+  you: a scholarship raise, an NIL deal if your aid is maxed, or a bigger
+  role. The chance grows with the relationship, the bond, your standing and
+  your spot on the team, and is zero on poor terms. A pop-up lets you take
+  it (out of the portal, with your relationship back, team bond +4 and no
+  penalty for coming back) or keep shopping. Closed without an answer, it
+  comes back the next week while you're still in the portal.
+- **Your old coach stays out of it.** A meeting the coach called goes
+  unanswered once you enter; their reviews and other pop-ups stop while
+  you're in the portal; and when you transfer, storylines tied to the old
+  school (its coach, a teammate rivalry, a booster, a teammate's injury,
+  another school's calls) end.
 - **Moving:**
   - A commit after nationals moves you at the start of next season.
   - A summer commit moves you right away.

@@ -2,7 +2,8 @@
  * XC Dynasty - Athlete Career, Phase 4: life off the course.
  *
  *   AC.DILEMMAS     40 one-off social dilemmas
- *   AC.STORYLINES   24 multi-week storylines (romance included), each a
+ *   AC.STORYLINES   24 multi-week storylines (romance included); school: true
+ *                   marks one tied to your school, which ends if you transfer. Each a
  *                   chain of stages scheduled weeks apart
  *   AC.NIL_SHOP     what NIL money buys, with real effects
  *   AC.FAME         how fame turns into followers and brand money
@@ -798,7 +799,7 @@
         choices: [
           { label: 'Celebrate with them', hint: 'Morale', fx: { morale: 7, text: 'A long phone call and a lot of laughing.' } }] }
     } },
-    { key: 'rival', icon: '⚔️', title: 'The teammate rivalry', weight: 1, when: { level: 'college', weeks: [3, 10] }, stages: {
+    { key: 'rival', school: true, icon: '⚔️', title: 'The teammate rivalry', weight: 1, when: { level: 'college', weeks: [3, 10] }, stages: {
       start: { title: 'A rival on your own team', ignore: 2,
         text: '{rival} is fighting you for the last varsity spots, and it is getting tense at practice.',
         choices: [
@@ -813,7 +814,7 @@
             { p: 0.5, fx: { confidence: -2, ratings: { mentalToughness: 1 }, text: '{rival} edged you. You will remember it.' } }] },
           { label: 'Work together to pass others', hint: 'Team first', fx: { bond: 5, buyIn: 3, text: 'You two moved up ten places together.' } }] }
     } },
-    { key: 'booster', icon: '💵', title: 'The booster', weight: 0.8, when: { level: 'college', weeks: [1, 21], minFame: 12 }, stages: {
+    { key: 'booster', school: true, icon: '💵', title: 'The booster', weight: 0.8, when: { level: 'college', weeks: [1, 21], minFame: 12 }, stages: {
       start: { title: 'Cash in an envelope', ignore: 0,
         text: 'A booster slips you an envelope with $5,000 "to help with expenses." No contract, no paperwork.',
         choices: [
@@ -961,7 +962,7 @@
     } },
 
     // ---- More storylines (2026 update) ----
-    { key: 'teammate_injury', icon: '🩼', title: "A teammate's injury", weight: 1, when: { level: 'college', weeks: [4, 12] }, stages: {
+    { key: 'teammate_injury', school: true, icon: '🩼', title: "A teammate's injury", weight: 1, when: { level: 'college', weeks: [4, 12] }, stages: {
       start: { title: 'A bad fall', ignore: 1,
         text: '{teammate} went down hard on the trail during a workout. It is a broken leg, and they are done for the season.',
         choices: [
@@ -976,7 +977,7 @@
             { p: 0.3, fx: { morale: -4, text: 'The leg never felt right. They had to medically retire.' } }] },
           { label: 'Too busy', hint: 'Your own training', fx: { bond: -2, text: 'They found someone else to run with.' } }] }
     } },
-    { key: 'coach_scandal', icon: '🗞️', title: 'Trouble in the office', weight: 0.7, when: { level: 'college', weeks: [5, 18] }, stages: {
+    { key: 'coach_scandal', school: true, icon: '🗞️', title: 'Trouble in the office', weight: 0.7, when: { level: 'college', weeks: [5, 18] }, stages: {
       start: { title: 'A reporter calls', ignore: 1,
         text: 'A reporter is working on a story about {coach}: former runners say they were pushed to train hurt. They want a quote from you.',
         choices: [
@@ -1009,7 +1010,7 @@
           { label: 'Lean on the team', hint: 'Team bond', fx: { bond: 5, morale: 4, text: 'Team dinners every night. You were never alone.' } },
           { label: 'Go out every weekend', hint: 'Fun, tired legs', fx: { morale: 5, fatigue: 5, buyIn: -2, text: 'A great month for your social life. A rough one for your splits.' } }] }
     } },
-    { key: 'tampering', icon: '📲', title: 'Another school calls', weight: 0.9, when: { level: 'college', weeks: [5, 12], notFinal: true }, stages: {
+    { key: 'tampering', school: true, icon: '📲', title: 'Another school calls', weight: 0.9, when: { level: 'college', weeks: [5, 12], notFinal: true }, stages: {
       start: { title: 'A message from {otherSchool}', ignore: 1,
         text: "An assistant from {otherSchool} messages you: \"If you ever think about transferring, we'd love to have you.\" Contacting you during the season is against the rules.",
         choices: [

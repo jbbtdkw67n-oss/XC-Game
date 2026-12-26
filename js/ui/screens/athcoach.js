@@ -85,6 +85,7 @@
   UI.athleteCoachNotice = function (game) {
     const n = Coach() && Coach().pendingNotice(game);
     if (!n) return false;
+    if (n.kind === 'lastditch') return lastDitchModal(game, n);
     Coach().markNotice(game, n.id);
     save(game);
     resultModal(n.icon || '🧢', n.title, n.text, n.lines, () => {
@@ -93,6 +94,29 @@
     });
     return true;
   };
+
+  // The coach tries to keep you: stay (out of the portal) or keep shopping.
+  // Closed without an answer, it comes back next week while you are in the
+  // portal.
+  function lastDitchModal(game, n) {
+    UI.showModal(`
+      <div class="ac-popup-hero">${n.icon}</div>
+      <h2 style="text-align:center;">${esc(n.title)}</h2>
+      <p class="ac-dtext">${esc(n.text)}</p>
+      <div class="chip-row" style="justify-content:center;">${n.lines.map((l) => `<span class="soft-chip">${esc(l)}</span>`).join('')}</div>
+      <div class="ac-dchoices">
+        <button class="ac-dchoice" data-ld="stay"><b>🤝 Take the offer and stay</b><span class="ac-note">You leave the portal and keep everything above.</span></button>
+        <button class="ac-dchoice" data-ld="go"><b>🔁 Keep shopping</b><span class="ac-note">Stay in the portal and see what the offers bring.</span></button>
+      </div>`, (modal) => {
+      modal.querySelectorAll('[data-ld]').forEach((b) => b.addEventListener('click', () => {
+        const r = Coach().answerLastDitch(game, n.id, b.dataset.ld === 'stay');
+        save(game);
+        if (!r.ok) { UI.closeModal(); UI.toast(r.message, 'error'); UI.renderShell(); return; }
+        resultModal(b.dataset.ld === 'stay' ? '🤝' : '🔁', b.dataset.ld === 'stay' ? 'You are staying' : 'Still in the portal', r.text, r.lines);
+      }));
+    });
+    return true;
+  }
 
   const basePopups = UI.athletePopups;
   UI.athletePopups = function (game) {
@@ -132,7 +156,11 @@
         const r = Portal().enter(game);
         if (!r.ok) { UI.toast(r.message, 'error'); return; }
         save(game);
-        resultModal('🔁', 'You are in the portal', `${r.offers} program${r.offers === 1 ? '' : 's'} reached out right away.`, r.lines);
+        resultModal('🔁', 'You are in the portal', `${r.offers} program${r.offers === 1 ? '' : 's'} reached out right away.`, r.lines, () => {
+          UI.closeModal();
+          // A last-ditch offer from the coach follows, if they made one.
+          if (!(r.lastDitch && UI.athleteCoachNotice(game))) UI.renderShell();
+        });
       });
     });
   }
