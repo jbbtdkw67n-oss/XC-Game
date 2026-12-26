@@ -211,6 +211,7 @@
     if (w.minFame && s.fame < w.minFame) return false;
     if (w.nil && !nilEligible(gs)) return false; // NIL deals find only the elite
     if (w.flag && !s.flags[w.flag]) return false;
+    if (w.captain) { const T = window.XCD.engine.AthleteTeam; if (!(T && T.isCaptain(gs))) return false; }
     if (w.noFlag && s.flags[w.noFlag]) return false;
     if (w.raced) {
       const a = runner(gs);
@@ -238,7 +239,7 @@
   function makeVars(gs, def, rng, storyVars) {
     const vars = Object.assign({}, storyVars || {});
     const mates = teammates(gs);
-    if (!vars.teammate && mates.length) vars.teammate = rng.choice(mates).fullName;
+    if (!vars.teammate && mates.length) { const m = rng.choice(mates); vars.teammate = m.fullName; vars.teammateId = m.id; }
     if (!vars.rival && mates.length) {
       // The rival sits next to you on the season board.
       const spot = AW() && AW().teamSpot ? AW().teamSpot(gs) : null;
@@ -335,6 +336,10 @@
       Events().emit(gs, 'athlete:suspended', { weeks: fx.suspend[0], reason: fx.suspend[1] });
       lines.push(`Suspended ${fx.suspend[0]} wk`);
     }
+    if (fx.captain) {
+      const T = window.XCD.engine.AthleteTeam;
+      if (T && T.active(gs)) { T.makeCaptain(gs); lines.push('Team captain'); }
+    }
     if (fx.flag) s.flags[fx.flag] = gs.year;
     if (fx.unflag) delete s.flags[fx.unflag];
     // Into the transfer portal, if it is open to you right now.
@@ -363,6 +368,7 @@
     { k: 'fatigue', pro: 'Fresher legs', con: 'Tired legs', w: 1, invert: true },
     { k: 'fame', pro: 'Fame', con: 'Image hit', w: 1 },
     { k: 'bond', pro: 'Team bond', con: 'Teammates upset', w: 1 },
+    { k: 'mate', pro: 'A friend closer', con: 'A teammate upset', w: 0.8 },
     { k: 'buyIn', pro: 'Coach trust', con: 'Coach doubts you', w: 1 },
     { k: 'rel', pro: 'Coach relationship', con: 'Strains things with coach', w: 1.2 },
     { k: 'standing', pro: 'Standing on the team', con: 'Standing on the team', w: 1 },
@@ -403,8 +409,8 @@
     return d ? (sign > 0 ? d.pro : d.con) : k;
   }
   // Words for "Passes on ___" (a pro elsewhere) and "Avoids ___" (a con elsewhere).
-  const PASS_WORD = { morale: 'the fun', confidence: 'a confidence boost', fatigue: 'the rest', fame: 'the attention', bond: 'time with the team', buyIn: "the coach's trust", rel: 'coach goodwill', standing: 'standing on the team', money: 'the money', nil: 'the money', gpa: 'better grades', dev: 'extra development', inj: 'staying healthy', race: 'faster races' };
-  const AVOID_WORD = { morale: 'a morale hit', confidence: 'a confidence hit', fatigue: 'tired legs', fame: 'bad press', bond: 'team drama', buyIn: "the coach's doubts", rel: 'coach friction', standing: 'losing standing', money: 'spending money', gpa: 'grades slipping', dev: 'slower development', inj: 'injury risk', injure: 'injury', suspend: 'suspension risk', race: 'slower races' };
+  const PASS_WORD = { morale: 'the fun', confidence: 'a confidence boost', fatigue: 'the rest', fame: 'the attention', bond: 'time with the team', mate: 'a closer friend', buyIn: "the coach's trust", rel: 'coach goodwill', standing: 'standing on the team', money: 'the money', nil: 'the money', gpa: 'better grades', dev: 'extra development', inj: 'staying healthy', race: 'faster races' };
+  const AVOID_WORD = { morale: 'a morale hit', confidence: 'a confidence hit', fatigue: 'tired legs', fame: 'bad press', bond: 'team drama', mate: 'upsetting a teammate', buyIn: "the coach's doubts", rel: 'coach friction', standing: 'losing standing', money: 'spending money', gpa: 'grades slipping', dev: 'slower development', inj: 'injury risk', injure: 'injury', suspend: 'suspension risk', race: 'slower races' };
   function dimWord(k, mode) {
     if (k.startsWith('r:')) return (RATING_WORD[k.slice(2)] || k.slice(2)).toLowerCase();
     const map = mode === 'avoid' ? AVOID_WORD : PASS_WORD;
@@ -590,6 +596,17 @@
     }
     text = fill(gs, text || 'Done.', p.vars);
     noteReputation(gs, choice, picked);
+    // A decision about a named teammate moves your bond with them.
+    const T = window.XCD.engine.AthleteTeam;
+    const names = (s2) => typeof s2 === 'string' && s2.includes('{teammate}');
+    if (T && p.vars && p.vars.teammateId && (names(def.text) || names(choice.label) || names(choice.fx && choice.fx.text) || (picked && names(picked.fx && picked.fx.text)))) {
+      // An explicit change (mate) for that teammate wins; otherwise the team
+      // bond change lands twice as hard on them.
+      const sum = (k) => ((choice.fx && choice.fx[k]) || 0) + ((picked && picked.fx && picked.fx[k]) || 0);
+      const hasMate = (choice.fx && choice.fx.mate != null) || (picked && picked.fx && picked.fx.mate != null);
+      const d = hasMate ? sum('mate') : sum('bond') * 2;
+      if (d) { T.adjust(gs, p.vars.teammateId, d); lines.push(`${p.vars.teammate}: bond ${d > 0 ? '+' : ''}${d}`); }
+    }
     if (p.kind === 'story') {
       const st = s.stories[p.key] || (s.stories[p.key] = { started: { y: p.y, w: p.w } });
       st.vars = p.vars;

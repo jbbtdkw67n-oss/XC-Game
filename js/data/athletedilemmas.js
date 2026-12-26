@@ -11,7 +11,8 @@
  *   { key, icon, title, text, weight, ignore (choice index taken if the
  *     week advances unanswered), when: { level: 'hs'|'college'|'any',
  *     weeks: [from, to], minFame, flag, noFlag, raced (a race this week),
- *     gender, final (only in your last season), notFinal (never in it) },
+ *     gender, final (only in your last season), notFinal (never in it),
+ *     captain (only while you are team captain) },
  *     choices: [{ label, hint, cost (money needed), fx, outcomes,
  *       pc: [[pros], [cons]] (named pros and cons, for a coach's call) }] }
  * A choice's fx (all optional):
@@ -22,6 +23,8 @@
  *   race: [race-time mult (below 1 is faster), weeks],
  *   injure: weeks out, suspend: [weeks, reason], flag / unflag: name,
  *   portal: true (enter the transfer portal, if it is open to you),
+ *   captain: true (you are team captain this year), mate: bond change with
+ *   the named {teammate} (a choice naming {teammate} also moves it by bond),
  *   text: the result line
  * outcomes: [{ p, fx }] rolls one (p sums to 1) on top of fx.
  * A storyline stage choice (or one of its outcomes) may carry
@@ -41,7 +44,7 @@
   AC.DILEMMA_RATE = 0.36;       // chance of a new dilemma in a quiet week
   AC.DILEMMA_REPEAT_YEARS = 2;  // a one-off can come back after this long
 
-  /* ================= 45 one-off dilemmas ================= */
+  /* ================= 49 one-off dilemmas ================= */
   AC.DILEMMAS = [
     // ---- High school (5) ----
     { key: 'hs_homecoming', icon: '🏈', title: 'Homecoming weekend', weight: 1, ignore: 1,
@@ -236,7 +239,7 @@
       text: 'The team is voting for captains. You could put your name in.',
       choices: [
         { label: 'Run for captain', hint: 'Leadership', fx: {}, outcomes: [
-          { p: 0.5, fx: { ratings: { leadership: 3 }, bond: 5, buyIn: 3, morale: 4, text: 'You were voted a captain.' } },
+          { p: 0.5, fx: { ratings: { leadership: 3 }, bond: 5, buyIn: 3, morale: 4, captain: true, text: 'You were voted a captain. The team is yours to lead this year.' } },
           { p: 0.5, fx: { ratings: { leadership: 1 }, morale: -2, text: 'You came up a few votes short, but people noticed you stepped up.' } }] },
         { label: 'Back a teammate', hint: 'Bonds', fx: { bond: 4, text: 'You campaigned for {teammate}. They won.' } }
       ] },
@@ -372,6 +375,46 @@
           { p: 0.12, fx: { suspend: [2, 'a team rules violation after a DUI stop'], bond: -4, fame: -5, rel: -6, text: 'Police lights. {teammate} was arrested, and the team suspended you both.' } }] },
         { label: 'Take the keys, call a ride', cost: 35, hint: '−$35, leadership', fx: { money: -35, bond: 2, ratings: { leadership: 1 }, text: '{teammate} was mad that night and grateful in the morning.' } },
         { label: 'Walk home', hint: 'Long night', fx: { fatigue: 3, text: 'Two miles in the cold. You were in bed by two.' } }
+      ] },
+
+    // ---- Captain decisions (only while you are captain) ----
+    { key: 'cap_curfew', icon: '🌙', title: 'Curfew', weight: 1.4, ignore: 2,
+      when: { level: 'college', weeks: [4, 14], captain: true },
+      text: '{teammate} snuck out the night before a meet and you are the only one who knows. As captain, it is your call.',
+      choices: [
+        { label: 'Tell the coach', hint: 'Coach trust, a teammate upset', fx: { rel: 3, mate: -6, text: '{teammate} sat out the race. {coach} trusts you more; {teammate} will not look at you.' } },
+        { label: 'Handle it yourself', hint: 'Team trust, a risk', fx: { mate: 2 }, outcomes: [
+          { p: 0.7, fx: { bond: 3, ratings: { leadership: 1 }, text: 'A hard talk on the bus. It will not happen again.' } },
+          { p: 0.3, fx: { rel: -5, text: '{coach} found out anyway and wanted to know why their captain kept quiet.' } }] },
+        { label: 'Let it slide', hint: 'Easy now', fx: { mate: 3, buyIn: -2, text: 'Nothing happened. This time.' } }
+      ] },
+    { key: 'cap_meeting', icon: '🗣️', title: "A captain's meeting", weight: 1.4, ignore: 2,
+      when: { level: 'college', weeks: [5, 13], captain: true },
+      text: 'The team ran flat last weekend, and everyone is looking at you to say something.',
+      choices: [
+        { label: 'Call a players-only meeting', hint: 'Could go either way', fx: {}, outcomes: [
+          { p: 0.65, fx: { bond: 6, confidence: 2, ratings: { leadership: 1 }, text: 'Honest words, a few tears and a fired-up practice the next day.' } },
+          { p: 0.35, fx: { bond: -3, text: 'It turned into a blame session. Not your best moment.' } }] },
+        { label: 'Talk to the coach for the team', hint: 'Coach trust', fx: { rel: 3, bond: 1, text: '{coach} heard you out and lightened the next workout.' } },
+        { label: 'Lead by example', hint: 'Extra miles', fx: { fatigue: 4, ratings: { workEthic: 1 }, bond: 2, text: 'You were first to practice and last to leave all week.' } }
+      ] },
+    { key: 'cap_bonding', icon: '🏕️', title: 'Team bonding', weight: 1.2, ignore: 2,
+      when: { level: 'college', weeks: [1, 6], captain: true },
+      text: 'As captain, you get to plan the team bonding weekend. It comes out of your pocket.',
+      choices: [
+        { label: 'A cabin weekend', cost: 300, hint: '−$300, big team bond', fx: { money: -300, bond: 8, morale: 3, fatigue: 2, text: 'Campfires, a lake run and inside jokes for the rest of the season.' } },
+        { label: 'A team dinner', cost: 100, hint: '−$100', fx: { money: -100, bond: 4, text: 'Pasta for thirty and a lot of laughing.' } },
+        { label: 'Skip it this year', hint: 'Saves money', fx: { bond: -3, text: 'A few teammates asked what happened to bonding weekend.' } }
+      ] },
+    { key: 'cap_feud', icon: '🥊', title: 'A team feud', weight: 1.2, ignore: 2,
+      when: { level: 'college', weeks: [3, 14], captain: true },
+      text: '{teammate} and {rival} are feuding, and it is splitting the team in two.',
+      choices: [
+        { label: 'Sit them both down', hint: 'Leadership, could fail', fx: {}, outcomes: [
+          { p: 0.6, fx: { bond: 5, mate: 2, ratings: { leadership: 2 }, text: 'They shook hands. The locker room exhaled.' } },
+          { p: 0.4, fx: { bond: -2, mate: -2, text: 'It got loud. Now they are both annoyed with you.' } }] },
+        { label: "Take {teammate}'s side", hint: 'One friend closer', fx: { mate: 8, bond: -3, text: 'You backed {teammate}. Half the team noticed.' } },
+        { label: 'Stay out of it', hint: 'Not your fight', fx: { bond: -2, text: 'It fizzled out eventually. Some people wished you had stepped in.' } }
       ] },
 
     // ---- Your last season (only in it) ----

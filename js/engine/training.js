@@ -2186,6 +2186,13 @@
         .sort((a, b) => b.leadership - a.leadership)
         .slice(0, 2);
     }
+    // Athlete Career: a runner voted captain leads their team.
+    const AT = window.XCD.engine.AthleteTeam;
+    const athleteMode = AT && gameState.isAthlete && gameState.isAthlete();
+    if (athleteMode && AT.isCaptain(gameState)) {
+      const me = gameState.world.athletes[gameState.playerAthleteId];
+      if (me && me.schoolId === school.id && me.gender === gender) captains = [me].concat(captains.filter((c) => c.id !== me.id)).slice(0, 2);
+    }
     const captainLeadership = captains.length
       ? Math.round(Utils.average(captains.map((a) => a.leadership)))
       : 45;
@@ -2196,7 +2203,8 @@
       Utils.average(roster.map((a) => a.workEthic ?? 60)) * 0.20 +
       captainLeadership * 0.30 +
       (coach ? coach.culture : 50) * 0.15 +
-      (asst ? (asst.culture - 55) * 0.06 : 0), // the assistant's locker-room touch
+      (asst ? (asst.culture - 55) * 0.06 : 0) + // the assistant's locker-room touch
+      (athleteMode ? AT.chemistryNudge(gameState, school, gender) : 0), // the runner's team bond
       0, 100));
     return { chemistry, captainLeadership, ...asstFx };
   }

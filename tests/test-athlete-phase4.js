@@ -66,7 +66,7 @@ async function run() {
       hs: AC.DILEMMAS.filter((d) => d.when.level === 'hs').length, shop: AC.NIL_SHOP.length, bad
     };
   });
-  ok(content.dilemmas === 45 && content.unique === 45, '45 distinct one-off dilemmas: ' + content.dilemmas);
+  ok(content.dilemmas === 49 && content.unique === 49, '49 distinct one-off dilemmas: ' + content.dilemmas);
   ok(content.stories === 19 && content.multi === 19, '19 multi-week storylines: ' + content.stories);
   ok(content.romanceGenders.join() === 'M,W' && content.romanceW, 'a separate romance storyline for each gender (a guy asks a female runner out): ' + JSON.stringify(content.romanceGenders));
   ok(content.declineEnds, 'turning them down ends the romance storyline');

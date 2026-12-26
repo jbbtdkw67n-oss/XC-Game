@@ -210,6 +210,9 @@
     // Off-course life (Phase 4): dilemmas and NIL purchases.
     const Life = window.XCD.engine.AthleteLife;
     if (Life) { dev *= Life.devMod(gs); inj *= Life.injMod(gs); }
+    // A training partner who pushes you.
+    const Team = window.XCD.engine.AthleteTeam;
+    if (Team) dev *= Team.devMod(gs);
     // Your coach (Phase 5): trust shapes the plan.
     const Coach = window.XCD.engine.AthleteCoach;
     if (Coach) dev *= Coach.devMult(gs, a);

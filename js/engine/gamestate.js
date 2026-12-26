@@ -714,6 +714,8 @@
       if (this.isAthlete() && window.XCD.engine.AthleteLife) window.XCD.engine.AthleteLife.processWeek(this, rng);
       // Athlete Career: your coach (relationship, coaching changes, the portal).
       if (this.isAthlete() && window.XCD.engine.AthleteCoach) window.XCD.engine.AthleteCoach.processWeek(this, rng);
+      // Athlete Career: your teammates (bonds, training partner, captaincy).
+      if (this.isAthlete() && window.XCD.engine.AthleteTeam) window.XCD.engine.AthleteTeam.processWeek(this);
       // Athlete Career: dynasty points for what you accomplished this week.
       if (this.isAthlete() && window.XCD.engine.AthletePoints) window.XCD.engine.AthletePoints.processWeek(this);
       // Athlete Career: coaching offers in the final season (Phase 7).

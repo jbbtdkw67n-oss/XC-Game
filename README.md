@@ -324,7 +324,7 @@ over weeks.
 
 ### Decisions
 
-- **64 situations.** 45 one-off dilemmas (parties before meets, exam weeks,
+- **68 situations.** 49 one-off dilemmas (parties before meets, exam weeks,
   spring break, sponsored posts, a sketchy supplement, captain elections,
   car trouble, a drunk teammate's ride home, and more) and **19 multi-week
   storylines**. A few are for high school (homecoming, prom, senior skip
@@ -342,6 +342,18 @@ over weeks.
   after college, or a break). Summers bring a summer job versus summer
   miles choice. Training-for-next-year situations never come in your last
   season, and your coach's end-of-season meeting in it is a farewell.
+- **Your team.** The Roster screen's **Your Team** card shows:
+  - **Team chemistry** and what it's worth on race day for every
+    teammate. Your team bond (social time, team choices) feeds it.
+  - **A training partner** you pick from your teammates. A stronger partner
+    pulls your development up (up to +6%) and adds a little fatigue, and
+    your bond with them grows each week. You can switch every four weeks.
+  - **Named bonds** with every teammate, from Tension to Best friend.
+    Decisions about a named teammate move that bond.
+  - **Captaincy.** Win the captain vote and you're the team's captain for
+    the year: your Leadership becomes the captain edge the team carries on
+    race day, and four captain decisions can come your way (curfew, a
+    players-only meeting, team bonding weekend, a team feud).
 - **New storylines.** A teammate's season-ending injury and comeback, a
   reporter digging into your coach, a breakup (only once you're in a
   long-term relationship, and with the same partner), and another school

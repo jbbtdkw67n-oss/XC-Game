@@ -3120,3 +3120,16 @@ tr.me-row > td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .rx-tag.t-good { color: var(--success); border-color: var(--success); }
 .rx-tag.t-warn { color: var(--warning); border-color: var(--warning); }
 .rx-tag.t-bad { color: var(--danger); border-color: var(--danger); }
+
+/* Athlete Career: the training-partner picker on the Roster's team card. */
+.ac-select {
+  background: var(--bg, #10151f);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  min-height: 38px;
+  margin-bottom: 6px;
+}
+.ac-select:disabled { opacity: 0.6; }
