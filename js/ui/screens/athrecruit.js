@@ -281,6 +281,7 @@
         offer: `🎓 Offer from ${name}`, pulled: `🚫 ${name} pulled its offer`, visit: `🛫 Official visit to ${name} (${h.grade || ''})`,
         commit: `🤝 Committed to ${name}`, decommit: `💔 Decommitted from ${name}`, top5: '📣 Announced your top 5', top10: '📣 Announced your top list',
         declined: `🙅 Declined ${name}'s offer`,
+        preRead: `📨 ${name}: admissions pre-read, you're likely in`,
         divisions: `🎯 ${[...(h.added || []).map((d) => `Opened ${divShort(d)}`), ...(h.removed || []).map((d) => `Dropped ${divShort(d)}`)].join(', ')}`
       }[h.type] || h.type;
     };

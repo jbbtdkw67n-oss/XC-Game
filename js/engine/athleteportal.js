@@ -41,13 +41,12 @@
     return 1 + roster.filter((x) => x.currentOverall > a.currentOverall + 1).length;
   }
 
-  function scholarshipFor(school, spot, rng) {
-    const model = D().divisionFor(school).scholarshipModel;
-    if (model === 'none') return { type: 'roster', pct: 0, label: 'Roster spot (no aid)' };
-    let pct;
-    if (model === 'full') pct = spot <= 2 ? 100 : spot <= 5 ? rng.int(6, 9) * 10 : spot <= 7 ? rng.int(4, 7) * 10 : rng.int(1, 3) * 10;
-    else pct = spot <= 3 ? rng.int(6, 8) * 10 : spot <= 7 ? rng.int(4, 6) * 10 : rng.int(1, 3) * 10;
-    return { type: 'scholarship', pct, label: pct >= 100 ? 'Full scholarship' : `${pct}% scholarship` };
+  // The same aid rules as senior-fall recruiting (AthleteRecruiting): a
+  // proven college runner reads like a 4★ to a Division I staff.
+  function scholarshipFor(gs, school, spot, interest, rng) {
+    return window.XCD.engine.AthleteRecruiting.scholarshipFor(gs, school, {
+      spot, want: interest, stars: 4, person: runner(gs), rng
+    });
   }
 
   function nilFor(school, spot, rng) {
@@ -87,7 +86,7 @@
     const coach = gs.getCoach(s.coachId);
     return {
       schoolId: s.id, school: s.name, division: divOf(s), prestige: Math.round(s.prestige || 0), conference: s.conference || '',
-      scholarship: scholarshipFor(s, c.spot, rng), nil: nilFor(s, c.spot, rng),
+      scholarship: scholarshipFor(gs, s, c.spot, c.interest, rng), nil: nilFor(s, c.spot, rng),
       spot: c.spot, role: AC().depthRole(c.spot).key,
       coachName: coach ? coach.fullName : 'Open position',
       fit: fitScore(gs, s),
@@ -391,6 +390,6 @@
   window.XCD.engine.AthletePortal = {
     state, open, commit, withdraw, move, processWeek, onRollover, blockingDecision, view,
     canEnter, enter, windowNow,
-    _projectedSpot: projectedSpot
+    _projectedSpot: projectedSpot, _makeOffer: makeOffer
   };
 })();

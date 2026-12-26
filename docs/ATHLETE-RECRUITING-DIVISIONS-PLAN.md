@@ -1,6 +1,6 @@
 # Athlete Career recruiting: divisions, one recruiting board, and offers that matter
 
-Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phase 1 done** (division picker, strict targeting, DI-only prompt, mid-fall Divisions bar; `tests/test-athlete-recruit-divisions.js`); **Phases 2–5 not started.** This is the implementation prompt for the next Athlete
+Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phase 1 done** (division picker, strict targeting, DI-only prompt, mid-fall Divisions bar; `tests/test-athlete-recruit-divisions.js`); **Phase 2 done** (per-division prestige and contact quotas, regional distance, DII partials, DIII academic aid with a grade re-check and pre-reads, shared portal aid; `tests/test-athlete-recruit-balance.js`); **Phases 3–5 not started.** This is the implementation prompt for the next Athlete
 Career recruiting update. Work through it phase by phase. Each phase should
 ship on its own, with its tests passing, before the next one starts.
 
@@ -390,6 +390,23 @@ away.
 ### 2.7 Visits
 `canVisit`: a DII/DIII school with a pre-read, or one with `want ≥ 45`
 (down from 50) in a targeted division, may invite you on a visit.
+
+### As built (tuning changes from the tables above)
+- 5★ quota is `{ DI: 32, DII: 1, DIII: 1 }` and 3★ is `{ DI: 12, DII: 7, DIII: 5 }`,
+  so the 5★ (≤ 3) and 3★ (30–55%) bands hold with room to spare.
+- The left-out-division cap is 3× the division's own share (not 2.5×).
+- DI aid is capped for low-star recruits (`DI_LOW_STAR_CAP`: 2★ 40%, 1★ 20%),
+  so an underdog's DI offers are walk-on or small money, as the 2★ band asks.
+- Lower divisions add +0.25 offer odds for a projected top 3 (+0.15 for a top 7).
+- A DII/DIII program that wants you (interest ≥ 55) and that you'd crack the
+  top 7 of gets a 12% weekly chance to decide to offer, through week 13
+  (`LOWER_REOFFER_WANT` / `LOWER_REOFFER_P`). Without it, a program that skipped
+  the one roll at first contact never offered all fall.
+- A school on your announced Top 5 that answers with an offer also gains +5
+  interest, like the other positive reactions.
+- Measured over 8 seeds: 2★ gets 82% of contacts from DII/DIII and about 5–6
+  DII/DIII offers (before: 27% and under 1). The offer counts move a little
+  between runs, because some offer draws use `Math.random`.
 
 ### Acceptance bands (the test asserts these over at least 8 seeds per profile)
 

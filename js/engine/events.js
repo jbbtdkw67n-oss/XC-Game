@@ -202,6 +202,16 @@
       title: p.ctx === 'commit' ? 'How the other schools took your commitment' : 'Schools react to your Top 5',
       body: (p.lines || []).slice(0, 6).join(' ') || 'Quiet so far.'
     }),
+    'athlete:aidReview': (p) => ({
+      priority: 2, screen: 'athrecruit', icon: '📚',
+      title: `Your ${p.gpa} fall GPA moves your academic aid`,
+      body: (p.lines || []).join(' ')
+    }),
+    'athlete:preRead': (p) => ({
+      priority: 2, screen: 'athrecruit', icon: '📨',
+      title: `${p.school}: admissions pre-read`,
+      body: 'You\'re likely in. Their coach would love to host you on an official visit.'
+    }),
     'athlete:divisionPrompt': () => ({
       priority: 3, screen: 'athrecruit', icon: '🎯',
       title: 'No Division I offers yet',

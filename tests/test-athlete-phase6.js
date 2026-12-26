@@ -78,11 +78,15 @@ async function run() {
     AW.state(g).academics.history.push({ y: g.year, term: 'fall', level: 'college', gpa: 3.8, credits: 15 });
     C.state(g).goalLog.push({ year: g.year - 1, key: 'develop', label: 'Develop', met: true });
     const inbox0 = g.inbox.length;
+    const log0 = s.log.length;
     PT.processWeek(g);
-    out.earned = s.balance - b0;
+    // A rating milestone the runner happened to reach on their own isn't
+    // one of the injected honors.
+    const own = s.log.slice(0, s.log.length - log0).filter((r) => /^Reached \d+ overall/.test(r.label)).reduce((t, r) => t + r.pts, 0);
+    out.earned = s.balance - b0 - own;
     out.expected = 4 + 2 + 1 + 1 + 1 + 2;
     PT.processWeek(g);
-    out.again = s.balance - b0;
+    out.again = s.balance - b0 - own;
     out.inbox = g.inbox.slice(inbox0).some((i) => i.eventType === 'athlete:points');
     out.logLabels = s.log.slice(0, 6).map((r) => r.label);
 
