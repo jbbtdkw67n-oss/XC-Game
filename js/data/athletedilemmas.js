@@ -2,7 +2,7 @@
  * XC Dynasty - Athlete Career, Phase 4: life off the course.
  *
  *   AC.DILEMMAS     40 one-off social dilemmas
- *   AC.STORYLINES   10 multi-week storylines (romance included), each a
+ *   AC.STORYLINES   19 multi-week storylines (romance included), each a
  *                   chain of stages scheduled weeks apart
  *   AC.NIL_SHOP     what NIL money buys, with real effects
  *   AC.FAME         how fame turns into followers and brand money
@@ -10,20 +10,26 @@
  * A dilemma:
  *   { key, icon, title, text, weight, ignore (choice index taken if the
  *     week advances unanswered), when: { level: 'hs'|'college'|'any',
- *     weeks: [from, to], minFame, flag, noFlag, raced (a race this week) },
+ *     weeks: [from, to], minFame, flag, noFlag, raced (a race this week),
+ *     gender, final (only in your last season), notFinal (never in it) },
  *     choices: [{ label, hint, cost (money needed), fx, outcomes }] }
  * A choice's fx (all optional):
  *   morale, confidence, fatigue, fame, bond (team bonds), buyIn (coach),
  *   money (dollars, + or −), nil (a base deal scaled by fame),
  *   gpa: [grade points per week, weeks], dev: [development mult, weeks],
  *   inj: [injury-risk mult, weeks], ratings: { key: delta },
+ *   race: [race-time mult (below 1 is faster), weeks],
  *   injure: weeks out, suspend: [weeks, reason], flag / unflag: name,
+ *   portal: true (enter the transfer portal, if it is open to you),
  *   text: the result line
  * outcomes: [{ p, fx }] rolls one (p sums to 1) on top of fx.
- * A storyline stage choice may carry next: [stageKey, weeksLater].
+ * A storyline stage choice (or one of its outcomes) may carry
+ * next: [stageKey, weeksLater]; weeksLater may be 'offseason' (the week
+ * after nationals). A storyline's varsFrom: [keys] reuses another
+ * storyline's people (a breakup keeps the partner's name).
  *
  * Text tokens: {teammate} {rival} {partner} {school} {coach} {town}
- * {major} {deal} (a choice's scaled NIL amount). People are referred to as
+ * {major} {otherSchool} (a bigger program) {deal} (a choice's scaled NIL amount). People are referred to as
  * "they" throughout.
  */
 (function () {
@@ -33,7 +39,7 @@
   AC.DILEMMA_RATE = 0.36;       // chance of a new dilemma in a quiet week
   AC.DILEMMA_REPEAT_YEARS = 2;  // a one-off can come back after this long
 
-  /* ================= 40 one-off dilemmas ================= */
+  /* ================= 45 one-off dilemmas ================= */
   AC.DILEMMAS = [
     // ---- High school (5) ----
     { key: 'hs_homecoming', icon: '🏈', title: 'Homecoming weekend', weight: 1, ignore: 1,
@@ -196,7 +202,7 @@
         { label: 'Train all summer', hint: 'Fitness', fx: { dev: [1.1, 6], buyIn: 2, text: 'You stacked up a big summer of miles.' } }
       ] },
     { key: 'altitude_invite', icon: '🏔️', title: 'A teammate altitude trip', weight: 1, ignore: 1,
-      when: { level: 'college', weeks: [16, 21] },
+      when: { level: 'college', weeks: [16, 21], notFinal: true },
       text: "A few teammates are renting a cabin at altitude for three weeks. Your share is $1,200.",
       choices: [
         { label: 'Go', cost: 1200, hint: '−$1,200, summer boost', fx: { money: -1200, bond: 6, flag: 'altitudeSummer', text: 'Thin air, long runs, great company.' } },
@@ -346,7 +352,53 @@
       choices: [
         { label: 'Fix it', cost: 700, hint: '−$700', fx: { money: -700, text: 'Back on the road.' } },
         { label: 'Bike and bus', hint: 'Tiring', fx: { fatigue: 3, morale: -2, text: 'Extra miles you did not ask for.' } }
-      ] }
+      ] },
+    // ---- Choices with consequences (2026 update) ----
+    { key: 'ride_home', icon: '🚗', title: 'The ride home', weight: 0.8, ignore: 2,
+      when: { level: 'college', weeks: [1, 21] },
+      text: "It's 1 a.m. after a party. {teammate} has been drinking all night and offers to drive you both home.",
+      choices: [
+        { label: 'Get in the car', hint: 'Risky', fx: {}, outcomes: [
+          { p: 0.7, fx: { text: 'You made it home. You both got lucky, and you both know it.' } },
+          { p: 0.18, fx: { injure: 6, morale: -8, text: 'They clipped a curb at forty. Your ankle took the hit: six weeks out.' } },
+          { p: 0.12, fx: { suspend: [2, 'a team rules violation after a DUI stop'], bond: -4, fame: -5, rel: -6, text: 'Police lights. {teammate} was arrested, and the team suspended you both.' } }] },
+        { label: 'Take the keys, call a ride', cost: 35, hint: '−$35, leadership', fx: { money: -35, bond: 2, ratings: { leadership: 1 }, text: '{teammate} was mad that night and grateful in the morning.' } },
+        { label: 'Walk home', hint: 'Long night', fx: { fatigue: 3, text: 'Two miles in the cold. You were in bed by two.' } }
+      ] },
+
+    // ---- Your last season (only in it) ----
+    { key: 'senior_night', icon: '🌹', title: 'Senior night', weight: 1.6, ignore: 0,
+      when: { level: 'college', weeks: [8, 11], final: true },
+      text: "It's your last home meet. Your family is flying in for the senior ceremony, and {coach} offers to let you sit out the race and just enjoy the night.",
+      choices: [
+        { label: 'Race it for them', hint: 'One more home race', fx: { morale: 5, confidence: 2, fatigue: 2, bond: 3, text: 'You ran your heart out on your home course with your family at the finish.' } },
+        { label: 'Take the night off', hint: 'Fresh for the championships', fx: { morale: 4, fatigue: -4, text: 'Flowers, photos and a long dinner with your family. Your legs thanked you.' } },
+        { label: 'Give your spot to a freshman', hint: 'Team first', fx: { bond: 5, ratings: { leadership: 2 }, rel: 2, text: 'A freshman got their first home race. The team will remember that.' } }
+      ] },
+    { key: 'last_race', icon: '🏁', title: 'The last championship run', weight: 1.6, ignore: 1,
+      when: { level: 'college', weeks: [12, 14], final: true },
+      text: "This is your last championship season. Your body is tired, and it's the last time you'll wear this jersey.",
+      choices: [
+        { label: 'Leave nothing out there', hint: 'All in, tired legs', fx: { confidence: 3, ratings: { mentalToughness: 2 }, fatigue: 3, text: 'You told yourself there is no saving anything for next year now.' } },
+        { label: 'Soak it all in', hint: 'Calm and loose', fx: { morale: 6, fatigue: -2, text: 'You stopped worrying about times and started enjoying every mile.' } },
+        { label: 'Write letters to the team', hint: 'Team bond', fx: { bond: 6, ratings: { leadership: 1 }, text: 'One letter for every teammate. A few of them cried.' } }
+      ] },
+    { key: 'grad_school', icon: '🎓', title: 'What comes next', weight: 1.4, ignore: 2,
+      when: { level: 'college', weeks: [16, 20], final: true },
+      text: "Grad school applications are due, and a running club wants you to keep racing after college. You can't do both well this month.",
+      choices: [
+        { label: 'Apply to grad school', hint: 'Grades and academics', fx: { gpa: [0.3, 3], ratings: { academics: 2 }, fatigue: 2, flag: 'gradSchool', text: 'Three applications, one personal statement you are proud of.' } },
+        { label: 'Keep training to race after college', hint: 'Fitness', fx: { dev: [1.12, 4], flag: 'postCollegiate', text: 'You told the club you are in. The mileage is creeping up.' } },
+        { label: 'Take a real break', hint: 'Rest and morale', fx: { morale: 6, fatigue: -6, text: 'You slept in for the first time in four years.' } }
+      ] },
+    { key: 'summer_job', icon: '🧰', title: 'Summer job or summer miles', weight: 1.2, ignore: 1,
+      when: { level: 'college', weeks: [1, 3] },
+      text: 'A summer job pays $1,800, but the shifts start at 6 a.m., right when your mileage should peak.',
+      choices: [
+        { label: 'Take the job', hint: '+$1,800, less training', fx: { money: 1800, dev: [0.88, 3], fatigue: 3, text: 'Good money, early alarms and a lot of tired runs.' } },
+        { label: 'Train full-time', hint: 'Summer boost', fx: { dev: [1.1, 3], money: -200, text: 'Run, eat, sleep, repeat. Your bank account noticed.' } },
+        { label: 'Work weekends only', hint: 'A little of both', fx: { money: 600, text: 'A weekend shift at the running store. Some money, most of the miles.' } }
+      ] },
   ];
 
   /* ================= 10 multi-week storylines ================= */
@@ -554,7 +606,174 @@
           { label: 'Keep quiet', hint: 'Gamble', fx: {}, outcomes: [
             { p: 0.5, fx: { text: 'Your name never came up.' } },
             { p: 0.5, fx: { buyIn: -6, fatigue: 6, text: '{coach} knew exactly who was there.' } }] }] }
-    } }
+    } },
+    // ---- Choices with consequences (2026 update): what happens next varies
+    //      from career to career. ----
+    { key: 'epo', icon: '🩸', title: 'The blood booster', weight: 0.7, when: { level: 'college', weeks: [1, 12] }, stages: {
+      start: { title: 'An offer in the parking lot', ignore: 1,
+        text: 'A runner from your summer group pulls you aside. They have EPO, microdosed so it "clears in days." "Everyone at the top is on something." A cycle costs $800.',
+        choices: [
+          { label: 'Take it', cost: 800, hint: 'Much faster for a while, huge risk', fx: { money: -800, race: [0.975, 8], dev: [1.12, 8], inj: [1.15, 8], flag: 'epo', text: 'Your workouts suddenly felt easy. Too easy.' }, outcomes: [
+            { p: 0.4, fx: {}, next: ['test', 2] },
+            { p: 0.3, fx: {}, next: ['test', 5] },
+            { p: 0.3, fx: {}, next: ['again', 9] }] },
+          { label: 'Turn it down', hint: 'Clean', fx: { ratings: { mentalToughness: 2 }, confidence: 1, text: 'You walked away. You will beat them the honest way.' } },
+          { label: 'Tell your coach', hint: 'Coach trust, team drama', fx: { rel: 4, buyIn: 3, bond: -2, text: '{coach} thanked you and reported it. Word got around about who talked.' } }] },
+      test: { title: 'The testers are here', ignore: 0,
+        text: 'Two drug testers are waiting at practice with your name on their list.',
+        choices: [
+          { label: 'Give the sample', hint: 'Pray', fx: {}, outcomes: [
+            { p: 0.5, fx: { suspend: [42, 'a positive test for EPO'], fame: -25, morale: -15, rel: -25, coach: 'exitCut', flag: 'doper', text: 'Positive. You are banned from competition for two seasons, and your scholarship is gone.' } },
+            { p: 0.5, fx: { text: 'Clean. The microdose cleared in time. Nobody knows.' }, next: ['again', 6] }] },
+          { label: 'Duck the test', hint: 'A missed test counts too', fx: {}, outcomes: [
+            { p: 0.6, fx: { suspend: [12, 'a missed drug test'], fame: -8, rel: -10, text: 'A missed test is a violation. You are suspended for twelve weeks.' } },
+            { p: 0.4, fx: { flag: 'missedTest', text: 'You said you were sick. They bought it, but you are on their radar now.' }, next: ['test', 4] }] }] },
+      again: { title: 'Another cycle?', ignore: 1,
+        text: 'Your supplier texts: "Championship season is coming. Want another cycle?"',
+        choices: [
+          { label: 'One more cycle', cost: 800, hint: 'Faster again, more risk', fx: { money: -800, race: [0.975, 8], dev: [1.1, 8], inj: [1.15, 8], text: 'Another cycle. Your times kept dropping.' }, outcomes: [
+            { p: 0.55, fx: {}, next: ['test', 3] },
+            { p: 0.45, fx: {}, next: ['retest', 24] }] },
+          { label: 'Stop for good', hint: 'Walk away', fx: { morale: 2 }, outcomes: [
+            { p: 0.7, fx: { text: 'You blocked the number. Nobody ever found out.' } },
+            { p: 0.3, fx: { text: 'You blocked the number. You hope that is the end of it.' }, next: ['retest', 30] }] }] },
+      retest: { title: 'The retest', ignore: 0,
+        text: 'An anti-doping lab retested stored samples with a new method. Your name is on the list.',
+        choices: [
+          { label: 'Admit it', hint: 'Banned, but honest', fx: { suspend: [21, 'a positive retest for EPO'], fame: -20, rel: -15, morale: -10, flag: 'doper', text: 'You admitted it. Your old results now carry an asterisk.' } },
+          { label: 'Hire a lawyer', cost: 2000, hint: '−$2,000, a gamble', fx: { money: -2000 }, outcomes: [
+            { p: 0.4, fx: { text: "The lab's chain of custody had holes. The case was dropped." } },
+            { p: 0.6, fx: { suspend: [42, 'a positive retest for EPO'], fame: -30, rel: -20, morale: -12, coach: 'exitCut', flag: 'doper', text: 'You lost. Two seasons banned, your scholarship gone and your name in every headline.' } }] }] }
+    } },
+    { key: 'betting', icon: '🎲', title: 'The betting app', weight: 0.8, when: { level: 'college', weeks: [3, 13] }, stages: {
+      start: { title: 'Just a little action', ignore: 1,
+        text: "Your roommate's betting app takes bets on college cross country. NCAA rules ban athletes from betting on any college sport.",
+        choices: [
+          { label: 'Bet $100 on yourself', hint: 'Against the rules', fx: { money: -100 }, outcomes: [
+            { p: 0.5, fx: { money: 260, morale: 2, text: 'You hit. $260 back. That was easy.' }, next: ['bigger', 3] },
+            { p: 0.5, fx: { morale: -2, text: 'You lost the $100.' }, next: ['bigger', 3] }] },
+          { label: 'Delete the app', hint: 'Stay clean', fx: { text: 'Not worth your eligibility.' } }] },
+      bigger: { title: 'A bigger bet', ignore: 1,
+        text: "{teammate} hears you bet and has a tip: a rival team's #3 runner is hurt. Bet $500 against them?",
+        choices: [
+          { label: 'Bet $500', cost: 500, hint: 'Big money, big risk', fx: { money: -500 }, outcomes: [
+            { p: 0.45, fx: { money: 1200, text: 'They finished fifth as a team. $1,200 back.' }, next: ['compliance', 6] },
+            { p: 0.3, fx: { text: 'Their #3 raced anyway. You lost the $500.' }, next: ['compliance', 6] },
+            { p: 0.25, fx: { money: 1200, text: 'You won $1,200, and nobody noticed. You deleted the app.' } }] },
+          { label: 'Stop now', hint: 'Quit while ahead', fx: {}, outcomes: [
+            { p: 0.75, fx: { text: 'You quit, and it never came up again.' } },
+            { p: 0.25, fx: { text: 'You quit. You hope nobody kept records.' }, next: ['compliance', 8] }] }] },
+      compliance: { title: 'Compliance calls', ignore: 0,
+        text: 'The NCAA flagged betting accounts linked to athletes. The compliance office wants to talk to you.',
+        choices: [
+          { label: 'Come clean', hint: 'Short suspension', fx: { suspend: [5, 'sports betting'], rel: -6, fame: -6, text: 'You told them everything. Five weeks out.' } },
+          { label: 'Say a friend used your account', hint: 'A gamble', fx: {}, outcomes: [
+            { p: 0.45, fx: { rel: -2, text: 'They let it go with a warning.' } },
+            { p: 0.55, fx: { suspend: [12, 'sports betting and lying to investigators'], rel: -12, fame: -10, morale: -8, text: 'They had your login history. Lying made it worse.' } }] }] }
+    } },
+    { key: 'cortisone', icon: '💉', title: 'The cortisone shot', weight: 1, when: { level: 'college', weeks: [11, 13], noFlag: 'cortisoneDone' }, stages: {
+      start: { title: 'A sore foot before championships', ignore: 2,
+        text: 'Your foot has ached for a week. A doctor says a cortisone shot would hide the pain through the championships, but if it is a stress reaction, racing on it could break it.',
+        choices: [
+          { label: 'Take the shot and race', hint: 'Race free now, risk later', fx: { race: [0.99, 2], confidence: 2, flag: 'cortisoneDone' }, outcomes: [
+            { p: 0.55, fx: { text: 'You felt nothing and raced free. The foot healed on its own.' } },
+            { p: 0.45, fx: { text: 'You felt nothing. For now.' }, next: ['broke', 2] }] },
+          { label: 'Get an MRI first', cost: 300, hint: '−$300, the truth', fx: { money: -300, flag: 'cortisoneDone' }, outcomes: [
+            { p: 0.5, fx: { confidence: 2, text: 'The MRI was clean. You raced with peace of mind.' } },
+            { p: 0.5, fx: { injure: 4, text: 'A stress reaction. Four weeks out, but no break.' } }] },
+          { label: 'Race on it, no shot', hint: 'Tough it out', fx: { flag: 'cortisoneDone', ratings: { mentalToughness: 1 } }, outcomes: [
+            { p: 0.6, fx: { fatigue: 3, text: 'It hurt every step, but it held.' } },
+            { p: 0.4, fx: { injure: 6, text: 'It gave out on a workout. Six weeks out.' } }] }] },
+      broke: { title: 'The foot gives out', ignore: 0,
+        text: 'Three days after the race, the shot wore off and your foot gave out on an easy run. The X-ray shows a fracture.',
+        choices: [
+          { label: 'Rest and rehab', hint: 'Out a long time', fx: { injure: 10, morale: -6, text: 'A boot, a scooter and ten weeks of cross-training.' } },
+          { label: 'Ask about surgery', cost: 1500, hint: '−$1,500, faster back', fx: { money: -1500, injure: 7, morale: -4, text: 'A screw in your foot, and back in seven weeks.' } }] }
+    } },
+    { key: 'paper_mill', icon: '📝', title: 'The paper mill', weight: 0.9, when: { level: 'college', weeks: [5, 13] }, stages: {
+      start: { title: 'Twelve pages by Monday', ignore: 1,
+        text: 'A website will write your twelve-page term paper for $250 in a day. You have a meet Saturday and nothing written.',
+        choices: [
+          { label: 'Buy the paper', cost: 250, hint: 'Rested now, risky later', fx: { money: -250, gpa: [0.3, 3], fatigue: -3 }, outcomes: [
+            { p: 0.55, fx: { text: 'An A-minus. Nobody noticed.' } },
+            { p: 0.45, fx: { text: 'It came back with an A-minus.' }, next: ['flagged', 3] }] },
+          { label: 'Pull an all-nighter', hint: 'Tired legs', fx: { fatigue: 6, gpa: [0.15, 2], ratings: { workEthic: 1 }, text: 'Written at 4 a.m., raced at 10 a.m.' } },
+          { label: 'Ask for an extension', hint: 'Maybe', fx: {}, outcomes: [
+            { p: 0.6, fx: { gpa: [0.1, 2], text: 'The professor gave you a week.' } },
+            { p: 0.4, fx: { gpa: [-0.3, 2], text: 'No extension. A late penalty.' } }] }] },
+      flagged: { title: 'Flagged', ignore: 1,
+        text: "The professor's software flagged your paper. You have a meeting with the dean of students.",
+        choices: [
+          { label: 'Admit it', hint: 'Grade hit', fx: { gpa: [-1, 3], buyIn: -2, morale: -4, text: 'A zero on the paper. You can still pass the class.' } },
+          { label: 'Fight it', hint: 'A gamble', fx: {}, outcomes: [
+            { p: 0.4, fx: { text: 'They could not prove it. Case closed.' } },
+            { p: 0.6, fx: { suspend: [3, 'academic dishonesty'], gpa: [-1.2, 3], rel: -6, text: 'The website kept records. You are suspended from competition.' } }] }] }
+    } },
+
+    // ---- More storylines (2026 update) ----
+    { key: 'teammate_injury', icon: '🩼', title: "A teammate's injury", weight: 1, when: { level: 'college', weeks: [4, 12] }, stages: {
+      start: { title: 'A bad fall', ignore: 1,
+        text: '{teammate} went down hard on the trail during a workout. It is a broken leg, and they are done for the season.',
+        choices: [
+          { label: 'Be there for them', hint: 'Team bond, less sleep', fx: { bond: 6, fatigue: 2, ratings: { leadership: 1 }, text: 'Rides to physical therapy and late-night movies. They will not forget it.' }, next: ['comeback', 8] },
+          { label: 'Dedicate your season to them', hint: 'Motivation', fx: { confidence: 3, morale: 2, bond: 3, text: 'You wrote their initials on your spikes.' }, next: ['comeback', 8] },
+          { label: 'Stay focused on yourself', hint: 'All business', fx: { bond: -3, text: 'You sent a text. The team noticed you kept your distance.' } }] },
+      comeback: { title: 'The comeback', ignore: 0,
+        text: '{teammate} is cleared to run again and asks you to do their first runs with them.',
+        choices: [
+          { label: 'Run with them', hint: 'Easy miles, team bond', fx: { bond: 4, fatigue: -1 }, outcomes: [
+            { p: 0.7, fx: { morale: 4, text: 'Slow miles and a lot of laughing. They are back.' } },
+            { p: 0.3, fx: { morale: -4, text: 'The leg never felt right. They had to medically retire.' } }] },
+          { label: 'Too busy', hint: 'Your own training', fx: { bond: -2, text: 'They found someone else to run with.' } }] }
+    } },
+    { key: 'coach_scandal', icon: '🗞️', title: 'Trouble in the office', weight: 0.7, when: { level: 'college', weeks: [5, 18] }, stages: {
+      start: { title: 'A reporter calls', ignore: 1,
+        text: 'A reporter is working on a story about {coach}: former runners say they were pushed to train hurt. They want a quote from you.',
+        choices: [
+          { label: 'Defend your coach', hint: 'Loyalty', fx: { rel: 5, text: 'You told them {coach} has always looked out for you.' }, next: ['verdict', 5] },
+          { label: 'No comment', hint: 'Stay out of it', fx: { text: 'You hung up and told the team to do the same.' }, next: ['verdict', 5] },
+          { label: 'Tell your story', hint: 'Coach will not like it', fx: { rel: -10, fame: 3, ratings: { mentalToughness: 1 }, text: 'You told the truth about your own experience. {coach} has not looked at you since.' }, next: ['verdict', 5] }] },
+      verdict: { title: 'The investigation', ignore: 0,
+        text: 'The school finished its review of {coach}.',
+        choices: [
+          { label: 'Read the report', hint: 'What happened', fx: {}, outcomes: [
+            { p: 0.45, fx: { rel: 2, morale: 2, text: '{coach} was cleared. The team moved on.' } },
+            { p: 0.35, fx: { morale: -3, bond: 2, text: '{coach} was reprimanded and has to follow new rules about injuries. The team came out closer.' } },
+            { p: 0.2, fx: { morale: -6, rel: -6, fame: -3, text: '{coach} was suspended for a month. Practice is tense, and recruits are asking questions.' } }] }] }
+    } },
+    { key: 'breakup', icon: '💔', title: 'The breakup', weight: 1.1, varsFrom: ['romance', 'romanceW'], when: { level: 'college', weeks: [3, 15], flag: 'longTerm' }, stages: {
+      start: { title: 'We need to talk', ignore: 1,
+        text: '{partner} says you are never around anymore: practice, meets, travel. They want to talk tonight, the night before a race.',
+        choices: [
+          { label: 'Talk it through tonight', hint: 'Late night', fx: { fatigue: 3 }, outcomes: [
+            { p: 0.55, fx: { morale: 4, text: 'A long, honest talk. You two are okay.' } },
+            { p: 0.45, fx: { morale: -8, unflag: 'longTerm', text: 'It ended that night. You raced the next morning on no sleep.' }, next: ['after', 3] }] },
+          { label: 'Ask to talk after the race', hint: 'Risky', fx: {}, outcomes: [
+            { p: 0.4, fx: { morale: 2, text: 'They waited. Sunday brunch fixed a lot.' } },
+            { p: 0.6, fx: { morale: -6, unflag: 'longTerm', text: '"That is exactly the problem." They ended it by text.' }, next: ['after', 3] }] },
+          { label: 'End it', hint: 'Clean break', fx: { morale: -5, unflag: 'longTerm', ratings: { mentalToughness: 1 }, text: 'You both knew it was coming.' }, next: ['after', 3] }] },
+      after: { title: 'After the breakup', ignore: 1,
+        text: 'It has been a few weeks since you and {partner} split up.',
+        choices: [
+          { label: 'Pour it into training', hint: 'Mileage up', fx: { dev: [1.08, 4], fatigue: 3, text: 'Every run was therapy.' } },
+          { label: 'Lean on the team', hint: 'Team bond', fx: { bond: 5, morale: 4, text: 'Team dinners every night. You were never alone.' } },
+          { label: 'Go out every weekend', hint: 'Fun, tired legs', fx: { morale: 5, fatigue: 5, buyIn: -2, text: 'A great month for your social life. A rough one for your splits.' } }] }
+    } },
+    { key: 'tampering', icon: '📲', title: 'Another school calls', weight: 0.9, when: { level: 'college', weeks: [5, 12], notFinal: true }, stages: {
+      start: { title: 'A message from {otherSchool}', ignore: 1,
+        text: "An assistant from {otherSchool} messages you: \"If you ever think about transferring, we'd love to have you.\" Contacting you during the season is against the rules.",
+        choices: [
+          { label: 'Hear them out', hint: 'Keeps a door open', fx: { flag: 'portalIntent' }, outcomes: [
+            { p: 0.7, fx: { text: 'A phone call, a big scholarship number and a promise to call after nationals.' }, next: ['offer', 'offseason'] },
+            { p: 0.3, fx: { rel: -8, text: '{coach} found out. "Are you even on this team?"' }, next: ['offer', 'offseason'] }] },
+          { label: 'Tell your coach', hint: 'Loyalty', fx: { rel: 6, standing: 2, text: '{coach} reported the contact and thanked you for your loyalty.' } },
+          { label: 'Ignore it', hint: 'Stay focused', fx: { text: 'You left the message on read.' } }] },
+      offer: { title: '{otherSchool} calls back', ignore: 1,
+        text: 'Nationals are over. {otherSchool} calls again: there is a spot for you if you enter the transfer portal.',
+        choices: [
+          { label: 'Enter the transfer portal', hint: 'A fresh start', fx: { portal: true } },
+          { label: 'Stay where you are', hint: 'Loyalty', fx: { rel: 3, unflag: 'portalIntent', text: 'You told them no. You are staying.' } }] }
+    } },
   ];
 
   /* ================= NIL money ================= */

@@ -208,6 +208,9 @@ async function run() {
     AR.commit(g, AR.liveOffers(g)[0]);
     while (g.athleteCareer.phase !== 'college') g.advanceWeek();
     const snap = JSON.stringify(g.toJSON());
+    // Controlled: no dilemmas (injuries, suspensions) muddying the comparison.
+    const rate = X.data.ATHLETE_CAREER.DILEMMA_RATE;
+    X.data.ATHLETE_CAREER.DILEMMA_RATE = 0;
     const run = (choice, focusKey) => {
       let speed = 0;
       // Ratings move in whole points, so average enough runs to see it.
@@ -221,7 +224,9 @@ async function run() {
       }
       return speed / 10;
     };
-    return { follow: run('follow'), speed: run('own', 'speed') };
+    const res = { follow: run('follow'), speed: run('own', 'speed') };
+    X.data.ATHLETE_CAREER.DILEMMA_RATE = rate;
+    return res;
   });
   ok(focus.speed > focus.follow, 'a speed focus builds more speed than the plan: ' + JSON.stringify(focus));
 

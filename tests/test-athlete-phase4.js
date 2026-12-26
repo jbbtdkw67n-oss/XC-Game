@@ -34,7 +34,7 @@ async function run() {
     const AC = window.XCD.data.ATHLETE_CAREER;
     const bad = [];
     const chk = (where, c) => {
-      const text = (c.fx && c.fx.text) || (c.outcomes && c.outcomes.length && c.outcomes.every((o) => o.fx && o.fx.text));
+      const text = (c.fx && (c.fx.text || c.fx.portal)) || (c.outcomes && c.outcomes.length && c.outcomes.every((o) => o.fx && o.fx.text));
       if (!text) bad.push(where + ': no result text');
       if (c.outcomes) {
         const p = c.outcomes.reduce((t, o) => t + o.p, 0);
@@ -50,7 +50,7 @@ async function run() {
       if (!st.stages.start) bad.push(st.key + ': no start');
       Object.entries(st.stages).forEach(([k, sg]) => sg.choices.forEach((c) => {
         chk(st.key + ':' + k, c);
-        [c.next].concat((c.outcomes || []).map((o) => o.next)).filter(Boolean).forEach((n) => { if (!st.stages[n[0]] || !(n[1] >= 1)) bad.push(st.key + ': bad next ' + n); });
+        [c.next].concat((c.outcomes || []).map((o) => o.next)).filter(Boolean).forEach((n) => { if (!st.stages[n[0]] || !(n[1] >= 1 || n[1] === 'offseason')) bad.push(st.key + ': bad next ' + n); });
       }));
     });
     const multi = AC.STORYLINES.filter((s) => Object.keys(s.stages).length >= 2).length;
@@ -66,8 +66,8 @@ async function run() {
       hs: AC.DILEMMAS.filter((d) => d.when.level === 'hs').length, shop: AC.NIL_SHOP.length, bad
     };
   });
-  ok(content.dilemmas === 40 && content.unique === 40, '40 distinct one-off dilemmas: ' + content.dilemmas);
-  ok(content.stories === 11 && content.multi === 11, '11 multi-week storylines: ' + content.stories);
+  ok(content.dilemmas === 45 && content.unique === 45, '45 distinct one-off dilemmas: ' + content.dilemmas);
+  ok(content.stories === 19 && content.multi === 19, '19 multi-week storylines: ' + content.stories);
   ok(content.romanceGenders.join() === 'M,W' && content.romanceW, 'a separate romance storyline for each gender (a guy asks a female runner out): ' + JSON.stringify(content.romanceGenders));
   ok(content.declineEnds, 'turning them down ends the romance storyline');
   ok(content.romance && ['start', 'date', 'official', 'future'].every((k) => content.romanceStages.includes(k)), 'a romance storyline from first meeting to summer plans: ' + content.romanceStages);

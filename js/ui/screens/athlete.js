@@ -145,6 +145,7 @@
   const gpaTxt = (g) => (g == null ? '—' : g.toFixed(2));
 
   function save(game) {
+    if (UI.markChanged) UI.markChanged(); // the screen redraws when the pop-up closes
     try { window.XCD.engine.SaveManager.autoSave(game); } catch (e) { /* best-effort */ }
   }
 

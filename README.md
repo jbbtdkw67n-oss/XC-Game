@@ -304,11 +304,29 @@ over weeks.
 
 ### Decisions
 
-- **51 situations.** 40 one-off dilemmas (parties before meets, exam weeks,
+- **64 situations.** 45 one-off dilemmas (parties before meets, exam weeks,
   spring break, sponsored posts, a sketchy supplement, captain elections,
-  car trouble, and more) and **11 multi-week storylines**. A few are for
-  high school (homecoming, prom, senior skip day); the rest come in college.
-  Some only appear once you're famous enough to get the offer.
+  car trouble, a drunk teammate's ride home, and more) and **19 multi-week
+  storylines**. A few are for high school (homecoming, prom, senior skip
+  day); the rest come in college. Some only appear once you're famous
+  enough to get the offer.
+- **Choices with consequences.** Five situations play out differently from
+  career to career: an EPO offer (much faster races for eight weeks, with a
+  real chance of a positive test, a two-season ban and a lost scholarship,
+  or of a retest catching you a year later, or of never getting caught), a
+  sports-betting app, a cortisone shot before the championships, a
+  ghostwritten term paper, and a drunk teammate offering a ride home. The
+  same choice can end in a different place each time.
+- **Timed to your career.** Your last season brings senior night, a last
+  championship run and a "what comes next" choice (grad school, racing
+  after college, or a break). Summers bring a summer job versus summer
+  miles choice. Training-for-next-year situations never come in your last
+  season, and your coach's end-of-season meeting in it is a farewell.
+- **New storylines.** A teammate's season-ending injury and comeback, a
+  reporter digging into your coach, a breakup (only once you're in a
+  long-term relationship, and with the same partner), and another school
+  contacting you during the season, which can lead to the transfer portal
+  once it opens after nationals.
 - **How they arrive.** About one decision every two to three weeks. It opens
   as a pop-up after the week advances and waits on My Runner as a decision
   card. **Decide later** keeps it open for the week; if the week advances

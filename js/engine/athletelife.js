@@ -198,6 +198,15 @@
     const lvl = inCollege(gs) ? 'college' : 'hs';
     if (w.level && w.level !== 'any' && w.level !== lvl) return false;
     if (w.gender) { const me = runner(gs); if (!me || me.gender !== w.gender) return false; }
+    // Training for next season means nothing in your last one.
+    // Training for next season means nothing in your last one; a senior
+    // night or a last race only comes in it.
+    if (w.notFinal || w.final) {
+      const G = window.XCD.engine.AthleteGrad;
+      const last = !!(G && G.finalSeason && G.finalSeason(gs, runner(gs)));
+      if (w.notFinal && last) return false;
+      if (w.final && !last) return false;
+    }
     if (w.weeks && (gs.week < w.weeks[0] || gs.week > w.weeks[1])) return false;
     if (w.minFame && s.fame < w.minFame) return false;
     if (w.nil && !nilEligible(gs)) return false; // NIL deals find only the elite
@@ -226,6 +235,17 @@
       const spot = AW() && AW().teamSpot ? AW().teamSpot(gs) : null;
       const near = spot ? spot.board.filter((r) => !r.me && Math.abs(r.rank - spot.rank) <= 2) : [];
       vars.rival = near.length ? rng.choice(near).name : rng.choice(mates).fullName;
+    }
+    if (!vars.otherSchool) {
+      // A bigger program than yours (a rival recruiting you away).
+      const me = runner(gs);
+      const mine = me && me.schoolId ? gs.getSchool(me.schoolId) : null;
+      const key = me && me.gender === 'W' ? 'rosterW' : 'rosterM';
+      const bigger = mine ? Object.values(gs.world.schools).filter((x) => x.id !== mine.id && (x[key] || []).length && (x.prestige || 0) > (mine.prestige || 0) + 4) : [];
+      if (bigger.length) {
+        bigger.sort((x, y) => (y.prestige || 0) - (x.prestige || 0));
+        vars.otherSchool = rng.choice(bigger.slice(0, 25)).name;
+      } else vars.otherSchool = 'a bigger program';
     }
     if (!vars.partner) {
       const me = runner(gs);
@@ -272,6 +292,8 @@
     if (fx.gpa) { s.mods.push({ kind: 'gpa', value: fx.gpa[0], until: t + fx.gpa[1] - 1, src: 'dilemma' }); lines.push(`Grades ${fx.gpa[0] > 0 ? 'up' : 'down'} for ${fx.gpa[1]} wk`); }
     if (fx.dev) { s.mods.push({ kind: 'dev', value: fx.dev[0], until: t + fx.dev[1] - 1, src: 'dilemma' }); lines.push(`Development ${fx.dev[0] >= 1 ? '+' : '−'}${Math.round(Math.abs(fx.dev[0] - 1) * 100)}% for ${fx.dev[1]} wk`); }
     if (fx.inj) { s.mods.push({ kind: 'inj', value: fx.inj[0], until: t + fx.inj[1] - 1, src: 'dilemma' }); lines.push(`Injury risk ${fx.inj[0] >= 1 ? 'up' : 'down'} for ${fx.inj[1]} wk`); }
+    // Race times: a multiplier on your race-day time (below 1 is faster).
+    if (fx.race) { s.mods.push({ kind: 'race', value: fx.race[0], until: t + fx.race[1] - 1, src: 'dilemma' }); lines.push(`Race times ${fx.race[0] <= 1 ? '−' : '+'}${Math.round(Math.abs(1 - fx.race[0]) * 1000) / 10}% for ${fx.race[1]} wk`); }
     if (fx.ratings) {
       let phys = false;
       Object.entries(fx.ratings).forEach(([k, d]) => {
@@ -297,10 +319,19 @@
     }
     if (fx.flag) s.flags[fx.flag] = gs.year;
     if (fx.unflag) delete s.flags[fx.unflag];
+    // Into the transfer portal, if it is open to you right now.
+    let portalText = null;
+    if (fx.portal) {
+      const P = window.XCD.engine.AthletePortal;
+      const r = P && P.enter ? P.enter(gs) : { ok: false, message: 'The portal is closed.' };
+      if (r.ok) { lines.push('In the transfer portal'); (r.lines || []).forEach((l) => lines.push(l)); }
+      else lines.push('Portal closed to you right now');
+      portalText = r.ok ? 'You entered the transfer portal. Offers will come in over the next week or two.' : `You could not enter the portal: ${r.message || 'it is closed to you right now'}`;
+    }
     // Coach relationship, standing and coach actions (Phase 5).
     const C = window.XCD.engine.AthleteCoach;
-    if (C && (fx.rel || fx.standing || fx.coach)) return C.coachFx(gs, fx, vars, lines);
-    return null;
+    if (C && (fx.rel || fx.standing || fx.coach)) return C.coachFx(gs, fx, vars, lines) || portalText;
+    return portalText;
   }
 
   /* ---------------- pros and cons ---------------- */
@@ -322,6 +353,7 @@
     { k: 'gpa', pro: 'Grades', con: 'Grades slip', w: 1, arr: true },
     { k: 'dev', pro: 'Development', con: 'Slower development', w: 1.2, arr: true, mult: true },
     { k: 'inj', pro: 'Lower injury risk', con: 'Injury risk', w: 1.2, arr: true, mult: true, invert: true },
+    { k: 'race', pro: 'Faster races', con: 'Slower races', w: 1.5, arr: true, mult: true, invert: true },
     { k: 'injure', pro: null, con: 'Injury', w: 2 },
     { k: 'suspend', pro: null, con: 'Suspension', w: 2.5, arr: true }
   ];
@@ -353,8 +385,8 @@
     return d ? (sign > 0 ? d.pro : d.con) : k;
   }
   // Words for "Passes on ___" (a pro elsewhere) and "Avoids ___" (a con elsewhere).
-  const PASS_WORD = { morale: 'the fun', confidence: 'a confidence boost', fatigue: 'the rest', fame: 'the attention', bond: 'time with the team', buyIn: "the coach's trust", rel: 'a better coach relationship', standing: 'standing on the team', money: 'the money', nil: 'the money', gpa: 'better grades', dev: 'extra development', inj: 'staying healthy' };
-  const AVOID_WORD = { morale: 'a morale hit', confidence: 'a confidence hit', fatigue: 'tired legs', fame: 'bad press', bond: 'team drama', buyIn: "the coach's doubts", rel: 'coach friction', standing: 'losing standing', money: 'spending money', gpa: 'grades slipping', dev: 'slower development', inj: 'injury risk', injure: 'injury', suspend: 'suspension risk' };
+  const PASS_WORD = { morale: 'the fun', confidence: 'a confidence boost', fatigue: 'the rest', fame: 'the attention', bond: 'time with the team', buyIn: "the coach's trust", rel: 'coach goodwill', standing: 'standing on the team', money: 'the money', nil: 'the money', gpa: 'better grades', dev: 'extra development', inj: 'staying healthy', race: 'faster races' };
+  const AVOID_WORD = { morale: 'a morale hit', confidence: 'a confidence hit', fatigue: 'tired legs', fame: 'bad press', bond: 'team drama', buyIn: "the coach's doubts", rel: 'coach friction', standing: 'losing standing', money: 'spending money', gpa: 'grades slipping', dev: 'slower development', inj: 'injury risk', injure: 'injury', suspend: 'suspension risk', race: 'slower races' };
   function dimWord(k, mode) {
     if (k.startsWith('r:')) return (RATING_WORD[k.slice(2)] || k.slice(2)).toLowerCase();
     const map = mode === 'avoid' ? AVOID_WORD : PASS_WORD;
@@ -496,6 +528,13 @@
    * lines } (or { ok: false, message }). `auto` marks a choice taken when
    * the week advanced unanswered.
    */
+  // When a storyline's next stage comes due: N weeks from now, or
+  // 'offseason' (the first week after nationals, when the portal opens).
+  function nextAt(gs, when) {
+    if (when === 'offseason') return gs.year * W() + Math.max(gs.week + 1, CAL().NATIONAL_WEEK + 1);
+    return now(gs) + when;
+  }
+
   function resolve(gs, idx, auto) {
     const s = state(gs);
     const p = s && s.pending;
@@ -535,7 +574,7 @@
       st.vars = p.vars;
       st.log = st.log || [];
       st.log.push({ stage: p.stage, choice: idx, text });
-      if (next) { st.stage = next[0]; st.at = now(gs) + next[1]; st.done = false; }
+      if (next) { st.stage = next[0]; st.at = nextAt(gs, next[1]); st.done = false; }
       else { st.stage = null; st.at = null; st.done = true; }
     }
     s.history.unshift({ y: p.y, w: p.w, kind: p.kind, key: p.key, stage: p.stage, title: fill(gs, def.title, p.vars), choice: fill(gs, choice.label, Object.assign({}, p.vars, { deal: p.vars.deals && p.vars.deals[idx] })), text, lines, auto: !!auto, icon: def.icon });
@@ -638,7 +677,11 @@
     const pick = rng.weightedChoice(pool, (x) => x.w);
     if (pick.kind === 'story') {
       s.stories[pick.key] = { stage: 'start', at: t, done: false, started: { y: gs.year, w: gs.week } };
-      present(gs, 'story', pick.key, 'start', rng, null);
+      const def = storyDef(pick.key);
+      const from = (def.varsFrom || []).map((k) => s.stories[k]).find((x) => x && x.vars);
+      const carried = from ? { partner: from.vars.partner } : null;
+      if (carried) s.stories[pick.key].vars = carried;
+      present(gs, 'story', pick.key, 'start', rng, carried);
     } else {
       present(gs, 'dilemma', pick.key, null, rng, null);
     }

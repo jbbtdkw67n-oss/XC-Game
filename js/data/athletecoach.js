@@ -161,6 +161,10 @@
           { label: 'Commit to next season', hint: 'Loyalty', fx: { coach: 'exit', rel: 2, text: 'You told {coach} you are all in for next year.' } },
           { label: 'Ask for a bigger scholarship', hint: 'Needs trust and a good year', fx: { coach: 'exitAsk' } },
           { label: "Say you're thinking about transferring", hint: 'Relationship takes a hit', fx: { rel: -10, flag: 'portalIntent', coach: 'exit', text: '{coach} went quiet. "I hope you stay."' } }],
+        // Your last season: no next year to plan, just a goodbye.
+        farewell: [
+          { label: 'Thank them for everything', hint: 'A good goodbye', fx: { coach: 'exit', rel: 3, morale: 4, text: '{coach} gave you a hug. "Proud of what you built here."' } },
+          { label: 'Ask about coaching someday', hint: 'A door left open', fx: { coach: 'exit', rel: 2, ratings: { leadership: 1 }, text: '{coach} smiled. "Call me when you are ready. I will make some calls."' } }],
         cut: [
           { label: 'Fight for your spot', hint: 'Stay, but lose your scholarship', fx: { coach: 'exitCut', rel: 6, standing: 5, text: 'You told {coach} you will prove them wrong. They said, "Show me."' } },
           { label: 'Enter the transfer portal', hint: 'Find a fresh start', fx: { coach: 'portal', text: 'You put your name in the portal.' } }]

@@ -23,6 +23,7 @@
   const sign = (n) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)}`;
 
   function save(game) {
+    if (UI.markChanged) UI.markChanged(); // the screen redraws when the pop-up closes
     try { window.XCD.engine.SaveManager.autoSave(game); } catch (e) { /* best-effort */ }
   }
 

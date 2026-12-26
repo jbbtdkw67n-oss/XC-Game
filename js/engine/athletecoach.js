@@ -489,6 +489,12 @@
     if (wk === C.AWARDS_WEEK + 1 && !once('exit')) {
       st.met.exit = y;
       const g = goalStatus(gs);
+      // Your final season: a farewell, not a plan for next year.
+      const Grad = window.XCD.engine.AthleteGrad;
+      if (Grad && Grad.finalSeason && Grad.finalSeason(gs, a)) {
+        const done = g ? (g.met ? `You set out to ${g.label.toLowerCase()} and you did it.` : `You set out to ${g.label.toLowerCase()} and came up short.`) : '';
+        return { key: 'exit', variant: 'farewell', vars: { note: `${done} Your college career is over, and they want to say thank you.`.trim() } };
+      }
       const cut = rel(gs) < 25 && (a.eligibilityRemaining || 0) >= 2;
       // Remembered for the portal: only a cut runner may enter in the summer.
       if (cut) st.cutYear = y;
@@ -514,8 +520,9 @@
       const fresh = gs.getRoster(a.schoolId, a.gender).filter((x) => x.id !== a.id && (x.yearsOnCampus || 1) <= 1);
       if (fresh.length) { st.met.mentor = y; return { key: 'mentor', vars: { freshman: rng.choice(fresh).fullName } }; }
     }
-    // 9) Coaching rumors.
-    if (wk >= 14 && wk <= 18 && !once('job_rumor')) {
+    // 9) Coaching rumors (not for a runner in their last season).
+    const lastYear = window.XCD.engine.AthleteGrad && window.XCD.engine.AthleteGrad.finalSeason && window.XCD.engine.AthleteGrad.finalSeason(gs, a);
+    if (wk >= 14 && wk <= 18 && !once('job_rumor') && !lastYear) {
       const c = headCoach(gs);
       const hot = (c.reputation || 0) >= 60 || (school(gs).prestige || 0) >= 72;
       if (rng.bool(hot ? 0.2 : 0.05)) { st.met.job_rumor = y; return { key: 'job_rumor' }; }
@@ -548,6 +555,13 @@
     const a = runner(gs);
     const old = gs.getCoach(prevId);
     const oldName = old ? old.fullName : (st.lastCoachName || 'Your coach');
+    // On your way out (in the portal, or committed elsewhere): the school
+    // you are leaving changing coaches is news, not your decision.
+    if (leaving(gs)) {
+      gs.logNews(`🧢 ${oldName} is out as head coach at ${s.name}.${cur ? ` ${gs.getCoach(cur).fullName} takes over.` : ' The search is on.'}`);
+      st.change = null;
+      return;
+    }
     const offseason = gs.week > CAL().NATIONAL_WEEK;
     const canMove = offseason ? (a.eligibilityRemaining || 0) >= 2 : (a.eligibilityRemaining || 0) >= 1;
     st.change = {
