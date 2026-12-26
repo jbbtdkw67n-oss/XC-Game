@@ -789,7 +789,9 @@
       // Athlete Career: when the senior season was raced, NXN is the real
       // race (js/engine/highschool.js) and its finish order stands.
       const HS = window.XCD.engine.HighSchool;
-      const real = HS && gameState.isAthlete && gameState.isAthlete() ? HS.nxnOrder(gameState, gender) : null;
+      const HSW = window.XCD.engine.HSWorld;
+      const real = (HS && gameState.isAthlete && gameState.isAthlete() ? HS.nxnOrder(gameState, gender) : null) ||
+        (HSW && gameState.hs ? HSW.nxnOrder(gameState, gender) : null);
       if (real && real.length >= 10) scored = real.map((x) => ({ r: x.r, score: 0, place: x.place }));
       else {
         // The player's runner races only if they qualified.

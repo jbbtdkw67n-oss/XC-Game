@@ -63,8 +63,8 @@
   // Big invitational kinds that count as school-history wins.
   const INVITE_KINDS = { invite: true, big: true };
   // Kept finishers per stored meet result.
-  const KEEP = { local: 3, invite: 10, big: 15, league: 10, regional: 40, state: 400, nxr: 400, nxn: 400 };
-  const KEEP_ARCHIVE = { state: 25, nxr: 60, nxn: 60 };
+  const KEEP = { local: 3, invite: 6, big: 15, league: 8, regional: 25, state: 400, nxr: 400, nxn: 400 };
+  const KEEP_ARCHIVE = { state: 15, nxr: 30, nxn: 50 };
 
   /* ---------------- small helpers ---------------- */
   function hash(str) {
@@ -475,7 +475,8 @@
     return Math.max(G === 'M' ? 780 : 880, c.a + c.b * r);
   }
   function courseFactor(cm, cond) {
-    let f = 1 + ((cm.hilliness || 40) - 40) * 0.0006 + Math.max(0, (cm.altitudeFt || 0) - 1000) / 1000 * 0.006;
+    let f = 1 + (cm.slow || 0) + ((cm.hilliness || 40) - 40) * 0.0006 + Math.max(0, (cm.altitudeFt || 0) - 1000) / 1000 * 0.006;
+    if (cond && cond.ground === 'Muddy') f *= 1.012;
     if (cond && typeof cond.tempF === 'number') f *= 1 + Math.max(0, cond.tempF - 62) * 0.0012;
     if (cond && cond.rain) f *= 1.006;
     return f;
@@ -484,7 +485,8 @@
   function conditionsFor(gs, cm, week, rng) {
     const R = Races();
     const wx = R.raceDayWeather ? R.raceDayWeather(rng, { state: cm.state, altitudeFt: cm.altitudeFt }, week) : { tempF: 60, windMph: 5, rain: false, ground: 'Firm' };
-    return Object.assign(wx, { hilliness: cm.hilliness, altitudeFt: cm.altitudeFt, altitude: D.altitudeCategory ? D.altitudeCategory(cm.altitudeFt || 0) : 'Low' });
+    if (cm.wet && rng.next() < cm.wet) { wx.ground = 'Muddy'; wx.rain = true; }
+    return Object.assign(wx, { slow: cm.slow || 0, hilliness: cm.hilliness, altitudeFt: cm.altitudeFt, altitude: D.altitudeCategory ? D.altitudeCategory(cm.altitudeFt || 0) : 'Low' });
   }
   function homeCourse(gs, sid) {
     const s = st(gs).schools[sid];
@@ -741,7 +743,8 @@
     if (m.k === 'nxn') awardNxn(gs, sea, m, res);
     summarize(gs, sea, m, res);
     rateMeet(gs, sea, m, res);
-    noteBests(gs, sea, m, res);
+    // (A past season's bests only feed its final top 25: championships do.)
+    if (!sea.backfill || m.k === 'state' || m.k === 'nxr' || m.k === 'nxn') noteBests(gs, sea, m, res);
     noteRecords(gs, m, res);
   }
 
@@ -1053,7 +1056,33 @@
     pruneBests(gs, sea);
     snapshotRanks(gs, sea);
     news(gs, sea);
+    compactWeek(gs, sea);
   }
+
+  // Once a week is over its meets are slimmed for the save: a meet keeps its
+  // name, course name, team scores and top finishers. Dual, tri and quad
+  // meets are dropped (their wins and losses live on in each school's
+  // season summary) unless a followed school or the player's school ran.
+  function compactWeek(gs, sea) {
+    const f = st(gs).follow || [];
+    const a = gs.athleteCareer && gs.athleteCareer.hs;
+    const mine = a && a.year === sea.y ? a.schoolId : null;
+    const keepIds = new Set(f.concat(mine ? [mine] : []));
+    const order = [];
+    sea.order.forEach((id) => {
+      const m = sea.meets[id];
+      if (!m || m.slim || m.w > gs.week) { if (m) order.push(id); return; }
+      if (m.k === 'local' && !m.ath && !(m.teams || []).some((sid) => keepIds.has(sid))) { delete sea.meets[id]; return; }
+      m.nt = (m.teams || []).length;
+      delete m.teams; delete m.indiv; delete m.cond; delete m.full;
+      if (m.cm) m.cm = { course: m.cm.course };
+      m.slim = 1;
+      order.push(id);
+    });
+    sea.order = order;
+  }
+  // A meet's teams (a slimmed meet keeps them in its scores).
+  function teamsOf(m) { return m.teams || (m.res ? m.res.t.map((x) => x[0]) : []); }
 
   function importAthleteMeet(gs, sea, a, m, res) {
     const h = st(gs);
@@ -1089,6 +1118,31 @@
     rateMeet(gs, sea, m, res);
     noteBests(gs, sea, m, res);
     noteRecords(gs, m, res);
+  }
+
+  // The player's senior-season meet, booked into the world as soon as it is
+  // raced, so the next round's field is drawn from every meet in the country.
+  function importNow(gs, m) {
+    const h = st(gs);
+    const a = gs.athleteCareer && gs.athleteCareer.hs;
+    if (!h || h.live === false || !a || !m) return null;
+    const res = m.results && m.results[a.gender];
+    if (!res) return null;
+    const sea = season(gs);
+    if (!sea.meets['ath-' + m.id]) importAthleteMeet(gs, sea, a, m, res);
+    return sea.meets['ath-' + m.id];
+  }
+  // Fields for the senior season's next round.
+  function nxrFieldFor(gs, G, key) {
+    const r = HSD().NXN_REGIONS.find((x) => x.key === key);
+    return r ? nxrField(gs, season(gs), G, r) : { teams: [], indiv: [] };
+  }
+  function nxnFieldFor(gs, G) { return nxnField(gs, season(gs), G); }
+
+  // Forget the in-memory caches (a save was loaded: new recruit objects).
+  function reset() {
+    mem.key = null; mem.school = {}; mem.recs = null; mem.roster = {}; mem.rr = {};
+    rankMemo.key = null; rankMemo.team = {}; rankMemo.ind = {};
   }
 
   // NXN finish order for Awards.runNXN (recruits only, with race place).
@@ -1145,9 +1199,12 @@
     h.titles = h.titles || {};
     h.archive = h.archive || {};
     const y = sea.y;
+    // Final national ranks, from this season's own ratings (never the new
+    // season's: closing runs after the year has turned).
     const finalRank = { M: {}, W: {} };
     ['M', 'W'].forEach((G) => {
-      teamRankings(gs, G, 'nat', null, 50).forEach((x) => { finalRank[G][x.sid] = x.rank; });
+      const e = sea.elo[G];
+      Object.keys(e).sort((a, b) => e[b] - e[a] || (a < b ? -1 : 1)).slice(0, 50).forEach((sid, i) => { finalRank[G][sid] = i + 1; });
     });
     Object.keys(h.schools).forEach((sid) => {
       ['M', 'W'].forEach((G, gi) => {
@@ -1177,7 +1234,10 @@
         if (nr) row.nr = nr;
         if (titles.length) row.t = titles;
         if (inv.length) row.inv = inv.slice(0, 4);
-        (h.hist[sid] = h.hist[sid] || []).push(row);
+        const hl = (h.hist[sid] = h.hist[sid] || []);
+        hl.push(row);
+        // Thirty seasons of rows; older ones stay only for a title.
+        if (hl.length > 60) h.hist[sid] = hl.filter((x) => x.y >= y - 30 || x.t);
         // Program strength: success builds it, everyone drifts to the middle.
         const bonus = (titles.includes('nxn') ? 4 : 0) + (titles.includes('state') ? 2.5 : 0) + (titles.includes('league') ? 0.6 : 0) + (nr && nr <= 25 ? 1.2 : 0);
         const rng = rngFor(gs, `hsw:ps:${sid}:${G}:${y}`);
@@ -1190,15 +1250,16 @@
     sea.order.forEach((id) => {
       const m = sea.meets[id];
       if (!m.res || !KEEP_ARCHIVE[m.k]) return;
-      arch.push({ k: m.k, n: m.n, G: m.G, st: m.st, rg: m.rg, cm: m.cm.course, t: m.res.t.slice(0, 30), f: m.res.f.slice(0, KEEP_ARCHIVE[m.k]), nf: m.res.n });
+      arch.push({ k: m.k, n: m.n, G: m.G, st: m.st, rg: m.rg, cm: m.cm.course, t: m.res.t.slice(0, m.k === 'nxn' ? 30 : 15), f: m.res.f.slice(0, KEEP_ARCHIVE[m.k]), nf: m.res.n });
     });
     h.archive[y] = arch;
-    // Keep the archive to the last 25 seasons of full lists; older seasons
+    // Keep the archive to the last 15 seasons of full lists; older seasons
     // keep only their titles (h.titles) and history rows.
-    Object.keys(h.archive).map(Number).filter((yy) => yy < y - 25).forEach((yy) => delete h.archive[yy]);
+    Object.keys(h.archive).map(Number).filter((yy) => yy < y - 15).forEach((yy) => delete h.archive[yy]);
     // Final individual top 25 nationally, for history.
     h.finals = h.finals || {};
-    h.finals[y] = { M: indRankings(gs, 'M', 'nat', null, 25).map((x) => [x.name, x.school, x.time]), W: indRankings(gs, 'W', 'nat', null, 25).map((x) => [x.name, x.school, x.time]) };
+    const finals = (G) => Object.keys(sea.ib[G]).map((id) => sea.ib[G][id]).sort((a, b) => a[0] - b[0]).slice(0, 25).map((b) => [b[1], nameOf(h, b[2]), b[3]]);
+    h.finals[y] = { M: finals('M'), W: finals('W') };
     Object.keys(h.finals).map(Number).filter((yy) => yy < y - 25).forEach((yy) => delete h.finals[yy]);
   }
 
@@ -1210,6 +1271,7 @@
       closeSeason(gs, h.season);
     }
     h.season = null;
+    h.live = true; // a world added mid-season joins in from this fall
     bumpIndex(gs);
   }
 
@@ -1261,7 +1323,8 @@
           const base = underclassmen(gs, sid, G, y, Math.max(5, 9 - ex.length));
           return base.concat(ex);
         };
-        const sevenOf = (sid) => rosterFor(sid).slice().sort((a, b) => b.rr - a.rr).slice(0, 7);
+        const sevens = {};
+        const sevenOf = (sid) => sevens[sid] || (sevens[sid] = rosterFor(sid).slice().sort((a, b) => b.rr - a.rr).slice(0, 7));
         Object.keys(h.schools).forEach((sid) => { sea.elo[G][sid] = Math.round(1500 + (sevenOf(sid).slice(0, 5).reduce((t, e) => t + e.rr, 0) / 5 - 30) * 22); });
         const rng = rngFor(gs, `hsw:bf:${y}:${G}`);
         const run = (kind, name, cm, teams, indiv, extraProps) => {
@@ -1291,10 +1354,9 @@
           }
           return { m, res, fin };
         };
-        const entryOf = (id) => {
-          for (const sid of Object.keys(extra)) { const e = extra[sid].find((x) => x.id === id); if (e) return e; }
-          return null;
-        };
+        const extraById = {};
+        Object.keys(extra).forEach((sid) => extra[sid].forEach((x) => { extraById[x.id] = x; }));
+        const entryOf = (id) => extraById[id] || null;
         // League meets.
         Object.keys(h.leagues).forEach((lid) => run('league', `${h.leagues[lid].n} Championship`, homeCourse(gs, h.leagues[lid].ids[0]), h.leagues[lid].ids.slice(), [], { lg: lid }));
         // Sectionals → state fields.
@@ -1366,7 +1428,7 @@
     gs.year = realYear;
   }
   function rrLookup(rosterFor, f) {
-    const e = rosterFor(f.schoolId).find((x) => x.id === f.athleteId);
+    const e = rosterFor(f.schoolId).find((x) => x.id === f.athleteId); // (rare: individual qualifiers only)
     return e ? e.rr : 20;
   }
 
@@ -1398,7 +1460,7 @@
       if (was && w >= 4) {
         const lost = sea.order.some((id) => {
           const m = sea.meets[id];
-          return m.w === w && m.G === G && m.res && m.teams.includes(was) && m.res.t.length >= 3 && m.res.t[0][0] !== was && m.k !== 'local';
+          return m.w === w && m.G === G && m.res && teamsOf(m).includes(was) && m.res.t.length >= 3 && m.res.t[0][0] !== was && m.k !== 'local';
         });
         if (lost && !sea.news['upset' + G + w]) { sea.news['upset' + G + w] = 1; add(`😮 Upset: national No. 1 ${nameOf(h, was)} is beaten this week.`); }
       }
@@ -1446,7 +1508,7 @@
     const sea = season(gs);
     let list = sea.order.map((id) => sea.meets[id]).filter((m) => m.res);
     if (opts && opts.G) list = list.filter((m) => m.G === opts.G);
-    if (opts && opts.sid) list = list.filter((m) => m.teams.includes(opts.sid) || m.res.f.some((f) => f[2] === opts.sid));
+    if (opts && opts.sid) list = list.filter((m) => teamsOf(m).includes(opts.sid) || m.res.f.some((f) => f[2] === opts.sid));
     if (opts && opts.kind) list = list.filter((m) => opts.kind.includes(m.k));
     return list.sort((a, b) => b.w - a.w);
   }
@@ -1460,6 +1522,7 @@
     ensure, onNewClass, processWeek, afterWeek, onRollover, entriesFor,
     school, roster, seven, teamStrength, schoolsIn, states, isWorldId, nearestSchool,
     stateQualifiers, nxnOrder, season, meetsList, meetById, archive,
+    importNow, nxrFieldFor, nxnFieldFor, reset,
     teamRankings, indRankings, history, records, titlesFor, trophies,
     follow, isFollowed, baseTime, calib,
     _hash: hash, _byId: byId, _expand: expand, _quickRace: quickRace, BACKFILL_YEARS

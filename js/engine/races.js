@@ -733,6 +733,8 @@
   function conditionsMultiplier(gameState, a, meet, gender) {
     const c = meet.conditions;
     let mult = 1;
+    // A course that is slow for its own reasons (NXN's mud and hay bales).
+    if (c.slow) mult += c.slow;
 
     // Temperature: hot days run slow, cold days run fast. Heat costs time
     // from 60°F up (tough, consistent runners lose the least); cool air

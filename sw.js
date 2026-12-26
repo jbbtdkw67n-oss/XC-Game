@@ -5,7 +5,7 @@
  * always correct; bump CACHE_VERSION whenever shipped files change to make
  * installed players pick up a new build.
  */
-const CACHE_VERSION = 'xcd-v39';
+const CACHE_VERSION = 'xcd-v40';
 
 const ASSETS = [
   './',
@@ -64,6 +64,7 @@ const ASSETS = [
   './js/engine/athleterecruiting.js',
   './js/engine/athleteweek.js',
   './js/engine/highschool.js',
+  './js/engine/hsworld.js',
   './js/engine/athletemilestones.js',
   './js/engine/athleteraces.js',
   './js/engine/athletelife.js',
