@@ -32,8 +32,19 @@
     if (!athlete) { VIEW.sid = undefined; VIEW.me = null; return game.lastPlayerMeetId && game.season.meets[game.lastPlayerMeetId]; }
     const AR = window.XCD.engine.AthleteRaces;
     const list = AR ? AR.racedMeets(game) : [];
+    // A race you picked (or were cut to) holds for the week it was picked;
+    // once the week moves on, the screen opens on the newest race again.
+    const now = `${game.year}-${game.week}`;
+    if ((UI.state.raceMeetId || null) !== VIEW.pickId) { VIEW.pickId = UI.state.raceMeetId || null; VIEW.pickAt = now; }
+    else if (VIEW.pickId && VIEW.pickAt !== now) { UI.state.raceMeetId = null; VIEW.pickId = null; }
     let meet = UI.state.raceMeetId ? AR.findMeet(game, UI.state.raceMeetId) : null;
-    if (!meet || !list.includes(meet)) meet = list[0] || null;
+    if (!meet || !list.includes(meet)) {
+      meet = list[0] || null;
+      // In college, a new season with no races yet starts empty: your old
+      // high-school races (NXN included) stay in the picker, not on screen.
+      const inCollege = (game.athleteCareer || {}).phase === 'college';
+      if (meet && meet.hs && inCollege) meet = null;
+    }
     VIEW.sid = meet ? AR.mySchoolId(game, meet) : null;
     VIEW.me = game.playerAthleteId;
     VIEW.list = list;
@@ -46,7 +57,7 @@
 
   function meetPickerHtml(game, meet) {
     const list = VIEW.list || [];
-    if (!(game.isAthlete && game.isAthlete()) || list.length < 2) return '';
+    if (!(game.isAthlete && game.isAthlete()) || list.length < (meet ? 2 : 1)) return '';
     const a = game.getPlayerAthlete();
     const label = (m) => {
       const res = m.results[a.gender];
@@ -55,7 +66,7 @@
       return `${yr} · Wk ${m.week} · ${m.name}${me ? ` — ${Utils.ordinal(me.place)}` : m.hs && !m.playerIn ? ' (watched)' : ''}`;
     };
     return `<label class="rc-meet-pick"><span>Race</span>
-      <select id="rc-meet-select">${list.map((m) => `<option value="${Utils.escapeHtml(m.id)}" ${m === meet ? 'selected' : ''}>${Utils.escapeHtml(label(m))}</option>`).join('')}</select></label>`;
+      <select id="rc-meet-select">${meet ? '' : '<option value="" selected>This season: no races yet</option>'}${list.map((m) => `<option value="${Utils.escapeHtml(m.id)}" ${m === meet ? 'selected' : ''}>${Utils.escapeHtml(label(m))}</option>`).join('')}</select></label>`;
   }
 
   // High-school course record (prep 5K), set before and after this race.
@@ -91,11 +102,13 @@
 
     if (!meet || !meet.results[activeGender]) {
       container.innerHTML = `
-        <div class="screen-header">${UI.screenTitle('Race Center', 'No race footage yet')}</div>
+        <div class="screen-header">${UI.screenTitle('Race Center', 'No race footage yet')}<div class="actions">${meetPickerHtml(game, null)}</div></div>
         <div class="card" style="color:var(--text-dim);">
           No race footage yet. Advance to a race week — your meet will be
           broadcast here after it runs.${game.isAthlete && game.isAthlete() ? ' Check the Schedule for your next meet.' : ''}
         </div>`;
+      const pick0 = container.querySelector('#rc-meet-select');
+      if (pick0) pick0.addEventListener('change', () => { if (pick0.value) { UI.state.raceMeetId = pick0.value; render(container); } });
       return;
     }
 
