@@ -871,6 +871,13 @@ Use the Playwright plus `page.evaluate` pattern from
     a fresh save) and play one week with no errors.
 
 ### Update existing tests
+- **`tests/test-athlete-phase2.js` was already failing before this work**
+  (checked December 2026, on the code before the Phase 0 fix and after it). It
+  fails in the "advance through NXN" pop-up loop (≈ lines 244–266): a pop-up
+  the loop doesn't close blocks `#btn-advance-week`, or the NXN result is never
+  seen. A likely cause is one of the newer pop-ups, such as the Week 17
+  review or a high-school dilemma. Fix the loop with `settlePopups` from
+  `tests/helpers.js` when Phase 3 rewrites this test's board checks.
 - `tests/test-athlete-phase2.js`: it asserts that DIII offers have
   `type === 'roster'`. Keep that, and allow the new `aidPct` and `aidKind`. Any
   assertion about the old two-table UI (`Offers` heading or `contactsCard`) moves
