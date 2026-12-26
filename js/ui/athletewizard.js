@@ -501,16 +501,42 @@
         { key: 'any', icon: '🤷', label: 'Doesn\'t matter', desc: 'Distance won\'t sway you either way.' }
       ];
       const fit = AC.PRIORITY_FIT || {};
+      const divs = ENG.targetDivisions(spec);
+      const stars = ENG.effective(spec).stars;
+      const divHint = divs.length === 1 && divs[0] === 'DI' && stars <= 2
+        ? `⚠️ As a ${stars}★, Division I offers will be rare and mostly preferred walk-on spots. Keep DII and DIII on for a full recruitment.`
+        : divs.length === 1 && divs[0] === 'DI' && stars === 3
+          ? 'Expect DI interest, but fewer offers than with every division open.'
+          : !divs.includes('DI') && stars >= 4
+            ? `Every ${divs.join('/')} coach in range will call. You'll be their top target.`
+            : '';
+      const divNames = divs.map((d) => AC.DIVISION_PITCH[d].label);
       const leanParts = picks.map((k) => fit[k]).filter(Boolean);
       if (spec.locationDir === 'near') leanParts.push(`schools near ${town}`);
       if (spec.locationDir === 'far') leanParts.push('schools far from home');
-      const lean = leanParts.length
-        ? `You'll lean toward ${leanParts.length > 1 ? leanParts.slice(0, -1).join(', ') + ' and ' + leanParts[leanParts.length - 1] : leanParts[0]}. Schools that fit recruit you harder, and their pitches speak to what you picked.`
-        : 'Pick what matters to you, and schools that fit will recruit you harder. Nothing picked means you\'ll weigh every school evenly.';
+      const listOf = (xs) => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs[0]);
+      const heard = divs.length === 3 ? 'Every division can recruit you.' : `Only ${listOf(divNames)} programs will recruit you.`;
+      const lean = `${heard} ${leanParts.length
+        ? `You'll lean toward ${listOf(leanParts)}. Schools that fit recruit you harder, and their pitches speak to what you picked.`
+        : 'Pick what matters to you, and schools that fit will recruit you harder. Nothing picked means you\'ll weigh every school evenly.'}`;
       root.innerHTML = frame(
         'Your <span>College</span>',
-        'Two quick questions decide which schools you lean toward when the offers come in.',
+        'Three quick questions decide who recruits you and which schools you lean toward when the offers come in.',
         `
+        ${UI.sectionLabel('Which divisions do you want to hear from?')}
+        <div class="acw-dir-grid" role="group" aria-label="Divisions">
+          ${AC.DIVISIONS.map((d) => {
+            const on = divs.includes(d);
+            const P = AC.DIVISION_PITCH[d];
+            return `
+            <button type="button" class="acw-dir ${on ? 'selected' : ''}" data-div="${d}" aria-pressed="${on}">
+              <span class="acw-dir-icon">${on ? '✅' : P.icon}</span><b>${esc(P.label)}</b><span>${esc(P.line)}</span>
+            </button>`;
+          }).join('')}
+        </div>
+        <div class="ac-note" id="ac-div-note" style="margin:4px 0 0;">Pick one or more. ${divs.length === 1 ? 'Keep at least one.' : 'You can add or drop a division on the Recruitment screen later.'}</div>
+        ${divHint ? `<div class="acw-explain" id="ac-div-hint" style="margin-top:6px;"><div>${esc(divHint)}</div></div>` : ''}
+
         ${UI.sectionLabel('Where do you want to go to school?')}
         <div class="acw-dir-grid" role="radiogroup">
           ${dirs.map((d) => `
@@ -536,6 +562,15 @@
         <div class="acw-explain" id="ac-lean"><div>${esc(lean)}</div></div>`,
         { nextLabel: 'Next: Review →' }
       );
+      root.querySelectorAll('[data-div]').forEach((b) => b.addEventListener('click', () => {
+        const d = b.dataset.div;
+        const cur = ENG.targetDivisions(spec);
+        if (cur.includes(d)) {
+          if (cur.length === 1) { UI.toast('Keep at least one division.', 'error'); return; }
+          spec.targetDivisions = cur.filter((x) => x !== d);
+        } else spec.targetDivisions = AC.DIVISIONS.filter((x) => x === d || cur.includes(x));
+        render(true);
+      }));
       root.querySelectorAll('[data-loc]').forEach((b) => b.addEventListener('click', () => {
         spec.locationDir = b.dataset.loc;
         ENG.applyPriorities(spec);
@@ -590,6 +625,7 @@
             <div>${dev.icon} ${esc(dev.label)}</div>
             ${spec.generational ? '<div>⭐ Generational Talent</div>' : ''}`)}
           ${box('College', 'college', `
+            <div>🎯 Divisions: ${ENG.targetDivisions(spec).join(' · ')}</div>
             <div>${dir}</div>
             ${(spec.priorities || []).length
               ? spec.priorities.map((k, i) => `<div>${i + 1}. ${prefDef(k).icon || ''} ${esc(prefDef(k).label || k)}</div>`).join('')

@@ -2773,6 +2773,16 @@ html[data-theme="light"] .card { box-shadow: var(--shadow-card); }
 .ac-hero-name { font-size: 20px; font-weight: 750; }
 .ac-hero-sub { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
 .ac-hold { border-color: var(--warning); }
+.ac-hold-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.ac-hold-choices .btn { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; white-space: normal; height: auto; padding: 8px 10px; }
+.ac-hold-choices .btn .ac-note { color: inherit; opacity: 0.8; font-weight: 400; }
+@media (max-width: 720px) { .ac-hold-choices { grid-template-columns: 1fr; } }
+.ac-div-bar .card-title { margin-bottom: 4px; }
+.ac-div-chip { cursor: pointer; font-weight: 700; border: 1px solid var(--border); }
+.ac-div-chip.on { border-color: var(--accent); color: var(--accent); }
+.ac-div-chip.off { color: var(--text-faint); border-style: dashed; }
+.ac-div-chip:disabled { cursor: default; opacity: 0.75; }
+.ac-decline-list { margin: 4px 0 8px 18px; }
 .ac-rating { margin-bottom: 8px; }
 .ac-rating-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 3px; }
 .ac-tend-line { display: flex; flex-direction: column; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 13px; }

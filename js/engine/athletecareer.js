@@ -16,6 +16,7 @@
  *   AthleteCareer.has(athlete, key)         does this runner carry a tendency?
  *   AthleteCareer.applyTemplate(spec, key)  fill a spec from a quick-start template
  *   AthleteCareer.applyPriorities(spec)     college priorities → preference values
+ *   AthleteCareer.targetDivisions(gsOrSpec) the divisions that recruit you (all three if unset)
  */
 (function () {
   const D = window.XCD.data;
@@ -43,6 +44,7 @@
       personality: [],
       prefs,
       locationDir: 'any',
+      targetDivisions: AC().DIVISIONS.slice(),
       shifts: { physical: {}, mental: {} },
       sandbox: false
     };
@@ -157,6 +159,8 @@
     }
     if (!(spec.first || '').trim() || !(spec.last || '').trim()) errors.push('Your runner needs a first and last name.');
     if (!spec.hometownState) errors.push('Pick a home state.');
+    const divs = spec.targetDivisions;
+    if (divs && (!Array.isArray(divs) || !divs.length || divs.some((d) => !AC().DIVISIONS.includes(d)))) errors.push('Pick at least one division.');
     if (!(spec.hometownCity || '').trim()) errors.push('Pick your hometown.');
     return errors;
   }
@@ -279,6 +283,7 @@
       rec.devProfile = 'legend';
     }
 
+    rec.divisionPreference = divisionPreferenceFor(targetDivisions(spec));
     gs.world.recruits[rec.id] = rec;
 
     // Re-rank the class with the player in it, then pin the chosen stars.
@@ -379,11 +384,28 @@
     spec.priorities = (v.priorities || []).slice();
     spec.locationDir = v.locationDir || 'any';
     spec.shifts = { physical: {}, mental: {} };
+    if (v.targetDivisions) spec.targetDivisions = v.targetDivisions.slice();
     spec.template = t.key;
     return applyPriorities(spec);
   }
 
+  // The divisions that recruit the runner, from a game or a spec. Old saves
+  // (and specs without the list) hear from all three.
+  function targetDivisions(gsOrSpec) {
+    const spec = gsOrSpec && gsOrSpec.athleteCareer ? gsOrSpec.athleteCareer.spec : gsOrSpec;
+    const list = spec && Array.isArray(spec.targetDivisions) ? spec.targetDivisions.filter((d) => AC().DIVISIONS.includes(d)) : [];
+    return list.length ? AC().DIVISIONS.filter((d) => list.includes(d)) : AC().DIVISIONS.slice();
+  }
+
+  // The CPU side of the runner's own recruit: a runner who only wants one
+  // lower division reads like a recruit who prefers it.
+  function divisionPreferenceFor(divs) {
+    const low = divs.filter((d) => d !== 'DI');
+    return !divs.includes('DI') && low.length === 1 ? low[0] : null;
+  }
+
   window.XCD.engine.AthleteCareer = {
+    targetDivisions, divisionPreferenceFor,
     defaultSpec, effective, cost, validate, baseRatings, previewRatings,
     buildPlayerRecruit, has, overallOf, onRollover, blockingDecision,
     prioritiesFromPrefs, applyPriorities, applyTemplate
