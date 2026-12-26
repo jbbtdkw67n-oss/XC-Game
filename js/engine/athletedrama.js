@@ -232,6 +232,24 @@
     return null;
   }
 
+  /*
+   * A spotlight moment due this very week, ahead of coach meetings and the
+   * rest: the interview after an individual NCAA title (once a season).
+   */
+  function urgent(gs) {
+    const d = state(gs);
+    if (!d || !inCollege(gs)) return null;
+    const a = runner(gs);
+    const r = a && a.raceLog && a.raceLog[0];
+    if (!r || r.y !== gs.year || r.w !== gs.week || r.dnf || r.p !== 1) return null;
+    const m = gs.season && Object.values(gs.season.meets).find((x) => x.name === r.m && x.week === r.w);
+    if (!m || m.type !== 'national') return null;
+    d.interviews = d.interviews || {};
+    if (d.interviews[gs.year]) return null;
+    d.interviews[gs.year] = { w: gs.week, meet: r.m };
+    return { kind: 'dilemma', key: 'champ_interview', vars: { meet: r.m } };
+  }
+
   /* ---------------- effects ---------------- */
   function bluffOdds(gs, want) {
     if (generational(gs)) return DR().ULT_BLUFF_GEN;
@@ -436,7 +454,7 @@
   }
 
   window.XCD.engine.AthleteDrama = {
-    state, due, applyFx, onCommit, processWeek,
+    state, due, urgent, applyFx, onCommit, processWeek,
     holdsGrudge, grudgeFor, addGrudge, bluffOdds, timeOdds,
     _ultRolled: ultRolled
   };

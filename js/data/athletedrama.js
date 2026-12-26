@@ -131,6 +131,22 @@
       ] }
   ];
 
+  /* ---------------- spotlight moments ---------------- */
+  // The interview after an individual NCAA title (AthleteDrama.urgent).
+  AC.SPOTLIGHT_DILEMMAS = [
+    { key: 'champ_interview', icon: '🎤', title: 'National champion, live on TV', ignore: 3,
+      when: { level: 'college' },
+      text: 'Seconds after you cross the line at {meet}, a reporter pushes a microphone in front of you. You\'re the national champion, and the whole running world is watching.',
+      choices: [
+        { label: 'Thank your team and your coach', fx: { fame: 5, bond: 4, buyIn: 3, rel: 3, text: 'You give the credit away. Your teammates mob you in the chute, and {coach} has to look away for a second.' } },
+        { label: 'Call your shot: "I\'m not done"', fx: {}, outcomes: [
+          { p: 0.7, fx: { fame: 10, confidence: 3, text: 'The clip is everywhere by morning. Everyone wants to see what you do next.' } },
+          { p: 0.3, fx: { fame: 5, confidence: 2, buyIn: -2, text: 'Half the internet loves it; the other half calls it arrogant. You\'re the story either way.' } }] },
+        { label: 'Tell your story', fx: { fame: 7, morale: 5, nil: 2000, text: 'Your town, your family, the early mornings. A sponsor calls before you reach the bus.' } },
+        { label: 'Keep it short', fx: { fame: 2, fatigue: -2, text: 'A quick thank-you, then the cooldown. The title speaks for itself.' } }
+      ] }
+  ];
+
   AC.DRAMA_STORYLINES = [
     { key: 'gen_doc', icon: '🎥', title: 'The documentary',
       when: { level: 'hs' },

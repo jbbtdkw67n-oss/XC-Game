@@ -529,8 +529,11 @@
     if (UI.state.currentScreen === 'racecenter' && !UI.state.raceFinalShown) { UI.state.popupsDeferred = true; return false; }
     UI.state.popupsDeferred = false;
     if (document.getElementById('active-modal') || document.getElementById('tutorial-overlay')) return false;
-    if (basePopups && basePopups(game)) return true;
-    return showMilestone(game);
+    const opened = (basePopups && basePopups(game)) || showMilestone(game);
+    // Mark it as one of the queue's pop-ups: closing it opens the next.
+    const m = opened && document.getElementById('active-modal');
+    if (m) m.dataset.athPopup = '1';
+    return !!opened;
   };
 
   // Accomplishments come one after another: closing one opens the next.
@@ -543,12 +546,17 @@
       if (!document.getElementById('active-modal')) UI.athletePopups(game);
     }, 80);
   }
+  // Closing one of the queue's pop-ups (an injury, an accomplishment, a
+  // decision, a coach's note) opens the next one waiting from the same week,
+  // so nothing sits until the following week's advance: hurt the week you
+  // won, the injury shows and then the win. Other dialogs (a confirmation,
+  // a race card) don't pull the queue open when they close.
   const baseClose = UI.closeModal;
   UI.closeModal = function () {
     const m = document.getElementById('active-modal');
-    const wasMilestone = !!(m && m.querySelector('.ms-popup'));
+    const wasQueued = !!(m && (m.dataset.athPopup || m.querySelector('.ms-popup')));
     const r = baseClose.apply(this, arguments);
-    if (wasMilestone) chainPopups();
+    if (wasQueued) chainPopups();
     return r;
   };
 

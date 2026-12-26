@@ -214,7 +214,7 @@
   /* ---------------- definitions ---------------- */
   // Recruiting drama (js/data/athletedrama.js) is scheduled by AthleteDrama,
   // never drawn from the random pool, but plays out like any other decision.
-  function dilemmaDef(key) { return AC().DILEMMAS.find((d) => d.key === key) || (AC().DRAMA_DILEMMAS || []).find((d) => d.key === key) || null; }
+  function dilemmaDef(key) { return AC().DILEMMAS.find((d) => d.key === key) || (AC().DRAMA_DILEMMAS || []).find((d) => d.key === key) || (AC().SPOTLIGHT_DILEMMAS || []).find((d) => d.key === key) || null; }
   function examDef(key) { return (AC().EXAM_DILEMMAS || []).find((d) => d.key === key) || null; }
   function storyDef(key) { return AC().STORYLINES.find((s) => s.key === key) || (AC().DRAMA_STORYLINES || []).find((s) => s.key === key) || null; }
 
@@ -809,9 +809,12 @@
     s.fame = Utils.clamp(s.fame, 0, 100);
     growFollowers(gs, s, a, hurt);
 
-    // 5) Exam week comes first: one exam choice, never stacked with
-    //    another decision. Then a meeting the coach calls (Phase 5), a
+    // 5) A moment that can't wait comes first of all: the interview after a
+    //    national title. Then exam week: one exam choice, never stacked
+    //    with another decision. Then a meeting the coach calls (Phase 5), a
     //    storyline stage that is due, or a new dilemma.
+    const now1 = Drama ? Drama.urgent(gs) : null;
+    if (now1) { present(gs, now1.kind, now1.key, null, rng, now1.vars); return; }
     const examKind = AC().ACADEMICS.EXAM_WEEKS[gs.week + 1];
     if (examKind && AW() && AW().active(gs)) {
       const ex = pickExam(gs, rng, examKind, gs.week + 1);

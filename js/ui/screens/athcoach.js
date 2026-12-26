@@ -137,10 +137,10 @@
     const ac = game.athleteCareer;
     const past = (ac.transfers || []).map((t) => `<div class="ac-note">${t.y}: ${esc(t.from)}${t.to ? ` → ${esc(t.to)}` : ''} · ${esc(t.reason)} · ${esc(t.outcome)}</div>`).join('');
     // The option disappears while the portal is closed (only your history stays).
-    if (!st.ok && st.closed) return past ? `<div class="card"><div class="card-title"><h2>🔁 Portal History</h2></div>${past}</div>` : '';
-    return `<div class="card"><div class="card-title"><h2>🔁 Transfer Portal</h2><span class="soft-chip">${st.ok ? 'Open' : 'Closed'}</span></div>
-      <div>Programs from every division can make you an offer: DI, DII or DIII. ${st.ok ? (st.window === 'summer' ? 'Commit in the summer window and you move right away.' : 'Commit after nationals and you move at the start of next season.') : ''}</div>
-      ${st.ok ? `<button class="btn" data-penter style="margin-top:10px;">Enter the transfer portal</button>` : `<div class="ac-note" style="margin-top:6px;">${esc(st.reason)}</div>`}
+    if (!st.ok && st.closed) return past ? `<div class="card ac-portal-entry"><div class="card-title"><h2>🔁 Portal History</h2></div>${past}</div>` : '';
+    return `<div class="card ac-portal-entry"><div class="card-title"><h2>🔁 Transfer Portal</h2><span class="soft-chip">${st.ok ? 'Open' : 'Closed'}</span></div>
+      <div class="ac-pe-text">Programs from every division can make you an offer: DI, DII or DIII. ${st.ok ? (st.window === 'summer' ? 'Commit in the summer window and you move right away.' : 'Commit after nationals and you move at the start of next season.') : ''}</div>
+      ${st.ok ? `<div class="ac-pe-foot"><button class="btn" data-penter>Enter the transfer portal</button><span class="ac-note">You see what entering costs before you commit to it.</span></div>` : `<div class="ac-note ac-pe-reason">${esc(st.reason)}</div>`}
       ${past ? `<div class="ac-sub-title">Your portal history</div>${past}` : ''}</div>`;
   }
 
@@ -208,7 +208,7 @@
       <div class="ac-note ac-po-intro">Reason: ${esc(v.reason)}. Offers can keep coming in. ${v.window === 'summer' ? 'Commit and you move right away.' : 'Commit and you move at the start of next season.'} If you don't commit, you stay.</div>
       <div class="chip-row ac-portal-divs">${divs.map((d) => `<button class="btn small ${d === div ? 'primary' : ''}" data-pdiv="${d}">${d === 'all' ? `All (${v.offers.length})` : d}</button>`).join('')}</div>
       <div class="ac-po-grid">${cards || '<div class="ac-note">No offers yet.</div>'}</div>
-      <button class="btn ac-po-withdraw" data-pwithdraw>Withdraw and stay</button></div>`;
+      <div class="ac-po-foot"><button class="btn ac-po-withdraw" data-pwithdraw>Withdraw and stay</button><span class="ac-note">You keep your spot and everything you have here.</span></div></div>`;
   }
 
   /* ---------------- the relationship ---------------- */
@@ -289,8 +289,7 @@
     const sum = C.summary(game);
     container.innerHTML = `
       <div class="screen-header">${UI.screenTitle('Coach', Utils.formatDate(game.week, game.year))}</div>
-      ${changeCard(game)}${portalCard(game)}${!Portal().view(game) && Portal().canEnter(game).ok ? entryCard(game) : ''}
-      ${UI.athleteDecisionCard ? UI.athleteDecisionCard(game) : ''}
+      <div class="ac-coach-top">${changeCard(game)}${portalCard(game)}${!Portal().view(game) && Portal().canEnter(game).ok ? entryCard(game) : ''}${UI.athleteDecisionCard ? UI.athleteDecisionCard(game) : ''}</div>
       <div class="grid cols-4" style="margin-bottom:14px;">
         ${tile('Head Coach', sum.coach ? esc(sum.coach.name) : 'Vacant', sum.coach ? `<span title="${esc(sum.coach.personality.desc)}">${sum.coach.personality.icon} ${esc(sum.coach.personality.label)}</span> · ${esc(sum.coach.philosophy || '')}` : 'the search is on')}
         ${tile('Relationship', `${sum.rel}`, `<span style="color:${sum.label.color}">${esc(sum.label.label)}</span>`)}

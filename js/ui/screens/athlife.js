@@ -88,6 +88,9 @@
     if (!game || !game.isAthlete || !game.isAthlete() || !Life().active(game)) return false;
     if (UI.state.currentScreen === 'racecenter') return false;
     const s = game.athleteCareer.social;
+    // The champion's interview waits for the title's own celebration pop-up.
+    const MS = window.XCD.engine.AthleteMilestones;
+    if (s && s.pending && s.pending.key === 'champ_interview' && MS && MS.pending(game).length) return false;
     if (s && s.pending && !s.pending.shown) return UI.athleteDecision(game);
     return false;
   };
@@ -97,11 +100,12 @@
     return !!(s && s.pending && !s.pending.shown && Life().active(game));
   };
 
-  // A decision that arrived during a race broadcast opens on the next visit.
+  // A decision that arrived during a race broadcast opens on the next visit,
+  // in its place in the pop-up queue (after an injury, a coach notice...).
   UI.athleteDecisionCatchUp = function (game) {
     const s = game && game.athleteCareer && game.athleteCareer.social;
     if (!s || !s.pending || s.pending.shown || document.getElementById('active-modal')) return;
-    setTimeout(() => { if (!document.getElementById('active-modal')) UI.athleteDecision(game); }, 0);
+    setTimeout(() => { if (!document.getElementById('active-modal')) UI.athletePopups(game); }, 0);
   };
 
   // The decision card shown on My Runner and Life & NIL.

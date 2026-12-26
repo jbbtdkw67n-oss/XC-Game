@@ -3055,11 +3055,30 @@ td.num.neg { color: var(--danger); }
 .ac-po-fact b { overflow-wrap: anywhere; }
 .ac-po-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
 .ac-po-commit { width: 100%; margin-top: auto; }
-.ac-po-withdraw { margin-top: 14px; }
+.ac-po-withdraw { flex: none; }
+.ac-po-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+/* The cards above the coach tiles (portal, coaching change, a decision):
+   their own spaced group, with room before the rest of the screen. */
+.ac-coach-top { display: flex; flex-direction: column; gap: 20px; margin-bottom: 32px; }
+.ac-coach-top:empty { display: none; }
+.ac-coach-top > .card + .card { margin-top: 0; }
+.ac-coach-top > .ac-portal { padding: 22px 22px 20px; }
+/* "Enter the transfer portal": room inside, and a wide gap around it in the
+   side column too. */
+.card.ac-portal-entry { padding: 22px; }
+.ac-pe-text { line-height: 1.55; }
+.ac-pe-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+.ac-pe-reason { margin-top: 12px; }
+.ac-portal-entry .ac-sub-title { margin-top: 18px; }
+.grid .card.ac-portal-entry { margin-top: 24px; margin-bottom: 24px; }
 @media (max-width: 600px) {
   .ac-pt-row { grid-template-columns: 1fr auto; }
   .ac-pt-buy { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; min-width: 0; }
   .ac-pt-buy .ac-why { max-width: none; }
+  .ac-coach-top { gap: 16px; margin-bottom: 22px; }
+  .ac-coach-top > .ac-portal { padding: 16px 14px; }
+  .ac-po-foot .ac-po-withdraw, .ac-pe-foot .btn { width: 100%; }
+  .card.ac-portal-entry { padding: 16px 14px; }
 }
 
 /* ---------- Athlete Career, Phase 7: graduation into coaching ---------- */

@@ -231,6 +231,14 @@ async function run() {
   ok(after.v === before + 1 && after.bal < 20, 'buying from the screen raises the rating: ' + JSON.stringify([before, after]));
   await page.evaluate(() => window.XCD.ui.navigate('athcoach'));
   ok(await page.$('[data-penter]'), 'the Coach screen offers the portal after nationals');
+  const entryRoom = await page.evaluate(() => {
+    const c = document.querySelector('[data-penter]').closest('.card');
+    const top = c.closest('.ac-coach-top');
+    const next = top && top.nextElementSibling;
+    const text = c.querySelector('.ac-pe-text');
+    return { gap: next ? Math.round(next.getBoundingClientRect().top - c.getBoundingClientRect().bottom) : null, inner: text ? Math.round(document.querySelector('[data-penter]').getBoundingClientRect().top - text.getBoundingClientRect().bottom) : null };
+  });
+  ok(entryRoom.gap >= 24 && entryRoom.inner >= 24, 'the "Enter the transfer portal" card has room inside and below: ' + JSON.stringify(entryRoom));
   await page.click('[data-penter]');
   await page.click('#active-modal #pe-yes');
   await page.click('#active-modal [data-cresult-close]');
@@ -242,6 +250,17 @@ async function run() {
   }
   await page.waitForSelector('[data-pdiv]', { timeout: 4000 }).catch(() => {});
   ok(await page.$('[data-pdiv="all"]') && await page.$('.ac-portal [data-pcommit]'), 'portal offers list with a division filter');
+  // Room around the portal: a clear gap before the coach tiles below it,
+  // and "Withdraw" in its own footer under the offers.
+  const room = await page.evaluate(() => {
+    const p = document.querySelector('.ac-portal');
+    const top = p && p.closest('.ac-coach-top');
+    const next = top && top.nextElementSibling;
+    const foot = p && p.querySelector('.ac-po-foot');
+    const grid = p && p.querySelector('.ac-po-grid');
+    return { gap: top && next ? Math.round(next.getBoundingClientRect().top - p.getBoundingClientRect().bottom) : null, foot: foot && grid ? Math.round(foot.getBoundingClientRect().top - grid.getBoundingClientRect().bottom) : null };
+  });
+  ok(room.gap >= 20 && room.foot >= 16, 'the portal has room: a gap before the tiles and a footer for Withdraw: ' + JSON.stringify(room));
   const divs = await page.$$eval('[data-pdiv]', (bs) => bs.map((b) => b.dataset.pdiv));
   if (divs.length > 1) {
     await page.click(`[data-pdiv="${divs[1]}"]`);

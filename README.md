@@ -14,6 +14,36 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.10 — Athlete Career: Title Goals & the Champion's Interview
+
+### Aim for a title
+- Two new **season goals** for a team leader at the preseason meeting:
+  **Win the national title** (NCAA individual champion) and **Win the
+  conference title**.
+- The national title is the biggest goal there is: hit it and the Week 17
+  review pays the most of any goal (coach relationship +12, morale +6, and
+  twice the scholarship or NIL raise of an All-American goal). Miss it and
+  it costs the least trust of any goal: it was a long shot.
+- The conference title pays like All-American: a big reward, a little more
+  scholarship or NIL money.
+
+### The champion's interview
+- Win the individual NCAA title and a reporter meets you at the finish, live
+  on TV, right after the title pop-up. Thank your team, call your shot, tell
+  your story, or keep it short: every answer builds your fame, the bold
+  ones the most.
+
+### Fixes
+- **Pop-ups open the week they happen.** Closing one opens the next one
+  waiting: hurt the week you won a race, the injury pop-up shows and then
+  the win, instead of the win waiting a week. An injury behind a coach's
+  note, or a decision behind an injury, opens right away too.
+- **The transfer portal has room to breathe** on the Coach screen: a clear
+  gap before the rest of the screen, more padding, and "Withdraw and stay"
+  in its own footer under the offers. The **Enter the transfer portal**
+  card gets the same room: more padding, the button in its own row, and a
+  wider gap before the rest of the screen.
+
 ## Version 16.9 — Athlete Career: Recruiting Drama
 
 ### Commit by Friday (every recruit)

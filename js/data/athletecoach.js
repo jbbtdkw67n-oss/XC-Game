@@ -30,9 +30,12 @@
     TALKS_PER_WEEK: 1
   };
 
-  // tier: how hard the goal is (1-3). The Week 17 review pays more for a
-  // hard goal met, and costs more for an easy goal missed.
+  // tier: how hard the goal is (1-4). The Week 17 review pays more for a
+  // hard goal met, and costs more for an easy goal missed. An individual
+  // national title is the only tier-4 goal.
   AC.COACH_GOALS = [
+    { key: 'natchamp', icon: '🌟', label: 'Win the national title', tier: 4, desc: 'Win the individual title at the NCAA Championships.', pc: ['The biggest payoff there is', 'One runner in the country gets it'] },
+    { key: 'confchamp', icon: '🎖️', label: 'Win the conference title', tier: 3, desc: 'Win the individual title at the conference championship.', pc: ['Big payoff if you hit it', 'Beat the whole conference'] },
     { key: 'allamerican', icon: '🏅', label: 'All-American', tier: 3, desc: 'Finish top 40 at the NCAA Championships.', pc: ['Big payoff if you hit it', 'Hardest to reach'] },
     { key: 'teamlead', icon: '👑', label: 'Lead the team', tier: 3, desc: "Finish the season #1 on your team's season board.", pc: ['Big payoff if you hit it', 'Beat every teammate'] },
     { key: 'winrace', icon: '🥇', label: 'Win a race', tier: 2, desc: 'Win any race this season.', pc: ['One great day does it', 'Needs a win'] },
@@ -132,6 +135,8 @@
         elite: [
           { label: 'All-American', hint: 'Top 40 at the NCAA Championships', fx: { coach: 'goal:allamerican', rel: 1, confidence: 2, text: 'Big goal. {coach} likes the ambition.' } },
           { label: 'Lead the team', hint: '#1 on the season board', fx: { coach: 'goal:teamlead', rel: 1, confidence: 1, text: '"Then lead," {coach} said.' } },
+          { label: 'Win the national title', hint: 'NCAA individual champion', fx: { coach: 'goal:natchamp', rel: 1, confidence: 3, text: '{coach} didn\'t blink. "Then we train like champions."' } },
+          { label: 'Win the conference title', hint: 'Conference individual champion', fx: { coach: 'goal:confchamp', rel: 1, confidence: 2, text: '"Own your conference first," {coach} said.' } },
           { label: 'Win a race', hint: 'Any race this season', fx: { coach: 'goal:winrace', rel: 1, text: '{coach} circled a few meets on the schedule.' } },
           { label: 'Race at nationals', hint: 'The NCAA Championships', fx: { coach: 'goal:nationals', rel: 1, text: 'A season pointed at November.' } },
           { label: 'Grades first', hint: '3.0+ this fall', fx: { coach: 'goal:grades', rel: 1, text: '{coach} respects that you have your priorities straight.' } }],
