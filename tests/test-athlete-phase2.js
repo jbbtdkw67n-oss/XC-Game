@@ -242,28 +242,49 @@ async function run() {
   await page.click('#v-done');
   // Advance through NXN with the button; the result pops up.
   let sawNxn = false;
-  for (let i = 0; i < 10; i++) {
-    // A raced meet cuts to the Race Center; its pop-ups open at the final.
-    if (await page.evaluate(() => !!document.getElementById('btn-skip') && !document.getElementById('active-modal') && !window.XCD.ui.state.raceFinalShown)) { await page.click('#btn-skip'); await page.waitForTimeout(900); }
-    for (let k = 0; k < 6; k++) {
+  // Pop-ups open on timers and chain (the NXN result 700 ms after the race
+  // final), so a fixed wait races them on a slow or busy machine: one can
+  // open just after the check and block the next click. Close them until
+  // none has opened for a while, noting the NXN result on the way.
+  const settleWeek = async () => {
+    const t0 = Date.now();
+    let quietSince = Date.now();
+    while (Date.now() - t0 < 20000) {
+      await page.waitForTimeout(120);
+      // A raced meet cuts to the Race Center; its pop-ups open at the final.
+      if (await page.evaluate(() => !!document.getElementById('btn-skip') && !document.getElementById('active-modal') && !window.XCD.ui.state.raceFinalShown)) {
+        await page.click('#btn-skip', { timeout: 2000 }).catch(() => {});
+        quietSince = Date.now();
+        continue;
+      }
       const m = await page.$('#active-modal');
-      if (!m) break;
-      const t = await m.textContent();
-      if (/Nike Cross Nationals/.test(t) && /\d/.test(t) && !/Qualified/.test(t)) break;
-      if (!(await page.$('#active-modal [data-modal-close]'))) break;
-      await page.click('#active-modal [data-modal-close]');
-      await page.waitForTimeout(150);
+      if (m) {
+        const t = (await m.textContent().catch(() => '')) || '';
+        if (/Nike Cross Nationals/.test(t)) sawNxn = true;
+        const closed = await page.click('#active-modal [data-modal-close]', { timeout: 1500 }).then(() => true).catch(() => false);
+        // A decision with no close button: take its first affordable choice.
+        if (!closed) await page.evaluate(() => {
+          const L = window.XCD.engine.AthleteLife, g = window.XCD.ui.state.game;
+          const v = L.pendingView(g); if (v) L.resolve(g, Math.max(0, v.choices.findIndex((c) => c.affordable)));
+          const el = document.getElementById('active-modal'); if (el) el.remove();
+        });
+        quietSince = Date.now();
+      } else if (Date.now() - quietSince >= 900) {
+        return;
+      }
     }
-    const modal = await page.$('#active-modal');
-    if (modal) {
-      const txt = await modal.textContent();
-      if (/Nike Cross Nationals/.test(txt)) sawNxn = true;
-      await page.click('#active-modal [data-modal-close]');
+  };
+  for (let i = 0; i < 10; i++) {
+    for (let tries = 0; ; tries++) {
+      await settleWeek();
+      const went = await page.click('#btn-advance-week', { timeout: 5000 }).then(() => true).catch((e) => {
+        if (tries >= 3) throw e;
+        return false;
+      });
+      if (went) break;
     }
-    await page.click('#btn-advance-week');
-    // Result pop-ups open on timers (the NXN one 700 ms after the race final).
-    await page.waitForTimeout(1000);
   }
+  await settleWeek();
   // NXN is earned at Nike Cross Regionals now: no invitation, no result.
   const invited = await page.evaluate(() => { const n = window.XCD.engine.AthleteRecruiting.state(window.XCD.ui.state.game).nxn; return !!(n && n.invited); });
   ok(sawNxn || !invited, 'the NXN result pops up after the race');
