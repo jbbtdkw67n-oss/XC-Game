@@ -70,8 +70,15 @@ async function run() {
     while (g.athleteCareer.phase !== 'college') { answer(); g.advanceWeek(); }
     while (g.week < 6) { answer(); g.advanceWeek(); }
     const out = { div: g.getSchool(g.world.athletes[g.playerAthleteId].schoolId).division || 'DI' };
+    // Only high-caliber runners can ask: an All-American can.
+    const a0 = g.world.athletes[g.playerAthleteId];
+    const keep = a0.honors;
+    a0.honors = { allAmerican: 0, natChamp: 0, confChamp: 0, awards: [] };
+    const st0 = C.talkStatus(g, 'nil');
+    out.gated = !!C.nilCaliber(g) || (!st0.ok && /All-Americans/.test(st0.reason || ''));
+    a0.honors = Object.assign({}, keep || {}, { allAmerican: 1 });
     const st = C.talkStatus(g, 'nil');
-    out.open = st.ok && st.odds > 0;
+    out.open = st.ok && st.odds > 0 && st.odds <= 0.75;
     const before = (g.athleteCareer.contract && g.athleteCareer.contract.nil) || 0;
     // Force the case to land and check the raise.
     const lines = [];
@@ -88,7 +95,8 @@ async function run() {
     return out;
   });
   if (nil.div === 'DI') {
-    ok(nil.open, 'a Division I runner can make a case for NIL: ' + JSON.stringify(nil));
+    ok(nil.gated, 'only high-caliber runners can ask for NIL: ' + JSON.stringify(nil));
+    ok(nil.open, 'an All-American in Division I can make a case for NIL, never a sure thing: ' + JSON.stringify(nil));
     ok(nil.raised && nil.onceAYear, 'a case that lands raises your NIL, once a year: ' + JSON.stringify(nil));
   }
   ok(nil.noNilBelowDI, 'no NIL case outside Division I: ' + JSON.stringify(nil));

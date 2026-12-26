@@ -95,7 +95,7 @@
     let key = null;
     if (spot && !spot.inTop7 && spot.rank <= 12) key = 'top7';
     else if (scholarshipCap(gs) > scholarshipPct(gs)) key = 'aid';
-    else if (nilPool(gs) && nilNow(gs) < nilCap(gs)) key = 'nil';
+    else if (nilPool(gs) && nilNow(gs) < nilCap(gs) && nilCaliber(gs)) key = 'nil';
     if (!key) return;
     const def = AC().COACH_PROMISES[key];
     st.promises.unshift({ key, y: gs.year, text: def.text, status: 'open', note: null });
@@ -235,18 +235,65 @@
   // One runner can't take more than a fifth of the program's NIL money.
   function nilCap(gs) { return Math.round(nilPool(gs) * 0.2 / 250) * 250; }
   // A won case: a raise sized by your spot on the team and the pool.
-  function raiseNil(gs) {
+  function raiseNil(gs, mult) {
     const ac = gs.athleteCareer;
     ac.contract = ac.contract || { scholarship: null, nil: 0 };
     const spot = AW().teamSpot(gs);
     const rank = spot ? spot.rank : 8;
-    const share = rank <= 2 ? 0.05 : rank <= 5 ? 0.03 : rank <= 7 ? 0.015 : 0.008;
+    const share = (rank <= 2 ? 0.05 : rank <= 5 ? 0.03 : rank <= 7 ? 0.015 : 0.008) * (mult || 1);
     const add = Math.max(500, Math.round(nilPool(gs) * share / 250) * 250);
     const old = nilNow(gs);
     ac.contract.nil = Math.min(nilCap(gs), old + add);
     const d = ac.contract.nil - old;
     if (d > 0) gs.logNews(`💵 ${runner(gs).fullName} lands a bigger NIL deal: ${money(ac.contract.nil)} a year.`);
     return d;
+  }
+
+  // NIL money goes to high-caliber runners: an All-American, a national or
+  // conference champion, or one of the team's top two. The reason, or null.
+  function nilCaliber(gs) {
+    const a = runner(gs);
+    const h = (a && a.honors) || {};
+    if (h.natChamp > 0) return 'National champion';
+    if (h.allAmerican > 0) return 'All-American';
+    if (h.confChamp > 0) return 'Conference champion';
+    const spot = AW().teamSpot(gs);
+    if (spot && spot.rank <= 2 && (a.raceLog || []).some((r) => r.y === gs.year)) return spot.rank === 1 ? "Your team's top runner" : "One of your team's top runners";
+    return null;
+  }
+
+  /* ---------------- after nationals ---------------- */
+  // A big day at the NCAA Championships pays on its own: more scholarship
+  // money, or (with the aid maxed) an NIL deal. A pop-up says so.
+  function nationalsBump(gs) {
+    const st = state(gs);
+    if (st.natYear === gs.year || leaving(gs)) return;
+    const a = runner(gs);
+    const r = (a.raceLog || []).find((x) => x.y === gs.year && !x.dnf && typeof x.p === 'number' && (() => { const m = bigMeet(gs, x); return m && m.type === 'national'; })());
+    if (!r) return;
+    const sc = school(gs);
+    const champ = (window.XCD.data.divisionFor(sc ? (sc.division || 'DI') : 'DI') || {}).championship || { allAmericans: 40 };
+    const tier = r.p === 1 ? 3 : r.p <= 10 ? 2 : r.p <= (champ.allAmericans || 40) ? 1 : 0;
+    if (!tier) return;
+    st.natYear = gs.year;
+    const lines = [];
+    const what = r.p === 1 ? 'You won the NCAA Championships' : r.p <= 10 ? `You finished ${ordinal(r.p)} at the NCAA Championships` : `You earned All-America honors in ${ordinal(r.p)} at the NCAA Championships`;
+    let got = null;
+    if (scholarshipCap(gs) > scholarshipPct(gs)) {
+      const d = setScholarship(gs, scholarshipPct(gs) + [0, 10, 20, 40][tier], 'nationals');
+      if (d > 0) { lines.push(`Scholarship +${d}% (now ${scholarshipPct(gs)}%)`); got = 'scholarship'; }
+    }
+    if ((!got || tier === 3) && nilPool(gs) && nilNow(gs) < nilCap(gs)) {
+      const d = raiseNil(gs, [0, 1, 1.6, 2.5][tier]);
+      if (d > 0) { lines.push(`NIL +${money(d)} a year (now ${money(nilNow(gs))})`); got = got ? 'both' : 'nil'; }
+    }
+    if (!got) return;
+    setRel(gs, rel(gs) + 2); lines.push('Coach relationship +2');
+    const name = coachName(headCoach(gs));
+    const text = got === 'scholarship' ? `${what}. ${name} called the next morning: the program is raising your scholarship.`
+      : got === 'nil' ? `${what}. Your aid is already maxed, so ${name} went to the collective, and they came through with an NIL deal.`
+        : `${what}. ${name} raised your scholarship, and the collective added an NIL deal on top.`;
+    notice(gs, { kind: 'nationals', icon: got === 'scholarship' ? '🎓' : '💵', title: got === 'scholarship' ? 'Scholarship raised' : got === 'nil' ? 'A new NIL deal' : 'Scholarship raised and a new NIL deal', text, lines });
   }
 
   /* ---------------- goals ---------------- */
@@ -524,6 +571,7 @@
         if (!nilPool(gs)) return { ok: false, reason: 'The program has no NIL money.' };
         if (st.nilYear === gs.year) return { ok: false, reason: 'Once a year.' };
         if (nilNow(gs) >= nilCap(gs)) return { ok: false, reason: 'You are at the top of what they pay.' };
+        if (!nilCaliber(gs)) return { ok: false, reason: "NIL deals go to All-Americans, conference champions and the team's top runners." };
         break;
       }
       case 'tactics': {
@@ -568,6 +616,8 @@
         if (L && typeof L.fame === 'number') p += Utils.clamp((L.fame - 35) * 0.004, -0.08, 0.15);
         p += Utils.clamp((nilPool(gs) - 150000) / 1500000, -0.1, 0.12);
         p *= personality(gs).nil;
+        // Even a top runner has to make the case: never a sure thing.
+        p = Math.min(p, 0.75);
         break;
       }
       case 'pitch': p += (AW().state(gs) && (a.tendencies || []).includes('independent') ? 0.15 : 0) + ((a.raceIQ ?? 55) - 60) * 0.005; break;
@@ -829,6 +879,8 @@
     if (c) st.lastCoachName = c.fullName;
     // A "stay healthy" goal ends with the first injury of the season.
     if (st.goal && st.goal.year === gs.year && st.goal.key === 'healthy' && runner(gs).injury && gs.week <= CAL().NATIONAL_WEEK) st.goal.hurt = true;
+    // A big day at nationals pays on its own (pop-up as Week 16 begins).
+    if (gs.week === CAL().NATIONAL_WEEK) nationalsBump(gs);
     // Week 17: the season goal is reviewed (the pop-up opens as Week 17
     // begins). Not by a coach you are leaving.
     if (gs.week === CAL().AWARDS_WEEK && st.goal && st.goal.year === gs.year && st.reviewYear !== gs.year && !leaving(gs)) {
@@ -882,6 +934,6 @@
     talkStatus, talkOdds, talk, dueMeeting, meetingDef, coachFx, action, goalStatus,
     checkCoachChange, decideChange, blockingDecision, markChangeShown,
     processWeek, afterRollover, scholarshipPct, scholarshipCap, setScholarship, headCoach, coachName,
-    personality, personalityOf, goalReview, pendingNotice, markNotice, notice
+    personality, personalityOf, goalReview, nilCaliber, nationalsBump, pendingNotice, markNotice, notice
   };
 })();

@@ -89,7 +89,7 @@
       win: { rel: 1, coach: 'raise', text: '{coach} went to bat for you. Your scholarship goes up next year.' },
       lose: { rel: -4, text: '{coach} said the money just isn\'t there this year.' } },
     { key: 'nil', icon: '💵', label: 'Make your case for an NIL deal', cooldown: 8, base: 0.22,
-      desc: 'Division I only, once a year. Ask the program to get you NIL money, or more of it. How you have been racing, your spot on the team, your name, your relationship and how much NIL money the program has all count.',
+      desc: 'Division I only, once a year, and only for high-caliber runners: All-Americans, conference champions and the team\'s top two. Ask the program to get you NIL money, or more of it. How you have been racing, your spot on the team, your name, your relationship and how much NIL money the program has all count.',
       win: { rel: 1, coach: 'nil', text: '{coach} took your case to the collective, and they came through.' },
       lose: { rel: -3, text: '{coach} said the NIL money is spoken for right now. Win some races and ask again next year.' } },
     { key: 'tactics', icon: '🗺️', label: 'Talk this week\'s race through', cooldown: 1, base: 0.6,

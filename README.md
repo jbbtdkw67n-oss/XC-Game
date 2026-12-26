@@ -247,10 +247,16 @@ transfer portal.
   - Ask for a down week. The coach can excuse it, so it doesn't count
     against your buy-in.
   - Ask for more scholarship money. This is offseason only, once a year.
-  - Make your case for an NIL deal (Division I only, once a year). Your
-    spot on the team, your best finish this season, your name, your
-    relationship and the program's NIL money set the odds; a case that lands
-    raises your NIL contract (up to a fifth of the program's NIL money).
+  - Make your case for an NIL deal (Division I only, once a year). Only
+    high-caliber runners can ask: All-Americans, national or conference
+    champions and the team's top two. Your spot on the team, your best
+    finish this season, your name, your relationship and the program's NIL
+    money set the odds, which top out at 75%; a case that lands raises your
+    NIL contract (up to a fifth of the program's NIL money).
+  - **A big day at nationals pays on its own.** All-American, top 10 or a
+    national title raises your scholarship (+10, +20 or +40 points); with
+    your aid maxed it brings an NIL deal instead, and a national champion
+    gets both. A pop-up from the coach tells you.
   - Pitch your own training ideas. With the coach's blessing, doing your
     own thing costs nothing for four weeks and works a little better.
   - Ask for study flexibility.
