@@ -34,6 +34,8 @@
  * storyline's people (a breakup keeps the partner's name).
  *
  * Text tokens: {teammate} {rival} {partner} {school} {coach} {town}
+ *   Partner pronouns, from the partner's gender: {ps} he/she, {po} him/her,
+ *   {pp} his/her; capitalized {Ps} {Po} {Pp} start a sentence.
  * {major} {otherSchool} (a bigger program) {sponsor} (your team's apparel
  * brand) {brand} (a rival brand) {deal} (a choice's scaled NIL amount). People are referred to as
  * "they" throughout.
@@ -657,27 +659,27 @@
     // Romance comes in two storylines, one for each gender of runner.
     { key: 'romance', icon: '💕', title: 'Romance', weight: 1.2, when: { level: 'college', weeks: [2, 18], gender: 'M' }, stages: {
       start: { title: 'A study partner', ignore: 1,
-        text: 'Someone from your {major} class, {partner}, asks if you want to study together before the exam. They are funny, and you keep thinking about them.',
+        text: 'A girl from your {major} class, {partner}, asks if you want to study together before the exam. She is funny, and you keep thinking about her.',
         choices: [
           { label: 'Say yes', hint: 'See where it goes', fx: { morale: 3, gpa: [0.1, 2], text: 'Three hours of "studying." Mostly talking.' }, next: ['date', 2] },
-          { label: 'Keep it about class', hint: 'Ends it', fx: { gpa: [0.15, 2], text: 'You kept it about class. They got the message.' } }] },
+          { label: 'Keep it about class', hint: 'Ends it', fx: { gpa: [0.15, 2], text: 'You kept it about class. She got the message.' } }] },
       date: { title: 'The first date', ignore: 2,
         text: '{partner} asks you to dinner Friday. The team leaves early Saturday.',
         choices: [
           { label: 'Go and stay out late', hint: 'Romance, tired legs', fx: { morale: 6, fatigue: 5, money: -60, text: 'You closed the restaurant down.' }, next: ['official', 3] },
-          { label: 'Early dinner', hint: 'Both', fx: { morale: 4, money: -40, text: 'Dinner at six, home by nine. They thought it was cute.' }, next: ['official', 3] },
+          { label: 'Early dinner', hint: 'Both', fx: { morale: 4, money: -40, text: 'Dinner at six, home by nine. She thought it was cute.' }, next: ['official', 3] },
           { label: 'Rain check', hint: 'Risky', fx: { morale: -2 }, outcomes: [
-            { p: 0.5, fx: { text: 'They understood. Next week, then.' }, next: ['official', 3] },
-            { p: 0.5, fx: { morale: -3, text: 'They stopped texting back.' } }] }] },
+            { p: 0.5, fx: { text: 'She understood. Next week, then.' }, next: ['official', 3] },
+            { p: 0.5, fx: { morale: -3, text: 'She stopped texting back.' } }] }] },
       official: { title: 'Making it official', ignore: 1,
-        text: '{partner} wants to know what this is. Are you together?',
+        text: '{partner} wants to know what this is. Is she your girlfriend now?',
         choices: [
           { label: 'Make it official', hint: 'Happy, needs time', fx: { morale: 8, confidence: 2, flag: 'dating', text: 'You are officially a couple.' }, next: ['conflict', 4] },
-          { label: 'Keep it casual', hint: 'Freedom', fx: { morale: -2, text: 'They said okay, but they seemed hurt.' }, next: ['future', 6] }] },
+          { label: 'Keep it casual', hint: 'Freedom', fx: { morale: -2, text: 'She said okay, but she seemed hurt.' }, next: ['future', 6] }] },
       conflict: { title: 'A birthday on race weekend', ignore: 2,
-        text: "{partner}'s birthday falls on the weekend of a big meet. They know you can't be there, but they're disappointed.",
+        text: "{partner}'s birthday falls on the weekend of a big meet. She knows you can't be there, but she's disappointed.",
         choices: [
-          { label: 'Plan a surprise for after', cost: 200, hint: '−$200, romance', fx: { money: -200, morale: 6, text: 'You came home with flowers and a reservation. They cried (the good kind).' }, next: ['future', 5] },
+          { label: 'Plan a surprise for after', cost: 200, hint: '−$200, romance', fx: { money: -200, morale: 6, text: 'You came home with flowers and a reservation. She cried (the good kind).' }, next: ['future', 5] },
           { label: 'Ask to skip the trip', hint: 'Coach will not love it', fx: { buyIn: -8, morale: 4, text: "{coach} said no, and now you're in their doghouse." }, next: ['future', 5] },
           { label: 'Video call between races', hint: 'Small gesture', fx: { morale: -1, text: 'It was sweet, but it was a phone screen.' }, next: ['future', 5] }] },
       future: { title: 'Summer plans', ignore: 0,
@@ -687,7 +689,7 @@
             { p: 0.6, fx: { morale: 5, flag: 'longTerm', text: 'Daily calls and a visit in July. It is working.' } },
             { p: 0.4, fx: { morale: -8, unflag: 'dating', text: 'By August it had faded out.' } }] },
           { label: 'End it kindly', hint: 'Sad, clean', fx: { morale: -6, unflag: 'dating', ratings: { mentalToughness: 1 }, text: 'A hard conversation, done with care.' } },
-          { label: 'Spend the summer with them', hint: 'Morale up, training down', fx: { morale: 8, dev: [0.8, 6], flag: 'longTerm', text: 'A summer you will never forget. Your mileage log is thin.' } }] }
+          { label: 'Spend the summer with her', hint: 'Morale up, training down', fx: { morale: 8, dev: [0.8, 6], flag: 'longTerm', text: 'A summer you will never forget. Your mileage log is thin.' } }] }
     } },
     { key: 'romanceW', icon: '💕', title: 'Romance', weight: 1.2, when: { level: 'college', weeks: [2, 18], gender: 'W' }, stages: {
       start: { title: 'A study partner', ignore: 1,
@@ -994,14 +996,14 @@
     } },
     { key: 'breakup', icon: '💔', title: 'The breakup', weight: 1.1, varsFrom: ['romance', 'romanceW'], when: { level: 'college', weeks: [3, 15], flag: 'longTerm' }, stages: {
       start: { title: 'We need to talk', ignore: 1,
-        text: '{partner} says you are never around anymore: practice, meets, travel. They want to talk tonight, the night before a race.',
+        text: '{partner} says you are never around anymore: practice, meets, travel. {Ps} wants to talk tonight, the night before a race.',
         choices: [
           { label: 'Talk it through tonight', hint: 'Late night', fx: { fatigue: 3 }, outcomes: [
             { p: 0.55, fx: { morale: 4, text: 'A long, honest talk. You two are okay.' } },
             { p: 0.45, fx: { morale: -8, unflag: 'longTerm', text: 'It ended that night. You raced the next morning on no sleep.' }, next: ['after', 3] }] },
           { label: 'Ask to talk after the race', hint: 'Risky', fx: {}, outcomes: [
-            { p: 0.4, fx: { morale: 2, text: 'They waited. Sunday brunch fixed a lot.' } },
-            { p: 0.6, fx: { morale: -6, unflag: 'longTerm', text: '"That is exactly the problem." They ended it by text.' }, next: ['after', 3] }] },
+            { p: 0.4, fx: { morale: 2, text: '{Ps} waited. Sunday brunch fixed a lot.' } },
+            { p: 0.6, fx: { morale: -6, unflag: 'longTerm', text: '"That is exactly the problem." {Ps} ended it by text.' }, next: ['after', 3] }] },
           { label: 'End it', hint: 'Clean break', fx: { morale: -5, unflag: 'longTerm', ratings: { mentalToughness: 1 }, text: 'You both knew it was coming.' }, next: ['after', 3] }] },
       after: { title: 'After the breakup', ignore: 1,
         text: 'It has been a few weeks since you and {partner} split up.',

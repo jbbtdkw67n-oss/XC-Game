@@ -51,6 +51,7 @@ node tests/test-prestige-tiers.js # Version 15.17: no Import Save File on the ti
 node tests/test-athlete-phase1.js  # Athlete Career Phase 1: the runner creator, point budget, athlete shell and nav, My Runner, Signing Day hold
 node tests/test-athlete-phase2.js  # Athlete Career Phase 2: offers across divisions, offer details, Top 5 + announce, official visits, commit/flip/decommit, NXN, Signing Day, enrollment
 node tests/test-me-highlight.js       # Athlete Career "You" highlight: only the player's runner is marked, never a recruit who shares their name (Recruit Rankings desktop + phone cards, plain names, free text)
+node tests/test-romance-pronouns.js  # Athlete Career romance + breakup storylines: the partner is he or she (never they), gender-matched names, older saves fall back right
 node tests/test-athlete-phase3.js  # Athlete Career Phase 3: season-performance Top 7 and whole-squad invitationals (all modes), time budget, GPA and eligibility, coach's plan choices, race strategy, My Runner hub
 node tests/test-athlete-phase4.js  # Athlete Career Phase 4: 40 dilemmas and 10 storylines (romance included), NIL wallet and shop, fame, suspensions, decision pop-up and Life & NIL screen
 node tests/test-athlete-phase5.js  # Athlete Career Phase 5: coach relationship (drivers and effects), 10 talks and 10 meetings, goals and scholarship, coaching change -> stay or transfer portal (offseason and summer moves, withdraw, deadline), Coach screen
