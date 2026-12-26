@@ -100,8 +100,15 @@ ship on its own, with its tests passing, before the next one starts.
   offered. `pitch()`, `fitFor()`, `prefScores()` and `interestLabel()` feed the
   UI.
 - `recordSigning()` copies the offer to `gs.athleteCareer.contract` and sets
-  `rec.isWalkOn` for walk-ons. **Nothing else uses `contract.scholarship`
-  today**, so the percentage has no effect in college.
+  `rec.isWalkOn` for walk-ons. In college, `js/engine/athletecoach.js`
+  (`setScholarship`, ≈ line 210) can **raise** the percentage: a preseason
+  coach promise (`'aid'`), the ask-for-a-raise interaction (+20) and NCAA
+  All-America rewards (+10/20/40, capped at 80% in DII). But the percentage
+  **does nothing**: no money (weekly income is only the NIL contract and brand
+  deals), no effect on lineups, development or the coach relationship. A
+  walk-on only gets a "WO" tag, because the player's runner is never cut in
+  DI roster trims (`portal.js` `trimRosters`). Phase 5 should build on
+  `setScholarship` rather than add a second aid system.
 
 ### CPU side
 - `js/engine/recruiting.js:862`: `recruit.divisionPreference` (a single value)
