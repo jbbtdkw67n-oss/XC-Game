@@ -272,6 +272,14 @@
     { key: 'far', label: 'Somewhere new', desc: 'You want to leave home. Faraway schools appeal more.' },
     { key: 'any', label: 'No preference', desc: 'Distance does not matter to you.' }
   ];
+  // Which divisions recruit you (the creator's picks; at least one). Old
+  // saves without a list hear from all three.
+  AC.DIVISIONS = ['DI', 'DII', 'DIII'];
+  AC.DIVISION_PITCH = {
+    DI: { icon: '🏛️', label: 'Division I', line: 'Full scholarships and NIL money. National recruiting, deepest teams, hardest to crack the top 7.' },
+    DII: { icon: '🏫', label: 'Division II', line: 'Partial scholarships. Regional recruiting, strong programs, a quicker path to the varsity.' },
+    DIII: { icon: '📚', label: 'Division III', line: 'No athletic scholarships, but academic aid. Academics first, and you race right away.' }
+  };
   // Importance at or above this marks the preference as a hidden motivation.
   AC.MOTIVATION_THRESHOLD = 70;
 
@@ -394,6 +402,7 @@
     NXN_DECISION_WEEK: 12,      // NXN regionals settle who's invited
     NXN_FIELD: 200,
     FALLBACK_WEEK: 14,          // a runner short on offers hears from walk-on programs
+                                // (a DI-only runner with none is asked first)
     // Schools that contact a runner across the fall, by star rating.
     CONTACT_TARGET: { 5: 34, 4: 25, 3: 17, 2: 11, 1: 7 },
     // The program level a runner at each star rating "belongs" at. A school

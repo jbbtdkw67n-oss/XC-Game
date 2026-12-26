@@ -5,7 +5,8 @@
  * through the normal recruiting economy. This module adds the runner's side
  * of the story on top of it:
  *
- *   - Contacts and offers arrive across the fall from all three divisions.
+ *   - Contacts and offers arrive across the fall from the divisions you picked
+ *     (all three by default; AthleteCareer.targetDivisions).
  *     Which schools reach out depends on your level (would you crack their
  *     lineup?), how realistic you are for them, where you're from, and your
  *     recruiting preferences and tendencies.
@@ -29,6 +30,8 @@
  *   AthleteRecruiting.setTop5(gs, ids) / announceTop5(gs)
  *   AthleteRecruiting.canVisit(gs, sid) / visit(gs, sid, activityKeys)
  *   AthleteRecruiting.commit(gs, sid) / decommit(gs)
+ *   AthleteRecruiting.setTargetDivisions(gs, list)  add / drop divisions mid-fall
+ *   AthleteRecruiting.answerDivisionPrompt(gs, a)   DI-only, no offers: 'open' | 'walkon' | 'wait'
  *   AthleteRecruiting.onNXN(gs, rng, scoredByGender) hook from Awards.runNXN
  */
 (function () {
@@ -78,6 +81,11 @@
   }
 
   function divOf(school) { return school.division || 'DI'; }
+
+  // The divisions the runner wants to hear from (the creator's picks, or
+  // changed on the Recruitment screen). Only those programs reach out.
+  function targets(gs) { return window.XCD.engine.AthleteCareer.targetDivisions(gs); }
+  function inTarget(gs, school) { return !!school && targets(gs).includes(divOf(school)); }
 
   /* ---------------- how a program sees you ---------------- */
   // Your projected spot on the team next fall: 1 + returning runners who'd
@@ -191,7 +199,7 @@
     const rec = runner(gs);
     const school = gs.getSchool(sid);
     const s = st.schools[sid];
-    if (!school || !s || s.offer || s.pulled) return null;
+    if (!school || !s || s.offer || s.pulled || !inTarget(gs, school)) return null;
     const w = wantFor(gs, school, rec);
     const coach = gs.getCoach(school.coachId);
     const row = (gs.rankings && gs.rankings[rec.gender] || []).find((r) => r.schoolId === sid);
@@ -250,7 +258,7 @@
     if (st.schools[sid]) return st.schools[sid];
     const school = gs.getSchool(sid);
     const rec = runner(gs);
-    if (!school || !rec) return null;
+    if (!school || !rec || !inTarget(gs, school) || (st.declined && st.declined[sid])) return null;
     const w = wantFor(gs, school, rec);
     const s = {
       contact: gs.week,
@@ -300,7 +308,7 @@
     const st = state(gs);
     const cand = [];
     for (const school of Object.values(gs.world.schools)) {
-      if (st.schools[school.id]) continue;
+      if (st.schools[school.id] || !inTarget(gs, school) || (st.declined && st.declined[school.id])) continue;
       if (filter && !filter(school)) continue;
       const w = wantFor(gs, school, rec);
       if (w.want < 30) continue;
@@ -326,7 +334,9 @@
   function syncFromEngine(gs, rec, rng) {
     const st = state(gs);
     for (const [sid, ist] of Object.entries(rec.interests || {})) {
-      if (!gs.getSchool(sid)) continue;
+      // CPU staffs outside your divisions can call all they like: you
+      // aren't listening.
+      if (!inTarget(gs, gs.getSchool(sid))) continue;
       const s = st.schools[sid];
       if (!s && (ist.offered || (ist.relationship || 0) >= 12)) addContact(gs, sid, rng, 'engine');
       const now = st.schools[sid];
@@ -356,6 +366,7 @@
     // New programs reach out.
     const n = contactsThisWeek(gs, rec, rng);
     if (n) pickContacts(gs, rec, n, rng).forEach((sid) => addContact(gs, sid, rng, 'contact'));
+    catchUp(gs, rec, rng);
 
     const top = st.top5;
     const committed = st.committedTo;
@@ -392,25 +403,8 @@
     }
 
     // Nobody should reach Signing Day without a place to run: walk-on and
-    // roster-spot programs near home step in.
-    if (week >= R().FALLBACK_WEEK) {
-      const live = liveOffers(gs).length;
-      if (live < 2) {
-        const want = 2 - live;
-        const near = pickContacts(gs, rec, want + 1, rng, (s) => divOf(s) !== 'DI' && distanceFor(rec, s) < 600);
-        near.slice(0, want).forEach((sid) => {
-          addContact(gs, sid, rng, 'fallback');
-          makeOffer(gs, sid, rng, 'fallback');
-        });
-        // Still short (a remote hometown): anywhere with a roster spot.
-        if (liveOffers(gs).length < 1) {
-          pickContacts(gs, rec, 1, rng, (s) => divOf(s) === 'DIII').forEach((sid) => {
-            addContact(gs, sid, rng, 'fallback');
-            makeOffer(gs, sid, rng, 'fallback');
-          });
-        }
-      }
-    }
+    // roster-spot programs near home step in, from the divisions you picked.
+    if (week >= R().FALLBACK_WEEK) fallback(gs, rec, rng);
 
     // With a raced senior season, NXN is earned at Nike Cross Regionals
     // (js/engine/highschool.js); otherwise a simulated regional race.
@@ -424,6 +418,148 @@
   function liveOffers(gs) {
     const st = state(gs);
     return Object.keys(st.schools).filter((sid) => st.schools[sid].offer && !st.schools[sid].pulled);
+  }
+
+  function fallbackOffer(gs, sid, rng) {
+    if (!addContact(gs, sid, rng, 'fallback')) return false;
+    return !!makeOffer(gs, sid, rng, 'fallback');
+  }
+
+  // Walk-on spots from programs whose roster you'd crack, best spot first,
+  // whatever their prestige: the guaranteed place to run.
+  function walkOnSpots(gs, rec, n, rng, divs) {
+    const st = state(gs);
+    const cand = Object.values(gs.world.schools)
+      .filter((school) => divs.includes(divOf(school)) && inTarget(gs, school) && !(st.declined && st.declined[school.id]) &&
+        !(st.schools[school.id] && (st.schools[school.id].offer || st.schools[school.id].pulled)))
+      .map((school) => ({ school, spot: projectedSpot(gs, school, rec), dist: distanceFor(rec, school) }))
+      .sort((a, b) => a.spot - b.spot || a.dist - b.dist)
+      .slice(0, Math.max(6, n * 3));
+    let made = 0;
+    while (made < n && cand.length) {
+      const c = rng.weightedChoice(cand, (x) => 1 / (1 + x.spot / 4 + x.dist / 900));
+      cand.splice(cand.indexOf(c), 1);
+      const sid = c.school.id;
+      if (st.schools[sid] ? makeOffer(gs, sid, rng, 'fallback') : fallbackOffer(gs, sid, rng)) made++;
+    }
+    return made;
+  }
+
+  function fallback(gs, rec, rng) {
+    const st = state(gs);
+    const live = liveOffers(gs).length;
+    if (live >= 2) return;
+    const lower = targets(gs).filter((d) => d !== 'DI');
+    if (lower.length) {
+      const want = 2 - live;
+      pickContacts(gs, rec, want + 1, rng, (s) => divOf(s) !== 'DI' && distanceFor(rec, s) < 600)
+        .slice(0, want).forEach((sid) => fallbackOffer(gs, sid, rng));
+      // Still short (a remote hometown): anywhere with a roster spot.
+      if (liveOffers(gs).length < 1) {
+        const last = lower.includes('DIII') ? 'DIII' : 'DII';
+        const got = pickContacts(gs, rec, 1, rng, (s) => divOf(s) === last).filter((sid) => fallbackOffer(gs, sid, rng)).length;
+        if (!got) walkOnSpots(gs, rec, 1, rng, lower);
+      }
+      return;
+    }
+    // Division I only. The game asks before it opens anything up.
+    const p = st.divisionPrompt;
+    if (!p) {
+      if (live) return;
+      st.divisionPrompt = { week: gs.week, answer: null };
+      Events().emit(gs, 'athlete:divisionPrompt', {});
+    } else if (p.answer === 'walkon') {
+      walkOnSpots(gs, rec, 2 - live, rng, ['DI']);
+    } else if (p.answer === 'wait' && !live && gs.week >= D.RECRUITING.SIGNING_WEEK - 1) {
+      // Kept waiting to the end: one DI walk-on spot before Signing Day.
+      walkOnSpots(gs, rec, 1, rng, ['DI']);
+    }
+  }
+
+  // A division added mid-fall: its programs make up for lost weeks with a
+  // burst of calls the week after.
+  function catchUp(gs, rec, rng) {
+    const st = state(gs);
+    const cu = st.plan && st.plan.catchUp;
+    if (!cu || gs.week < cu.week) return;
+    st.plan.catchUp = null;
+    const target = R().CONTACT_TARGET[rec.starRating] || 10;
+    const n = Math.max(2, Math.round(target * 0.3 * cu.divs.length));
+    const got = pickContacts(gs, rec, n, rng, (s) => cu.divs.includes(divOf(s)));
+    got.forEach((sid) => addContact(gs, sid, rng, 'catchup'));
+    st.plan.extra = (st.plan.extra || 0) + got.length;
+  }
+
+  /*
+   * Change which divisions recruit you (the Recruitment screen, or the
+   * DI-only prompt). Adding one starts a catch-up burst next week. Removing
+   * one declines its live offers and ends its interest (those programs
+   * remember, and stay gone if you add the division back); you can't remove the division you're committed in.
+   *   -> { ok, why?, added, removed, declined: [sid] }
+   */
+  function removalCost(gs, div) {
+    const st = state(gs);
+    return Object.keys(st.schools).filter((sid) => {
+      const school = gs.getSchool(sid);
+      return school && divOf(school) === div && st.schools[sid].offer && !st.schools[sid].pulled;
+    });
+  }
+
+  function setTargetDivisions(gs, list) {
+    const st = state(gs);
+    const AC_ = window.XCD.engine.AthleteCareer;
+    const next = AC().DIVISIONS.filter((d) => (list || []).includes(d));
+    if (!next.length) return { ok: false, why: 'Keep at least one division.' };
+    const cur = targets(gs);
+    const committed = st.committedTo && gs.getSchool(st.committedTo);
+    if (committed && !next.includes(divOf(committed))) return { ok: false, why: `You're committed to ${committed.name} (${divOf(committed)}). Decommit first.` };
+    const added = next.filter((d) => !cur.includes(d));
+    const removed = cur.filter((d) => !next.includes(d));
+    if (!added.length && !removed.length) return { ok: true, added, removed, declined: [] };
+    const ac = gs.athleteCareer;
+    ac.spec = ac.spec || {};
+    ac.spec.targetDivisions = next;
+    const rec = runner(gs);
+    if (rec) rec.divisionPreference = AC_.divisionPreferenceFor(next);
+    const declined = [];
+    st.declined = st.declined || {};
+    Object.keys(st.schools).forEach((sid) => {
+      const school = gs.getSchool(sid);
+      if (!school || !removed.includes(divOf(school))) return;
+      const s = st.schools[sid];
+      if (s.offer && !s.pulled) declined.push(sid);
+      st.declined[sid] = gs.week;
+      const ist = rec && rec.getSchoolState(sid, false);
+      if (ist) { ist.offered = false; ist.relationship = Math.min(ist.relationship || 0, 4); }
+      delete st.schools[sid];
+    });
+    st.top5 = st.top5.filter((sid) => st.schools[sid]);
+    declined.forEach((sid) => st.history.push({ week: gs.week, type: 'declined', sid }));
+    if (added.length) {
+      st.plan = st.plan || { target: R().CONTACT_TARGET[(rec && rec.starRating) || 3] || 10, extra: 0 };
+      const prev = (st.plan.catchUp && st.plan.catchUp.divs) || [];
+      st.plan.catchUp = { divs: AC().DIVISIONS.filter((d) => added.includes(d) || prev.includes(d)), week: gs.week };
+    }
+    st.history.push({ week: gs.week, type: 'divisions', added, removed, list: next.slice() });
+    return { ok: true, added, removed, declined };
+  }
+
+  // The DI-only runner's answer at the fallback week:
+  //   'open'   — open your recruitment to DII and DIII
+  //   'walkon' — Division I walk-on spots only (they arrive now)
+  //   'wait'   — keep waiting; a DI walk-on spot is guaranteed by Signing Day
+  function answerDivisionPrompt(gs, answer) {
+    const st = state(gs);
+    const p = st.divisionPrompt;
+    if (!p || p.answer || !['open', 'walkon', 'wait'].includes(answer)) return { ok: false };
+    p.answer = answer;
+    p.answeredWeek = gs.week;
+    if (answer === 'open') setTargetDivisions(gs, AC().DIVISIONS);
+    if (answer === 'walkon') {
+      const rng = new window.XCD.core.SeededRNG((gs.seed + gs.year * 53 + gs.week * 7919 + 0x5eed) >>> 0);
+      walkOnSpots(gs, runner(gs), Math.max(1, 2 - liveOffers(gs).length), rng, ['DI']);
+    }
+    return { ok: true, offers: liveOffers(gs).length };
   }
 
   /* ---------------- Top 5 ---------------- */
@@ -1036,6 +1172,19 @@
   function blockingDecision(gs) {
     if (!active(gs)) return null;
     const st = state(gs);
+    if (st.divisionPrompt && !st.divisionPrompt.answer) {
+      return {
+        key: 'divisionPrompt',
+        title: 'No Division I offers yet',
+        body: 'Open your recruitment to DII and DIII?',
+        screen: 'athrecruit',
+        choices: [
+          { key: 'open', label: 'Open DII + DIII', desc: 'Lower-division programs start calling next week, with a catch-up burst.' },
+          { key: 'walkon', label: 'DI walk-on only', desc: 'Preferred walk-on spots from Division I programs whose rosters you\'d crack.' },
+          { key: 'wait', label: 'Keep waiting', desc: 'Hold out for a DI offer. You\'ll still have at least one DI walk-on spot by Signing Day.' }
+        ]
+      };
+    }
     if (gs.week >= D.RECRUITING.SIGNING_WEEK && !st.committedTo) {
       const n = liveOffers(gs).length;
       return {
@@ -1054,6 +1203,7 @@
     state, runner, active, processWeek, liveOffers,
     projectedSpot, wantFor, interestLabel, prefScores, fitFor, pitch, offers, contacts,
     setTop5, canAnnounce, announceTop5,
+    targets, setTargetDivisions, removalCost, answerDivisionPrompt,
     canCommit, commit, decommit, top5Reactions, commitReactions, RX_ICON,
     canVisit, visit,
     onNXN, blockingDecision,

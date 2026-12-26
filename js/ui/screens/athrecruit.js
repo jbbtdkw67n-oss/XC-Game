@@ -2,6 +2,8 @@
  * Recruitment (Athlete Career, Phase 2): your senior-fall recruitment.
  *
  *   - Status: Signing Day countdown, your commitment, visits left
+ *   - Divisions: add or drop the divisions that recruit you; the DI-only
+ *     prompt's three answers when no Division I offer has come
  *   - Your Top 5: order it, announce it, and see each school's offer
  *   - Offers: NIL, scholarship, depth-chart spot and role, philosophy,
  *     competitiveness and distance, with Details / Visit / Commit
@@ -74,13 +76,15 @@
 
     container.innerHTML = `
       ${UI.screenTitle('Recruitment', `Week ${game.week}, ${game.year}`)}
-      ${hold ? `<div class="card ac-hold"><h2>✋ ${esc(hold.title)}</h2><div>${esc(hold.body)}</div></div>` : ''}
+      ${hold ? `<div class="card ac-hold" id="ac-hold-${esc(hold.key)}"><h2>✋ ${esc(hold.title)}</h2><div>${esc(hold.body)}</div>
+        ${hold.choices ? `<div class="ac-hold-choices">${hold.choices.map((c) => `<button class="btn ${c.key === 'open' ? 'primary' : ''}" data-divprompt="${c.key}"><b>${esc(c.label)}</b><span class="ac-note">${esc(c.desc)}</span></button>`).join('')}</div>` : ''}</div>` : ''}
       <div class="grid cols-4" style="margin-bottom:16px;">
         <div class="stat-tile"><div class="label">Status</div><div class="value" style="font-size:15px;">${status}</div><div class="sub">${st.decommits ? `${st.decommits} decommitment${st.decommits === 1 ? '' : 's'}` : 'your choice, your timing'}</div></div>
         <div class="stat-tile"><div class="label">Signing Day</div><div class="value">${signed ? 'Done' : weeksLeft > 0 ? `${weeksLeft} wk${weeksLeft === 1 ? '' : 's'}` : 'This week'}</div><div class="sub">Week ${SW}</div></div>
         <div class="stat-tile"><div class="label">Offers</div><div class="value">${liveCount}</div><div class="sub">${contacts.length} more program${contacts.length === 1 ? '' : 's'} interested</div></div>
         <div class="stat-tile"><div class="label">Official Visits</div><div class="value">${st.visitsUsed} / ${R.MAX_VISITS}</div><div class="sub">${st.visitWeek === game.week ? 'one this week: done' : 'one per week'}</div></div>
       </div>
+      ${divisionsBar(game, st, live)}
       ${nxnCard(game, st)}
       ${top5Card(game, st, rec, live)}
       ${offersCard(game, st, rec, offers, live)}
@@ -88,6 +92,63 @@
       ${historyCard(game, st)}`;
 
     wire(container, game, st);
+  }
+
+  // Which divisions recruit you: tap one to add or drop it.
+  function divisionsBar(game, st, live) {
+    const on = AR().targets(game);
+    const committed = st.committedTo && game.getSchool(st.committedTo);
+    const chips = ACD().DIVISIONS.map((d) => {
+      const P = ACD().DIVISION_PITCH[d];
+      const isOn = on.includes(d);
+      const locked = isOn && (on.length === 1 || (committed && (committed.division || 'DI') === d));
+      const tip = !live ? '' : locked
+        ? (on.length === 1 ? 'Keep at least one division.' : `You're committed to ${committed.name}. Decommit to drop ${d}.`)
+        : isOn ? `Stop hearing from ${P.label} programs` : `Open your recruitment to ${P.label}`;
+      return `<button class="soft-chip ac-div-chip ${isOn ? 'on' : 'off'}" data-divtoggle="${d}" aria-pressed="${isOn}" ${!live || locked ? 'disabled' : ''} title="${esc(tip)}">${isOn ? '✓' : '+'} ${divShort(d)}</button>`;
+    }).join('');
+    return `<div class="card ac-div-bar"><div class="card-title"><h2>🎯 Divisions</h2>
+      <div class="chip-row">${chips}</div></div>
+      <div class="ac-note">${on.length === 3 ? 'Every division can recruit you.' : `Only ${on.map((d) => ACD().DIVISION_PITCH[d].label).join(' and ')} programs recruit you.`}${live ? ' Add a division and its programs start calling next week.' : ''}</div></div>`;
+  }
+
+  function toggleDivision(game, d) {
+    const st = AR().state(game);
+    const on = AR().targets(game);
+    const P = ACD().DIVISION_PITCH[d];
+    if (!on.includes(d)) {
+      UI.showModal(`
+        <h2>🎯 Open your recruitment to ${esc(P.label)}?</h2>
+        <p>${esc(P.line)}</p>
+        <p class="ac-note">${esc(P.label)} programs start calling next week, with a burst of calls to make up for the weeks they missed.</p>
+        <div style="display:flex; gap:10px;"><button class="btn" data-modal-close>Cancel</button>
+        <button class="btn primary" id="div-add" style="flex:1;">Open ${divShort(d)}</button></div>`, (m) => {
+        m.querySelector('#div-add').addEventListener('click', () => {
+          const r = AR().setTargetDivisions(game, on.concat([d]));
+          UI.closeModal();
+          if (!r.ok) { UI.toast(r.why, 'error'); return; }
+          UI.toast(`${P.label} programs can recruit you now.`, 'success');
+          save(game); rerender();
+        });
+      });
+      return;
+    }
+    const lose = AR().removalCost(game, d).map((sid) => game.getSchool(sid)).filter(Boolean);
+    const others = Object.keys(st.schools).filter((sid) => { const sc = game.getSchool(sid); return sc && (sc.division || 'DI') === d; }).length - lose.length;
+    UI.showModal(`
+      <h2>🎯 Stop hearing from ${esc(P.label)}?</h2>
+      ${lose.length ? `<p>You'll decline ${lose.length} offer${lose.length === 1 ? '' : 's'}:</p><ul class="ac-decline-list">${lose.map((sc) => `<li>${esc(sc.name)}</li>`).join('')}</ul>` : '<p>You have no offers in this division.</p>'}
+      <p class="ac-note">${others > 0 ? `${others} more program${others === 1 ? '' : 's'} recruiting you will stop. ` : ''}Programs you turn away don't come back, even if you open the division again.</p>
+      <div style="display:flex; gap:10px;"><button class="btn" data-modal-close>Keep ${divShort(d)}</button>
+      <button class="btn danger" id="div-rm" style="flex:1;">${lose.length ? `Decline and drop ${divShort(d)}` : `Drop ${divShort(d)}`}</button></div>`, (m) => {
+      m.querySelector('#div-rm').addEventListener('click', () => {
+        const r = AR().setTargetDivisions(game, on.filter((x) => x !== d));
+        UI.closeModal();
+        if (!r.ok) { UI.toast(r.why, 'error'); return; }
+        UI.toast(`${P.label} programs won't recruit you.${r.declined.length ? ` ${r.declined.length} offer${r.declined.length === 1 ? '' : 's'} declined.` : ''}`, 'success');
+        save(game); rerender();
+      });
+    });
   }
 
   function nxnCard(game, st) {
@@ -218,7 +279,9 @@
       const name = school ? esc(school.name) : '';
       return {
         offer: `🎓 Offer from ${name}`, pulled: `🚫 ${name} pulled its offer`, visit: `🛫 Official visit to ${name} (${h.grade || ''})`,
-        commit: `🤝 Committed to ${name}`, decommit: `💔 Decommitted from ${name}`, top5: '📣 Announced your top 5', top10: '📣 Announced your top list'
+        commit: `🤝 Committed to ${name}`, decommit: `💔 Decommitted from ${name}`, top5: '📣 Announced your top 5', top10: '📣 Announced your top list',
+        declined: `🙅 Declined ${name}'s offer`,
+        divisions: `🎯 ${[...(h.added || []).map((d) => `Opened ${divShort(d)}`), ...(h.removed || []).map((d) => `Dropped ${divShort(d)}`)].join(', ')}`
       }[h.type] || h.type;
     };
     return `<div class="card"><div class="card-title"><h2>🗓️ Recruiting Timeline</h2></div>
@@ -267,6 +330,16 @@
     q('[data-commit]').forEach((b) => b.addEventListener('click', () => confirmCommit(game, b.dataset.commit)));
     const nx = container.querySelector('#nxn-results');
     if (nx) nx.addEventListener('click', () => showNxn(game, AR().state(game).nxn));
+    q('[data-divtoggle]').forEach((b) => b.addEventListener('click', () => toggleDivision(game, b.dataset.divtoggle)));
+    q('[data-divprompt]').forEach((b) => b.addEventListener('click', () => {
+      const a = b.dataset.divprompt;
+      const r = AR().answerDivisionPrompt(game, a);
+      if (!r.ok) return;
+      UI.toast(a === 'open' ? 'DII and DIII programs start calling next week.'
+        : a === 'walkon' ? `${r.offers} Division I walk-on offer${r.offers === 1 ? '' : 's'} on the board.`
+          : 'You\'ll hold out for Division I. A walk-on spot will be there by Signing Day.', 'success', 4200);
+      save(game); rerender();
+    }));
   }
 
   /* ---------------- recruiting battles ---------------- */

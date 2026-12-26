@@ -552,6 +552,10 @@
 
     // Optional per-row class (e.g. 'mine' to highlight the player's own).
     const rowCls = (row) => (config.rowClass ? config.rowClass(row) || '' : '');
+    // Each row carries its record's id, so the Athlete Career "You"
+    // highlighter can tell your row from a same-named runner's.
+    const rowIdAttr = (row) => (row && row.id != null && row.id !== ''
+      ? ` data-row-id="${Utils.escapeHtml(String(row.id))}"` : '');
 
     function getSortValue(row, col) {
       if (col.sortValue) return col.sortValue(row);
@@ -643,7 +647,7 @@
         cardsBody.innerHTML = `
           <div class="m-cards${gridCls}">
             ${rows.length
-              ? rows.map((row, i) => `<div class="m-card ${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}">${cardRenderer(row, i)}</div>`).join('')
+              ? rows.map((row, i) => `<div class="m-card ${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}"${rowIdAttr(row)}>${cardRenderer(row, i)}</div>`).join('')
               : `<div class="m-empty">${config.emptyMessage || 'No results match the current filters.'}</div>`}
           </div>
           ${truncated ? `<div style="color:var(--text-faint); font-size:12px; padding:8px 2px 0;">Showing ${cap} of ${totalRows.toLocaleString()} — narrow with search or sorting.</div>` : ''}`;
@@ -678,7 +682,7 @@
           const content = c.render ? c.render(row, i) : Utils.escapeHtml(row[c.key]);
           return `<td class="${colCls(c)}">${content}</td>`;
         }).join('');
-        return `<tr class="${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}">${tds}</tr>`;
+        return `<tr class="${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}"${rowIdAttr(row)}>${tds}</tr>`;
       }).join('') : `<tr><td colspan="${config.columns.length}" style="color:var(--text-dim); padding:14px; text-align:center;">${config.emptyMessage || 'No results match the current filters.'}</td></tr>`;
 
       container.innerHTML = `
@@ -909,6 +913,14 @@
     const primaryNav = navItems.filter((n) => n.mobile);
     const moreNav = navItems.filter((n) => !n.mobile);
     const inMore = moreNav.some((n) => n.id === UI.state.currentScreen);
+    // Redrawing the screen you're on (an upgrade, a choice, a tab, advancing
+    // the week) keeps your place on the page; the whole shell is rebuilt, so
+    // the scroll has to be carried across. A different screen, or a jump to a
+    // named tab, starts at the top.
+    const nextScreen = UI.screens[UI.state.currentScreen] ? UI.state.currentScreen : (athleteMode ? 'athlete' : 'dashboard');
+    const oldScroller = document.getElementById('screen-container');
+    const keepScroll = nextScreen === renderedScreen && !UI.state.pendingTab
+      ? { el: oldScroller ? oldScroller.scrollTop : 0, win: window.scrollY || 0 } : null;
     root.innerHTML = `
       <div id="app">
         <nav id="sidebar">
@@ -1103,6 +1115,18 @@
     wrapper.className = 'screen';
     container.appendChild(wrapper);
     screen.render(wrapper);
+    if (keepScroll && (keepScroll.el || keepScroll.win)) {
+      const restore = () => {
+        if (keepScroll.el && container.scrollTop !== keepScroll.el) container.scrollTop = keepScroll.el;
+        if (keepScroll.win && window.scrollY !== keepScroll.win) window.scrollTo(0, keepScroll.win);
+      };
+      restore();
+      // Again once late content (charts, avatars) has laid out, unless the
+      // player has already scrolled somewhere else.
+      requestAnimationFrame(() => {
+        if (container.isConnected && container.scrollTop <= keepScroll.el) restore();
+      });
+    }
 
     // First-season tutorial (Update 15): the intro story for a brand-new
     // dynasty, then one-time tip banners per screen for season one only.

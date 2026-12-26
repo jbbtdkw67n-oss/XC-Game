@@ -28,9 +28,16 @@
   const AW = () => window.XCD.engine.AthleteWeek;
 
   // The romance storylines: a female runner is asked out by a guy
-  // (romanceW, his name); a male runner's partner keeps these names.
+  // (romanceW, he/him), a male runner by a girl (romance, she/her).
   const PARTNER_NAMES_M = ['Jake', 'Ethan', 'Marcus', 'Tyler', 'Ryan', 'Noah', 'Caleb', 'Luke', 'Owen', 'Mason', 'Jalen', 'Andre', 'Diego', 'Nate', 'Cole', 'Isaac', 'Ben', 'Carter', 'Miles', 'Evan'];
-  const PARTNER_NAMES = ['Jordan', 'Riley', 'Avery', 'Quinn', 'Rowan', 'Skyler', 'Emerson', 'Parker', 'Hayden', 'Reese', 'Sage', 'Dakota', 'Morgan', 'Cameron', 'Elliot', 'Finley', 'Casey', 'Blake', 'Drew', 'Sam'];
+  const PARTNER_NAMES_W = ['Emma', 'Olivia', 'Sophia', 'Mia', 'Ava', 'Chloe', 'Grace', 'Lily', 'Hannah', 'Maya', 'Zoe', 'Natalie', 'Leah', 'Sofia', 'Jasmine', 'Claire', 'Elena', 'Brooke', 'Kayla', 'Nora'];
+  // The partner's gender: set when the storyline starts, else the opposite of
+  // the runner's (older saves).
+  function partnerGender(gs, vars) {
+    if (vars && (vars.partnerG === 'M' || vars.partnerG === 'W')) return vars.partnerG;
+    const me = runner(gs);
+    return me && me.gender === 'W' ? 'M' : 'W';
+  }
   const STAR_FAME = { 5: 22, 4: 14, 3: 8, 2: 4, 1: 2 };
   const RATING_KEYS = ['vo2Max', 'lactateThreshold', 'runningEconomy', 'stamina', 'speed', 'injuryResistance', 'hillAdaptation', 'confidence', 'consistency', 'mentalToughness', 'raceIQ', 'workEthic', 'leadership', 'academics'];
   const PHYSICAL = ['vo2Max', 'lactateThreshold', 'runningEconomy', 'stamina', 'speed', 'injuryResistance', 'hillAdaptation'];
@@ -167,6 +174,10 @@
       major: ((a && a.major) || 'Undecided').toLowerCase() === 'undecided' ? 'intro' : (a.major || ''),
       deal: vars && vars.deal != null ? money(vars.deal) : 'a deal'
     };
+    // Partner pronouns: {ps} {po} {pp}, capitalized {Ps} {Po} {Pp}.
+    const he = partnerGender(gs, vars) === 'M';
+    const pro = { ps: he ? 'he' : 'she', po: he ? 'him' : 'her', pp: he ? 'his' : 'her' };
+    Object.entries(pro).forEach(([k, v]) => { map[k] = v; map[k[0].toUpperCase() + k.slice(1)] = v[0].toUpperCase() + v.slice(1); });
     return String(text).replace(/\{(\w+)\}/g, (m, k) => (map[k] != null ? map[k] : vars && vars[k] != null && typeof vars[k] !== 'object' ? vars[k] : m));
   }
 
@@ -272,7 +283,8 @@
     }
     if (!vars.partner) {
       const me = runner(gs);
-      vars.partner = rng.choice(me && me.gender === 'W' ? PARTNER_NAMES_M : PARTNER_NAMES);
+      vars.partnerG = me && me.gender === 'W' ? 'M' : 'W';
+      vars.partner = rng.choice(vars.partnerG === 'M' ? PARTNER_NAMES_M : PARTNER_NAMES_W);
     }
     // The team's apparel brand, and a rival one.
     if (!vars.sponsor) {
@@ -754,7 +766,7 @@
       s.stories[pick.key] = { stage: 'start', at: t, done: false, started: { y: gs.year, w: gs.week } };
       const def = storyDef(pick.key);
       const from = (def.varsFrom || []).map((k) => s.stories[k]).find((x) => x && x.vars);
-      const carried = from ? { partner: from.vars.partner } : null;
+      const carried = from ? { partner: from.vars.partner, partnerG: from.vars.partnerG } : null;
       if (carried) s.stories[pick.key].vars = carried;
       present(gs, 'story', pick.key, 'start', rng, carried);
     } else {

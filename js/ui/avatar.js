@@ -517,7 +517,10 @@
       : kind === 'coach'
         ? ` data-coach="${id || ''}" data-coach-name="${Utils.escapeHtml(name)}"`
         : ` data-ath="${id || ''}" data-ath-name="${Utils.escapeHtml(name)}"`;
-    return `<span class="person-name${link ? ' clickable' : ''}"${hook}>${UI.avatar(person, { size, outfit })}<span class="pn-text">${opts.prefix || ''}${Utils.escapeHtml(name)}</span></span>`;
+    // A name that isn't a link still says whose it is (see the "You"
+    // highlighter in athteam.js). Not data-ath: that one is a click target.
+    const pid = !link && kind !== 'coach' && id ? ` data-pid="${Utils.escapeHtml(String(id))}"` : '';
+    return `<span class="person-name${link ? ' clickable' : ''}"${hook}${pid}>${UI.avatar(person, { size, outfit })}<span class="pn-text">${opts.prefix || ''}${Utils.escapeHtml(name)}</span></span>`;
   };
 
   /*

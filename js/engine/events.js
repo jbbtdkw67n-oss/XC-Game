@@ -202,6 +202,11 @@
       title: p.ctx === 'commit' ? 'How the other schools took your commitment' : 'Schools react to your Top 5',
       body: (p.lines || []).slice(0, 6).join(' ') || 'Quiet so far.'
     }),
+    'athlete:divisionPrompt': () => ({
+      priority: 3, screen: 'athrecruit', icon: '🎯',
+      title: 'No Division I offers yet',
+      body: 'Open your recruitment to DII and DIII, take a DI walk-on spot, or keep waiting. Decide on the Recruitment screen.'
+    }),
     'athlete:flipPitch': (p) => ({
       priority: 1, screen: 'athrecruit', icon: '📞',
       title: `${p.school} is still calling`,

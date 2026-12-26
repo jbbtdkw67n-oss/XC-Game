@@ -883,7 +883,6 @@
     const champ = recs[0] || null;
     // The title goes to the race winner: whoever held it on ratings alone
     // (the class generator's pick) gives it up, accolade and all.
-    const gradYear = (gs.world.recruits[(champ || {}).athleteId] || {}).gradYear || h.year + 1;
     Object.values(gs.world.recruits).forEach((r) => {
       if (r.gender !== G || meetState(r.hometownState) !== S || (champ && r.id === champ.athleteId)) return;
       if (r.hsStateChampion) r.hsStateChampion = false;
@@ -896,9 +895,10 @@
       cr.hsStateChampion = true;
       cr.hsStateTitle = h.year;
       cr.honorYears = cr.honorYears || {};
-      cr.honorYears.hsStateChamp = [cr.gradYear || gradYear];
+      // Stamped with the year the meet was raced, like NXN.
+      cr.honorYears.hsStateChamp = [h.year];
       // Same accolade CPU recruits carry ("XX HS State Champion").
-      if (!(cr.accolades || []).some((x) => x.type === 'hsStateChamp')) acc(cr, 'hsStateChamp', `${S} HS State Champion`, cr.gradYear || gradYear);
+      if (!(cr.accolades || []).some((x) => x.type === 'hsStateChamp')) acc(cr, 'hsStateChamp', `${S} HS State Champion`, h.year);
     }
     res.finishers.slice(0, 10).forEach((f) => {
       const r = gs.world.recruits[f.athleteId];
