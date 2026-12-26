@@ -272,6 +272,11 @@
       title: `Suspended ${p.weeks} week${p.weeks === 1 ? '' : 's'}`,
       body: `You can't race for ${p.weeks} week${p.weeks === 1 ? '' : 's'}: ${p.reason}.`
     }),
+    'athlete:grudge': (p) => ({
+      priority: 2, screen: 'athcoach', icon: '😒',
+      title: `${p.coach || 'Your coach'} remembers your recruitment`,
+      body: `${p.coach || 'Your new coach'} hasn't forgotten that ${p.why}. Your relationship starts in a hole.`
+    }),
     'athlete:coachLeft': (p) => ({
       priority: 3, screen: 'athcoach', icon: '🧢',
       title: `${p.coach} is out at ${p.school}`,

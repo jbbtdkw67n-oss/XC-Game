@@ -60,8 +60,10 @@
   function candidates(gs, a, offseason, rng) {
     const st = state(gs);
     const taken = new Set((st ? st.offers : []).map((o) => o.schoolId));
+    // A coach who holds a grudge from your recruitment won't take your call.
+    const Drama = window.XCD.engine.AthleteDrama;
     return Object.values(gs.world.schools)
-      .filter((s) => s.id !== a.schoolId && !taken.has(s.id) && (a.gender === 'M' ? s.rosterM : s.rosterW).length)
+      .filter((s) => s.id !== a.schoolId && !taken.has(s.id) && (a.gender === 'M' ? s.rosterM : s.rosterW).length && !(Drama && Drama.holdsGrudge(gs, s.coachId)))
       .map((s) => {
         const spot = projectedSpot(gs, s, a, offseason);
         if (spot > 10) return null;
@@ -393,6 +395,6 @@
   window.XCD.engine.AthletePortal = {
     state, open, commit, withdraw, move, processWeek, onRollover, blockingDecision, view,
     canEnter, enter, windowNow,
-    _projectedSpot: projectedSpot, _makeOffer: makeOffer
+    _projectedSpot: projectedSpot, _makeOffer: makeOffer, _candidates: candidates
   };
 })();

@@ -14,6 +14,39 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.9 — Athlete Career: Recruiting Drama
+
+### Commit by Friday (every recruit)
+- In about **a third of careers**, and at most once, two programs on your
+  **Top 5** that have offered you call on the same night in weeks 6-12:
+  commit by Friday or the offer is gone.
+- **Commit** to either one, **ask both for more time** (a strong
+  relationship or a good visit helps), or **call their bluff** (also what
+  happens if you don't answer).
+- Each program decides on its own whether it was bluffing: the more it wants
+  you, the likelier it's a bluff, and a generational talent almost always
+  calls it right. A program that meant it **pulls its offer for good**, and
+  its **coach holds a grudge**: the board marks it, that coach's program
+  won't take you in the transfer portal, and if they ever end up coaching you
+  your relationship starts in a hole.
+
+### Generational talents
+- **An envelope from a booster:** $25,000 in cash from a program recruiting
+  you. Take it (that program goes all in), slide it back, or report it.
+  Taken money can come back in college: an **NCAA probe** if you signed
+  there, or the jilted booster talking if you didn't. Tell the truth, deny
+  it, or hire a lawyer: suspensions, and the cash repaid.
+- **The documentary:** a streaming crew films your senior season, a
+  three-part storyline (sign on, cameras everywhere, the premiere).
+- **The biggest podcast in running:** bring the heat, keep it humble, or
+  pass.
+- **Commitment day, live:** a national TV show the day you commit, a hat
+  fake-out that burns a finalist (and earns a grudge), or a quiet post with
+  your family.
+- **"Overrated":** after a loss, a national analyst and a rival senior pile
+  on. Fire back, train angry, or say nothing.
+- Each lands in some careers but not all, a few weeks apart.
+
 ## Version 16.8 — Athlete Career: Pick Your Divisions, One Recruiting Board & Grades That Matter
 
 ### Recruiting at every level

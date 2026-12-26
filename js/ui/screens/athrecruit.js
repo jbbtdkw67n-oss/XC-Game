@@ -232,9 +232,15 @@
     if (t.key !== 'roster' || t.label === 'Roster spot') return offerPill(t);
     return `${offerPill(Object.assign({}, t, { label: 'Roster spot' }))}<div class="ac-note">+ ${esc(t.label.split('· ')[1])}</div>`;
   }
+  // A coach who holds a grudge from your recruitment (js/engine/athletedrama.js).
+  function grudgeNote(game, sid) {
+    const Drama = window.XCD.engine.AthleteDrama;
+    const g = Drama ? Drama.grudgeFor(game, sid) : null;
+    return g ? `<div class="ac-note ac-grudge">😠 ${esc(g.coach || 'The coach')} holds a grudge</div>` : '';
+  }
   function offerCell(game, x) {
     const t = x.tier;
-    if (t.key === 'pulled') return `${offerPill(t)}<div class="ac-note">Pulled Wk ${t.week}: ${esc(t.reason)}</div>`;
+    if (t.key === 'pulled') return `${offerPill(t)}<div class="ac-note">Pulled Wk ${t.week}: ${esc(t.reason)}</div>${grudgeNote(game, x.school.id)}`;
     const ch = t.change ? `<div class="offer-change ${t.change.up ? 'up' : 'down'}">${t.change.up ? '↑' : '↓'} from ${esc(t.change.from.replace(' scholarship', ''))} (Wk ${t.change.week})</div>` : '';
     return `${boardPill(t)}${t.nil ? `<div class="ac-note"><b>${money(t.nil)}</b> NIL / yr</div>` : ''}${billLine(game, x.school, t)}${ch}`;
   }
@@ -616,7 +622,7 @@
     return `<div class="ac-offer-box ${t.key === 'pulled' ? 'ac-pulled' : ''}" id="pitch-offer">
       <div class="wizard-summary-title">Offer</div>
       <div>${offerPill(t, true)}${nilLine}${o && o.nilRaised ? ' <span class="soft-chip">raised on your visit</span>' : ''}</div>
-      ${t.key === 'pulled' ? `<div class="ac-note">Pulled Week ${t.week}: ${esc(t.reason)}</div>` : ''}
+      ${t.key === 'pulled' ? `<div class="ac-note">Pulled Week ${t.week}: ${esc(t.reason)}</div>${grudgeNote(game, sid)}` : ''}
       ${!o ? `<div>${s && s.planOffer ? 'The staff is close to offering.' : 'They\'re recruiting you but haven\'t offered.'}</div>` : `<div>${esc(p.role.desc)}</div>`}
       ${o && div === 'DIII' ? '<div class="ac-note">DIII schools can\'t give athletic scholarships; this is merit aid your coach pushed for. It follows your grades.</div>' : ''}
       ${history.length > 1 ? `<div class="ac-offer-history">${history.map((h) => `<div class="ac-note">Wk ${h.week}: ${esc(h.label)}${h.nil ? ` · ${money(h.nil)} NIL` : ''}</div>`).join('')}</div>` : o ? `<div class="ac-note">Offered Week ${o.week}</div>` : ''}
