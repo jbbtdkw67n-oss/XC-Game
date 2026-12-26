@@ -80,7 +80,7 @@ async function run() {
   ok(falls[5].nil > 10000, '5★ gets real NIL money: ' + falls[5].nil);
   ok(falls[5].offers >= 15 && falls[4].offers >= 8, 'top recruits collect many offers: ' + falls[5].offers + '/' + falls[4].offers);
   ok(new Set([...falls[4].divs, ...falls[2].divs, ...falls[1].divs]).size >= 2, 'contacts come from more than one division');
-  ok(falls[5].nxn && falls[5].nxn.invited && falls[5].nxn.place >= 1 && /\d+:\d\d/.test(falls[5].nxn.time), '5★ races NXN: ' + JSON.stringify(falls[5].nxn));
+  ok(falls[5].nxn && falls[5].nxn.invited && falls[5].nxn.place >= 1 && /\d+:\d\d/.test(falls[5].nxn.time), 'a 5★ earns NXN at Nike Cross Regionals: ' + JSON.stringify(falls[5].nxn));
   ok(!falls[2].nxn || !falls[2].nxn.invited, '2★ does not race NXN');
 
   // ---- 2) Top 5, visits, commit, decommit, signing (engine) ----

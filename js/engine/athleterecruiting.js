@@ -413,7 +413,7 @@
     }
 
     // With a raced senior season, NXN is earned at Nike Cross Regionals
-    // (js/engine/highschool.js); otherwise the old invitation roll.
+    // (js/engine/highschool.js); otherwise a simulated regional race.
     const HSe = window.XCD.engine.HighSchool;
     if (week === R().NXN_DECISION_WEEK && !st.nxn && !(HSe && HSe.active(gs))) decideNxn(gs, rec, rng);
     if (week === D.RECRUITING.SIGNING_WEEK - 1 || week === D.RECRUITING.SIGNING_WEEK) {
@@ -940,20 +940,30 @@
   }
 
   /* ---------------- Nike Cross Nationals ---------------- */
+  // Without a raced senior season (older saves), Nike Cross Regionals is
+  // simulated: everyone in the runner's NXR region races it on ability plus
+  // race-day form, and only the finish counts. Star rating plays no part.
+  // The top NXR_QUAL seniors go on, roughly the five individual spots plus
+  // the seniors on the two qualifying teams.
+  const NXR_QUAL = 8;
   function decideNxn(gs, rec, rng) {
     const st = state(gs);
-    let p;
-    if (rec.starRating >= 5) p = 1;
-    else if (rec.starRating === 4) p = Utils.clamp(1.05 - ((rec.nationalRank || 100) - 30) / 200, 0.2, 0.95);
-    else if (rec.starRating === 3) p = 0.03;
-    else p = 0;
-    p = Utils.clamp(p + ((rec.mentalToughness || 60) - 60) / 400, 0, 1);
-    const invited = rng.bool(p);
-    st.nxn = { decided: gs.week, invited, place: null, seen: !invited ? true : false, inviteSeen: false };
+    const HSD = D.HIGH_SCHOOL;
+    const region = HSD && HSD.nxnRegionFor ? HSD.nxnRegionFor(rec.hometownState) : null;
+    const inRegion = (r) => !region || region.states.includes(r.hometownState);
+    const race = (r) => (r.currentOverall || 0) + rng.gaussian(0, 4) + ((r.mentalToughness || 60) - 60) * 0.05;
+    const field = Object.values(gs.world.recruits || {})
+      .filter((r) => r.gender === rec.gender && (r.source === 'HS' || r.id === rec.id) && inRegion(r))
+      .map((r) => ({ id: r.id, score: race(r) }))
+      .sort((a, b) => b.score - a.score);
+    const nxrPlace = field.findIndex((e) => e.id === rec.id) + 1 || field.length + 1;
+    const invited = nxrPlace <= NXR_QUAL;
+    st.nxn = { decided: gs.week, invited, place: null, nxrPlace, seen: !invited ? true : false, inviteSeen: false };
+    const where = region ? `NXR ${region.label}` : 'Nike Cross Regionals';
     if (invited) {
-      gs.logNews(`👟 ${rec.fullName} qualifies for Nike Cross Nationals at regionals.`);
+      gs.logNews(`👟 ${rec.fullName} qualifies for Nike Cross Nationals, ${Utils.ordinal(nxrPlace)} among seniors at ${where}.`);
       Events().emit(gs, 'athlete:nxnInvite', { invited: true });
-    } else if (rec.starRating >= 4) {
+    } else if (nxrPlace <= 30) {
       Events().emit(gs, 'athlete:nxnInvite', { invited: false });
     }
   }

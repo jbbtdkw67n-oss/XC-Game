@@ -93,9 +93,9 @@
     const n = st.nxn;
     if (!n) {
       const rec = AR().runner(game);
-      if (!rec || rec.starRating < 4) return '';
+      if (!rec) return '';
       return `<div class="card"><div class="card-title"><h2>👟 Nike Cross Nationals</h2></div>
-        <div style="color:var(--text-dim);">NXN regionals settle the field in Week ${ACD().RECRUITING.NXN_DECISION_WEEK}. Five-star runners are in; some four-stars qualify.</div></div>`;
+        <div style="color:var(--text-dim);">The only way in is Nike Cross Regionals: finish high enough there and you race NXN, whatever your star rating.</div></div>`;
     }
     if (!n.invited) return `<div class="card"><div class="card-title"><h2>👟 Nike Cross Nationals</h2></div><div style="color:var(--text-dim);">You didn't qualify this year.</div></div>`;
     if (!n.place) return `<div class="card"><div class="card-title"><h2>👟 Nike Cross Nationals</h2><span class="soft-chip">Qualified</span></div><div style="color:var(--text-dim);">You race in Nationals week (Week ${window.XCD.data.CALENDAR.NATIONAL_WEEK}).</div></div>`;
