@@ -34,7 +34,11 @@ ship on its own, with its tests passing, before the next one starts.
 > 4. **Offers you can work.** Add an "Ask for more" negotiation, rival schools
 >    matching a better offer, side-by-side offer comparison, offer history, and
 >    filters and sorting on the board.
-> 5. **Scholarships that cost or save real money.** Each college semester
+> 5. **Grades that matter (Phase 4B).** Retune the GPA so a 4.0 is
+>    possible and you can actually fail, add exam-week choices that trade
+>    grades for real rewards, and add academic probation before
+>    ineligibility.
+> 6. **Scholarships that cost or save real money.** Each college semester
 >    posts a school bill, and your aid covers its share: a full ride pays $0, a
 >    walk-on pays all of it. If you can't pay, you're put on a part-time job
 >    that costs training, study and social time until the bill is paid. Runners
@@ -527,6 +531,123 @@ academic aid.
 
 ---
 
+## Phase 4B: Grades that matter (build before Phase 5)
+
+Phase 5's academic aid and aid reviews depend on GPA, so this lands first. The
+goal: grades play a real role and you *can* become ineligible, without
+academics turning into a chore. Study time and choices count about equally.
+The big grade decisions come only in exam weeks.
+
+### What's wrong today (measured)
+Term GPA from `expectedGrade` (`js/engine/athleteweek.js` ≈ line 290) plus
+weekly noise, 400 simulated semesters each, Undecided major:
+
+| Runner (Academics) | 10% study | 20% | 35% (Balanced) | 50% | 70% |
+|---|---|---|---|---|---|
+| Underdog / Blue-Chip / Hometown (62) | 2.53 | 3.04 | 3.47 | 3.66 | 3.77 |
+| Scholar (76) | 3.01 | 3.50 | 3.83 | 3.86 | 3.86 |
+
+- **A 4.0 is impossible.** `expectedGrade` clamps to 4.0, and then
+  `academicsWeek` (≈ line 362) adds noise with σ 0.35 and clamps again, so
+  every unlucky week counts and no lucky week can make up for it. The best
+  semester out of 400 was 3.99, and the ceiling average is about 3.86.
+- **You can't fail.** No semester fell under 2.0, even at the 10% study floor.
+- **Choices are too small.** Dilemma grade effects (`fx.gpa`) are mostly
+  ±0.1–0.3 for 2–3 weeks, and a 12-week average absorbs them.
+
+### 4B.1 Retune the weekly grade (study time is half of it)
+- Clamp the *expected* grade at **4.3**, not 4.0, and lower the noise to
+  σ 0.25. Then clamp the weekly grade to [0, 4]. A runner who studies hard and
+  makes no bad trades can average 3.95–4.0.
+- Steepen the effort curve so low study really hurts. Example:
+  `g = 0.2 + 1.7·ability + 2.6·effort − 0.2·(difficulty − 2)` with
+  `effort = 1 − exp(−share / 26)`. Tune it to these bands (Undecided major,
+  Academics 62, no choice effects):
+
+  | Study share | Target term GPA |
+  |---|---|
+  | 10% | 1.8–2.1 (fails about half the time) |
+  | 20% | 2.5–2.8 |
+  | 35% (Balanced) | 3.1–3.4 |
+  | 50% | 3.5–3.7 |
+  | 70% | 3.8–4.0 |
+
+  Scholar (Academics 76) should be about +0.3 over each band, capped at 4.0. A
+  hard major (difficulty 5) should be about −0.5.
+- Keep the slow Academics-rating drift with study time as it is.
+- `budgetEffects` and the time-budget UI already show projected GPA. They
+  must use the new formula so the projection stays honest.
+
+### 4B.2 Exam weeks: the big choice (study vs. a real reward)
+- **Exam weeks:** midterms in week 6 (the existing `MIDTERM_WEEK`) and finals in
+  week 11 for the fall, and weeks 17 and 20 for the spring. They apply in the
+  HS senior fall too, since senior-fall grades feed DIII academic aid and the
+  2.3 freshman qualifier.
+- **The exam counts for 25% of the semester.** Store `A.term.exam = [grade, …]`
+  and blend it in: `termGpa = 0.75 · weekly average + 0.25 · exam average`.
+  The exam grade is the week's expected grade plus the choice's exam effect.
+- In each exam week, a **choice pop-up** opens through the existing dilemma
+  system (`js/data/athletedilemmas.js`, `athletelife.js` picker), in a new
+  `exam` pool. It always has three answers:
+  1. **Take the reward.** The exam drops 0.8–1.5, a semester hit of about 0.2–0.4.
+  2. **A middle option** with part of the reward. The exam drops 0.3–0.6.
+  3. **Study.** The exam gets +0.2–0.4. Sometimes you pay a small cost
+     (a teammate is let down, or you miss a fun night).
+- **Rewards** cover all four kinds you picked. Each is about as strong as a
+  shop item worth $500–$2,000, so the trade is tempting:
+  - **Training and racing:** a team altitude weekend, an extra workout block or
+    a race on exam weekend (development mod for 2–4 weeks, or a race-day edge).
+  - **Money:** an extra shift, a paid camp or an NIL appearance ($300–$1,200;
+    the NIL one only for `nilEligible` runners).
+  - **Morale and fame:** a road trip, a formal or a viral moment (morale,
+    team bonds, followers).
+  - **Coach and team standing:** hosting a recruit, a team trip, helping the
+    coach (coach relationship, standing on the team).
+- Write about 16 exam scenarios (4 per reward kind) with the existing dilemma
+  fields (`fx`, `hint`, pros and cons). Weight the pick toward the runner's
+  situation: money ones when `billOwed > 0` (Phase 5), and training ones in
+  championship-season exam weeks.
+- **One per exam week**, never stacked with another dilemma in the same week.
+  If the week advances unanswered, the existing "let it ride" rule takes the
+  middle option.
+- The pop-up shows a **projected semester GPA for each answer** ("Study: about
+  3.2 · Reward: about 2.8") and warns when an answer could drop you under 2.0 or
+  hurt academic aid.
+
+### 4B.3 Other grade effects
+- Keep the random dilemmas' `fx.gpa` effects, but make them count. Double the
+  small ones, so ±0.1–0.3 becomes ±0.2–0.6 over the same number of weeks.
+- Fatigue above 70 (−0.25) and burnout (−0.2) stay as they are.
+- The forced part-time job (Phase 5) costs study time through the time budget,
+  as planned.
+
+### 4B.4 Probation, then ineligibility
+- **First semester under 2.0 → academic probation.** You can still race. A
+  pop-up explains it, and the coach relationship takes a small hit. A required
+  **study plan** keeps your academics share at **35% or more** until the next
+  semester's grades post. The time-budget UI locks the floor and says why.
+- **Under 2.0 again while on probation → ineligible** under today's rules
+  (`setIneligible`): a failed fall costs the postseason, and a failed spring
+  costs next fall until midterms. Probation stays on.
+- **Probation clears** after one semester at 2.3 or better.
+- **Midterm warning:** the week-6 report already warns under 2.2. Add the same
+  for spring midterms, and mention probation in it.
+- The HS senior-year rules (the 2.3 freshman qualifier) don't change. There is
+  no probation in high school.
+
+### 4B.5 Tests (add to the new test file)
+- The 4B.1 bands hold over at least 300 semesters per row, and a 4.0 happens
+  in at least 5% of semesters at 70% study for a Scholar.
+- At 10% study with Academics 62, at least 30% of semesters fall under 2.0.
+- Exam weeks open exactly one exam pop-up, and "take the reward" lowers the
+  semester GPA by about 0.2–0.4 compared with "study" for the same runner and
+  seed.
+- First fail → probation (still eligible, study floor locked). Second fail →
+  ineligible. A 2.3 semester clears probation.
+- Save round-trip keeps probation, exam grades and the term state.
+
+---
+
 ## Phase 5: Scholarships that cost or save real money
 
 The college economy is small. The wallet starts at $400, shop items
@@ -731,6 +852,8 @@ Use the Playwright plus `page.evaluate` pattern from
 | `js/engine/athleteweek.js` (+ its time-budget UI) | the job's 20% Work share and fatigue |
 | `js/data/constants.js` or `js/data/athletecareer.js` | `D.semesterBill`, job and summer-plan tunables |
 | `js/engine/athletecoach.js` or the offseason hook | yearly aid review |
+| `js/engine/athleteweek.js`, `js/data/athletecareer.js` (`ACADEMICS`) | 4B: grade formula, exam weeks, probation and the study floor |
+| `js/data/athletedilemmas.js`, `js/engine/athletelife.js` | 4B: `exam` dilemma pool, about 16 scenarios, and doubled `fx.gpa` effects |
 | `js/engine/athletemilestones.js` | optional accomplishments ("Walk-on to scholarship", "Never missed a bill") |
 | `css/main.css` | offer pill tones, division toggle state, compare modal, phone card tweaks |
 | `tests/test-athlete-recruit-divisions.js`, `tests/README.md`, `tests/test-athlete-phase2.js` | tests |
@@ -744,5 +867,6 @@ Use the Playwright plus `page.evaluate` pattern from
 3. Phase 3 (the board and `offerTier`) → tests 5 and 8 (board part), plus
    screenshots.
 4. Phase 4 (ask, match, compare, news) → tests 6 and 7.
+4B. Phase 4B (GPA retune, exam choices, probation) → the 4B.5 tests.
 5. Phase 5 (bill, jobs, summer plan, aid review, portal) → tests 9 and 10.
 6. README entry, then `npm test`, and report any failures with their output.
