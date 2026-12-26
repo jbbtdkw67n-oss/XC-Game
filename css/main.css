@@ -3188,3 +3188,9 @@ tr.me-row > td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .ac-board table.data .ac-philo { min-width: 150px; white-space: normal; }
 .ac-board table.data .ac-offer-cell { white-space: normal; max-width: 170px; }
 .ac-board table.data .ac-offer-cell .offer-pill { white-space: nowrap; }
+/* Athlete grades (Phase 4B): exam choices, probation, academic items */
+.ac-exam-proj { display: block; font-size: 12.5px; margin-top: 4px; }
+.ac-exam-warn { color: var(--warning); font-weight: 600; }
+.ac-exams { font-size: 13px; margin: 8px 0; }
+.ac-preset.disabled { opacity: 0.5; cursor: not-allowed; }
+.ac-item-hint { margin-top: 6px; }

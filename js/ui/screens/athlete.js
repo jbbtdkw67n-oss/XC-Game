@@ -237,17 +237,21 @@
     // Presets only: each card shows its hours and what it does every week.
     const area = (k) => AC.TIME_AREAS.find((t) => t.key === k) || { icon: '', label: k };
     const sgn = (n) => (n > 0 ? `+${n}` : `${n}`);
+    const floor = AW().studyFloor(game);
     const presets = AC.TIME_PRESETS.map((p) => {
       const pf = AW().budgetEffects(game, p);
       const on = L.preset === p.key;
-      return `<button class="ac-choice ac-preset${on ? ' selected' : ''}" data-preset="${p.key}" aria-pressed="${on}">
-        <b>${p.icon} ${esc(p.label)}${on ? ' <span class="soft-chip">Current</span>' : ''}</b>
+      const locked = floor && p.academics < floor;
+      return `<button class="ac-choice ac-preset${on ? ' selected' : ''}${locked ? ' disabled' : ''}" data-preset="${p.key}" aria-pressed="${on}" ${locked ? `disabled title="Your study plan needs ${floor}% on academics"` : ''}>
+        <b>${p.icon} ${esc(p.label)}${on ? ' <span class="soft-chip">Current</span>' : ''}${locked ? ' <span class="soft-chip">🔒 study plan</span>' : ''}</b>
         <span>${esc(p.desc)}</span>
         <span class="ac-preset-hours">${['academics', 'running', 'social'].map((k) => `<i title="${esc(area(k).label)}">${area(k).icon} ${pf.hours[k]} h</i>`).join('')}</span>
         <span class="ac-preset-fx"><i>Dev ${pf.dev}%</i><i>Fatigue ${sgn(pf.fatigue)}/wk</i><i>Injury ${pf.injury}%</i><i>GPA ${gpaTxt(pf.gpa)}</i><i>Morale ${sgn(pf.morale)}/wk</i>${pf.burnoutRisk ? '<i>⚠️ Burnout risk</i>' : ''}</span>
       </button>`;
     }).join('');
     const preset = AC.TIME_PRESETS.find((p) => p.key === L.preset);
+    const s = AW().academicsSummary(game);
+    const hint = academicItemHint(game, s);
     return `
       <div class="card">
         <div class="card-title"><h2>⏳ Your Week</h2><span class="soft-chip">${preset ? `${preset.icon} ${esc(preset.label)}` : 'Custom (older save)'}</span></div>
@@ -261,10 +265,29 @@
           <span title="The GPA this split earns in your major">📚 Projected GPA <b>${gpaTxt(fx.gpa)}</b></span>
           <span title="Morale change per week from your social life">🙂 Morale <b>${fx.morale > 0 ? '+' : ''}${fx.morale}/wk</b></span>
         </div>
+        ${floor ? `<div class="ac-warn" id="ac-study-plan">📚 Academic probation: your study plan keeps at least ${floor}% of your week on academics until you post a ${AC.ACADEMICS.PROBATION_CLEAR.toFixed(1)} semester.</div>` : ''}
+        ${hint ? `<div class="ac-note ac-item-hint">💡 ${esc(hint)}</div>` : ''}
         ${fx.burnoutRisk ? '<div class="ac-warn">⚠️ No time off at all: a few weeks of this and burnout sets in (morale and fatigue suffer).</div>' : ''}
         ${L.burnout >= 3 ? '<div class="ac-warn">🥵 You are burning out. Give yourself some social time.</div>' : ''}
         ${college ? '' : '<div class="ac-note">In high school your running time builds a little fitness before campus, and your grades follow you: a freshman needs a 2.3 high-school GPA to race right away.</div>'}
       </div>`;
+  }
+
+  // One line pointing to the academic items when grades are shaky.
+  function academicItemHint(game, s) {
+    const AC = window.XCD.data.ATHLETE_CAREER;
+    const Life = window.XCD.engine.AthleteLife;
+    if (!Life || !Life.active(game)) return '';
+    const proj = AW().projectTerm(game, 0);
+    const shaky = proj != null && proj < AC.ACADEMICS.PROBATION_CLEAR;
+    if (!s.probation && !shaky) return '';
+    const shop = AC.NIL_SHOP;
+    const tutor = shop.find((x) => x.key === 'tutor');
+    const money = (n) => `$${Math.round(n).toLocaleString()}`;
+    if (shaky && tutor && !Life.hasPerk(game, 'tutor')) return `A tutor (${money(tutor.price)}) would put you at about ${AW().projectTerm(game, 0, tutor.exam || 0, tutor.mods.gpa).toFixed(2)} this semester. Academic items are in Life & NIL.`;
+    const coach = shop.find((x) => x.key === 'acadcoach');
+    if (s.probation && coach && !Life.hasPerk(game, 'acadcoach')) return `An academic coach (${money(coach.price)}) lowers your study plan to ${AC.ACADEMICS.PROBATION_FLOOR_COACHED}% and builds your Academics.`;
+    return '';
   }
 
   function trainingCard(game, a) {
@@ -339,12 +362,14 @@
       <div class="card">
         <div class="card-title"><h2>📚 Academics</h2><span class="soft-chip">${s.level === 'hs' ? 'High school' : `${esc(major.key)} · ${esc(AC.DIFFICULTY_LABELS[major.difficulty])}`}</span></div>
         ${s.ineligible ? `<div class="ac-warn">⛔ Academically ineligible: ${esc(s.ineligible.reason)}. You can't race until ${esc(s.untilLabel)}.</div>` : ''}
+        ${s.probation ? `<div class="ac-warn" id="ac-probation">📚 On academic probation since a ${s.probation.gpa.toFixed(2)} ${esc(s.probation.since.term)} semester. A ${AC.ACADEMICS.PROBATION_CLEAR.toFixed(1)} clears it; another semester under 2.0 makes you ineligible.</div>` : ''}
         <div class="grid cols-3 ac-gpa-tiles">
           ${tile(termName, gpaTxt(s.current), s.current == null ? 'no grades yet' : AC.gpaLetter(s.current))}
           ${tile('This split earns', gpaTxt(s.projected), 'per week, before luck')}
           ${tile(s.level === 'hs' ? 'HS GPA' : 'Cumulative', gpaTxt(s.cumulative), s.level === 'hs' ? '2.3 to race as a freshman' : '2.0 each semester to stay eligible')}
         </div>
-        <div class="ac-note">${postNote} A midterm report comes after Week ${AC.ACADEMICS.MIDTERM_WEEK}. ${s.level === 'college' ? 'Under 2.0 for a semester and you sit: a bad fall costs the postseason, a bad spring costs next fall until midterms.' : ''}</div>
+        ${s.exams.length || s.nextExam ? `<div class="ac-exams" id="ac-exams">📝 ${s.exams.map((e) => `${e.kind === 'finals' ? 'Finals' : 'Midterms'} <b>${AC.gpaLetter(e.grade)}</b>`).join(' · ')}${s.exams.length && s.nextExam ? ' · ' : ''}${s.nextExam ? `${s.nextExam.kind === 'finals' ? 'Finals' : 'Midterms'} ${s.nextExam.weeksAway === 0 ? 'this week' : `in Week ${s.nextExam.week}`}` : ''} <span class="ac-note">(exams are 25% of the semester)</span></div>` : ''}
+        <div class="ac-note">${postNote} Midterm reports come after Weeks ${AC.ACADEMICS.MIDTERM_WEEK} and ${AC.ACADEMICS.SPRING_MIDTERM_WEEK}. ${s.level === 'college' ? 'A semester under 2.0 puts you on academic probation (you still race, with a study plan). A second one while on probation and you sit: a bad fall costs the postseason, a bad spring costs next fall until midterms.' : ''}</div>
         ${hist ? `<div class="ac-sub-title">Transcript</div>${hist}` : ''}
         ${s.hsGpa != null && s.level === 'college' ? `<div class="attr-row"><span class="attr-name">High-school GPA</span><span>${s.hsGpa.toFixed(2)}</span></div>` : ''}
       </div>`;

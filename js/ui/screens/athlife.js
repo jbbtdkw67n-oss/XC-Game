@@ -39,6 +39,7 @@
     return `<button class="ac-dchoice${c.affordable ? '' : ' disabled'}" data-dchoice="${c.idx}" ${c.affordable ? '' : 'disabled'}>
       <b>${esc(c.label)}${c.risky ? ' <span class="pc-risk">🎲 risky</span>' : ''}</b>${cost}
       ${c.desc ? `<span class="ac-note pc-desc">${esc(c.desc)}</span>` : ''}${pc ? `<span class="pc-row">${pc}</span>` : ''}${tilt}
+      ${c.projected != null ? `<span class="ac-exam-proj">📚 Semester about <b>${c.projected.toFixed(2)}</b>${c.warn ? ` <span class="ac-exam-warn">⚠️ ${esc(c.warn)}</span>` : ''}</span>` : ''}
       ${c.affordable ? '' : '<span class="ac-note">Not enough money</span>'}
     </button>`;
   }
@@ -53,7 +54,9 @@
       ${v.story ? `<div class="ac-story-tag">📖 ${esc(v.story)}</div>` : ''}
       <h2 style="text-align:center;">${esc(v.title)}</h2>
       <p class="ac-dtext">${esc(v.text)}</p>
+      ${v.exam ? `<div class="ac-note ac-exam-note" style="text-align:center;">📝 ${v.exam.kind === 'finals' ? 'Finals' : 'Midterms'} count for a quarter of your semester grade.</div>` : ''}
       <div class="ac-dchoices">${v.choices.map(choiceBtn).join('')}</div>
+      ${v.exam && v.exam.hint ? `<div class="ac-note ac-item-hint" style="text-align:center;">💡 ${esc(v.exam.hint)}</div>` : ''}
       <div class="ac-note" style="text-align:center; margin-top:8px;">Undecided when the week advances: <b>${esc(ignored ? ignored.label : 'let it ride')}</b>.</div>
       <button class="btn" data-modal-close style="width:100%; margin-top:8px;">Decide later</button>`, (modal) => {
       modal.querySelectorAll('[data-dchoice]').forEach((b) => b.addEventListener('click', () => {
@@ -132,7 +135,7 @@
   function shopCard(game) {
     const items = AC().NIL_SHOP.map((it) => {
       const st = Life().shopStatus(game, it.key);
-      const dur = it.duration === 'forever' ? 'Yours to keep' : it.duration === 'season' ? 'Through nationals' : it.duration === 'year' ? 'Until next season' : it.duration ? `${it.duration} weeks` : 'One time';
+      const dur = it.duration === 'forever' ? 'Yours to keep' : it.duration === 'season' ? 'Through nationals' : it.duration === 'year' ? 'Until next season' : it.duration === 'semester' ? 'This semester' : it.duration === 'untilUsed' ? 'Your next exam' : it.duration ? `${it.duration} weeks` : 'One time';
       return `<div class="ac-shop-item${st.owned ? ' owned' : ''}">
         <div class="ac-shop-head"><span class="ac-shop-icon">${it.icon}</span><b>${esc(it.label)}</b><span class="ac-cost">${money(it.price)}</span></div>
         <div class="ac-note">${esc(it.desc)}</div>

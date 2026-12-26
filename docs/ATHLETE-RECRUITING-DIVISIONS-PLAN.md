@@ -1,6 +1,6 @@
 # Athlete Career recruiting: divisions, one recruiting board, and offers that matter
 
-Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phase 1 done** (division picker, strict targeting, DI-only prompt, mid-fall Divisions bar; `tests/test-athlete-recruit-divisions.js`); **Phase 2 done** (per-division prestige and contact quotas, regional distance, DII partials, DIII academic aid with a grade re-check and pre-reads, shared portal aid; `tests/test-athlete-recruit-balance.js`); **Phase 3 done** (one Programs board with an Offer column, `offerTier`/`programs`, offer history, the pitch's Offer block; `tests/test-athlete-recruit-board.js`); **Phase 4 done** (Ask for more, rival matching, Compare, the divisions note; `tests/test-athlete-recruit-work.js`); **Phases 4B and 5 not started.** This is the implementation prompt for the next Athlete
+Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phase 1 done** (division picker, strict targeting, DI-only prompt, mid-fall Divisions bar; `tests/test-athlete-recruit-divisions.js`); **Phase 2 done** (per-division prestige and contact quotas, regional distance, DII partials, DIII academic aid with a grade re-check and pre-reads, shared portal aid; `tests/test-athlete-recruit-balance.js`); **Phase 3 done** (one Programs board with an Offer column, `offerTier`/`programs`, offer history, the pitch's Offer block; `tests/test-athlete-recruit-board.js`); **Phase 4 done** (Ask for more, rival matching, Compare, the divisions note; `tests/test-athlete-recruit-work.js`); **Phase 4B done** (exam weeks, probation, academic items, the retuned weekly grade; `tests/test-athlete-grades.js`); **Phase 5 not started.** This is the implementation prompt for the next Athlete
 Career recruiting update. Work through it phase by phase. Each phase should
 ship on its own, with its tests passing, before the next one starts.
 
@@ -753,6 +753,57 @@ already feed `gradeMod` through `activeMods(gs, 'gpa')`.
   shows in the projected GPA.
 - Save round-trip keeps probation, exam grades, the term state and active
   academic items.
+
+### As built
+- **Weekly grade** (`AthleteWeek.expectedGrade`, constants in
+  `AC.ACADEMICS`): `0.3 + 1.7·ability + 3.1·(1 − e^(−study/30)) −
+  0.17·(difficulty − 2)`, plus tendencies, fatigue, `gpa` mods and burnout,
+  capped at 4.3 before noise. Each semester draws an offset N(0, 0.15) and
+  each week adds N(0, 0.2). **Change from the plan:** each week is graded as
+  a transcript letter (`AC.gradePoints`: ≥3.85 is a 4.0, ≥3.5 a 3.7 …), which
+  is what makes a 4.0 reachable without making every strong student perfect.
+  A laptop is a `study` mod (+5 points of study time) read by
+  `AthleteLife.studyMod`.
+- **Exams:** `EXAM_WEEKS {6, 11, 17, 20}`, 25% of the semester
+  (`termGpa`). `AC.EXAM_DILEMMAS` holds 16 scenarios (4 each: training,
+  money, morale, coach). Every one has reward / middle / study answers with
+  `fx.exam` ranges `[-2.4,-1.6]`, `[-0.9,-0.5]`, `[0.2,0.4]`. **Change from
+  the plan:** the reward drop is bigger than the 0.8–1.5 first sketched, so
+  taking it on both exams costs about 0.6 on the semester against studying
+  (one exam about 0.3); the smaller drop barely registered. The pop-up is
+  presented during the week before the exam (it takes priority over meetings,
+  stories and dilemmas) and answered in exam week; `AthleteLife.resolve`
+  records it with `AthleteWeek.recordExam`. An unanswered exam settles to the
+  middle answer at the start of `AthleteWeek.processWeek`, so the midterm
+  report and the fall posting include it. Money scenarios weigh double under
+  $500; training ones weigh double around the championships; the NIL one
+  needs NIL eligibility.
+- **Pop-up projections:** `pendingView` adds `projected` (the semester GPA if
+  this exam goes that way: weeks so far, the rest at the expected grade) and
+  `warn` (probation, ineligibility on probation, the HS 2.3 qualifier, not
+  clearing probation, a DIII academic-aid risk) to each choice, and
+  `exam.hint` naming a tutor or exam prep when grades are shaky.
+- **Dilemma grade effects:** `fx.gpa` values up to ±0.3 count double
+  (`DILEMMA_GPA_MULT`).
+- **Probation:** `AthleteWeek.judgeTerm` handles each posted college
+  semester. The first under 2.0 sets `academics.probation` (news, inbox, a −4
+  coach relationship hit), and the study plan holds the academics share at
+  35% (25% with an academic coach) in `setShare`/`setBudget`/each week. A
+  second fail while on probation makes the runner ineligible with the
+  existing rules; a 2.3 clears it. The time budget card locks presets under
+  the floor; the Academics card shows probation, exam grades and the next
+  exam; spring now has a midterm report (Week 17) too.
+- **Shop:** tutor $600 (+0.35 a week for 8 weeks, +0.2 on exams), laptop
+  $1,300 (+5 study, +2 Academics), exam prep $400 (+0.6 on the next exam, used
+  up; duration `untilUsed`), academic coach $1,500 (rest of the semester; +1
+  Academics every third week; the 25% floor). The budget card hints at a
+  tutor or an academic coach when the semester projects under 2.3 or you're
+  on probation.
+- **Measured (300 semesters a row, Academics 62 unless noted):** 10% study
+  1.96 (59% fail); 35% 3.20; 70% 3.84; a Scholar (76) at 70% runs a 4.0 in
+  56% of semesters; 20% + reward answers 49% fail, 0.7% with a tutor and exam
+  prep; a broke runner at 35% who studies never fails (3.29); reward vs study
+  at 35% is 0.6 apart.
 
 ---
 

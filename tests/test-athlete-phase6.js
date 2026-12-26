@@ -77,7 +77,7 @@ async function run() {
     AW.state(g).academics.history = AW.state(g).academics.history.filter((h) => h.level !== 'college');
     AW.state(g).academics.history.push({ y: g.year, term: 'fall', level: 'college', gpa: 3.8, credits: 15 });
     C.state(g).goalLog.push({ year: g.year - 1, key: 'develop', label: 'Develop', met: true });
-    const inbox0 = g.inbox.length;
+    const inbox0 = new Set(g.inbox.map((i) => i.id));
     const log0 = s.log.length;
     PT.processWeek(g);
     // A rating milestone the runner happened to reach on their own isn't
@@ -87,7 +87,7 @@ async function run() {
     out.expected = 4 + 2 + 1 + 1 + 1 + 2;
     PT.processWeek(g);
     out.again = s.balance - b0 - own;
-    out.inbox = g.inbox.slice(inbox0).some((i) => i.eventType === 'athlete:points');
+    out.inbox = g.inbox.filter((i) => !inbox0.has(i.id)).some((i) => i.eventType === 'athlete:points');
     out.logLabels = s.log.slice(0, 6).map((r) => r.label);
 
     // Spending.

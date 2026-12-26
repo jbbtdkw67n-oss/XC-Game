@@ -230,7 +230,21 @@
     'athlete:grades': (p) => ({
       priority: p.warn ? 3 : 1, screen: 'athlete', icon: p.warn ? '⚠️' : '📚',
       title: `${p.kind}: ${p.gpa != null ? p.gpa.toFixed(2) : '—'} (${p.letter})`,
-      body: p.warn ? 'That is close to (or under) the 2.0 you need to stay eligible. Shift time to academics.' : 'Your grades are in good shape.'
+      body: (p.note ? p.note + ' ' : '') + (p.warn ? 'That is close to (or under) the 2.0 you need to stay in good standing. Shift time to academics, or get a tutor.' : 'Your grades are in good shape.')
+    }),
+    'athlete:probation': (p) => (p.cleared ? {
+      priority: 2, screen: 'athlete', icon: '🎓',
+      title: 'Off academic probation',
+      body: `A ${Number(p.gpa).toFixed(2)} semester clears it. Your study plan is lifted.`
+    } : {
+      priority: 3, screen: 'athlete', icon: '📚',
+      title: 'Academic probation',
+      body: `A ${Number(p.gpa).toFixed(2)} semester puts you on probation. You can still race, but another semester under 2.0 makes you ineligible. A study plan keeps at least ${p.floor}% of your week on academics until you post a ${Number(p.clear).toFixed(1)}.`
+    }),
+    'athlete:exam': (p) => ({
+      priority: 1, screen: 'athlete', icon: '📝',
+      title: `${p.kind === 'finals' ? 'Finals' : 'Midterms'}: ${p.letter}`,
+      body: p.text || ''
     }),
     'athlete:ineligible': (p) => ({
       priority: 3, screen: 'athlete', icon: '📚',

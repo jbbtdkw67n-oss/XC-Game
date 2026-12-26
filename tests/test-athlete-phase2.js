@@ -322,6 +322,7 @@ async function run() {
   await page.click('#btn-advance-week');
   await page.waitForTimeout(150);
   if (await page.evaluate(() => !!document.getElementById('btn-skip') && !document.getElementById('active-modal') && !window.XCD.ui.state.raceFinalShown)) { await page.click('#btn-skip'); await page.waitForTimeout(900); }
+  await page.waitForFunction(() => /You signed with/.test((document.getElementById('active-modal') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
   const popup = await page.$eval('#active-modal', (e) => e.textContent).catch(() => '');
   ok(/You signed with/.test(popup), 'the signing pop-up opens: ' + popup.slice(0, 80));
   await page.click('#active-modal [data-modal-close]').catch(() => {});

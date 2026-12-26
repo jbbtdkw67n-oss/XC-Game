@@ -558,9 +558,35 @@
     ELIGIBLE_GPA: 2.0,        // each semester, or you sit
     QUALIFIER_GPA: 2.3,       // high-school GPA a freshman needs to race right away
     MIDTERM_WEEK: 6,          // fall progress report (end of week)
+    SPRING_MIDTERM_WEEK: 17,  // spring progress report
     FALL_POST_WEEK: 12,       // fall grades post before conference week
-    CREDITS: 15
+    CREDITS: 15,
+    // The weekly grade (Phase 4B): study time is about half of it. Each week
+    // is graded like a transcript (A 4.0, A− 3.7, ...), so a strong student
+    // who studies can run a 4.0.
+    GRADE_BASE: 0.3,
+    GRADE_ABILITY: 1.7,       // × (Academics − 30) / 70
+    GRADE_EFFORT: 3.1,        // × (1 − e^(−study% / 30))
+    EFFORT_SCALE: 30,
+    GRADE_DIFFICULTY: 0.17,   // per step of major difficulty over 2
+    GRADE_CAP: 4.3,           // the expected grade's ceiling (before noise)
+    WEEK_NOISE: 0.2,
+    TERM_SPREAD: 0.15,        // an easy or a hard semester of classes
+    // Exams: midterms and finals each term, 25% of the semester grade. A
+    // choice pop-up in each exam week.
+    EXAM_WEEKS: { 6: 'midterms', 11: 'finals', 17: 'midterms', 20: 'finals' },
+    EXAM_WEIGHT: 0.25,
+    // Random dilemmas' small grade effects count double (±0.1-0.3 → ±0.2-0.6).
+    DILEMMA_GPA_MULT: 2,
+    // Probation: the first semester under 2.0. A study plan holds your
+    // academics share at 35% (25% with an academic coach) until a 2.3.
+    PROBATION_FLOOR: 35,
+    PROBATION_FLOOR_COACHED: 25,
+    PROBATION_CLEAR: 2.3
   };
+  // A week's work as transcript grade points.
+  AC.gradePoints = (g) => (g >= 3.85 ? 4 : g >= 3.5 ? 3.7 : g >= 3.15 ? 3.3 : g >= 2.85 ? 3 : g >= 2.5 ? 2.7 : g >= 2.15 ? 2.3
+    : g >= 1.85 ? 2 : g >= 1.5 ? 1.7 : g >= 1.15 ? 1.3 : g >= 0.85 ? 1 : 0);
   AC.gpaLetter = (g) => g >= 3.85 ? 'A' : g >= 3.5 ? 'A−' : g >= 3.15 ? 'B+' : g >= 2.85 ? 'B' : g >= 2.5 ? 'B−'
     : g >= 2.15 ? 'C+' : g >= 1.85 ? 'C' : g >= 1.5 ? 'C−' : g >= 1.0 ? 'D' : 'F';
 
