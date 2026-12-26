@@ -27,6 +27,9 @@
   const Events = () => window.XCD.engine.Events;
   const AW = () => window.XCD.engine.AthleteWeek;
 
+  // The romance storylines: a female runner is asked out by a guy
+  // (romanceW, his name); a male runner's partner keeps these names.
+  const PARTNER_NAMES_M = ['Jake', 'Ethan', 'Marcus', 'Tyler', 'Ryan', 'Noah', 'Caleb', 'Luke', 'Owen', 'Mason', 'Jalen', 'Andre', 'Diego', 'Nate', 'Cole', 'Isaac', 'Ben', 'Carter', 'Miles', 'Evan'];
   const PARTNER_NAMES = ['Jordan', 'Riley', 'Avery', 'Quinn', 'Rowan', 'Skyler', 'Emerson', 'Parker', 'Hayden', 'Reese', 'Sage', 'Dakota', 'Morgan', 'Cameron', 'Elliot', 'Finley', 'Casey', 'Blake', 'Drew', 'Sam'];
   const STAR_FAME = { 5: 22, 4: 14, 3: 8, 2: 4, 1: 2 };
   const RATING_KEYS = ['vo2Max', 'lactateThreshold', 'runningEconomy', 'stamina', 'speed', 'injuryResistance', 'hillAdaptation', 'confidence', 'consistency', 'mentalToughness', 'raceIQ', 'workEthic', 'leadership', 'academics'];
@@ -194,6 +197,7 @@
     const w = when || {};
     const lvl = inCollege(gs) ? 'college' : 'hs';
     if (w.level && w.level !== 'any' && w.level !== lvl) return false;
+    if (w.gender) { const me = runner(gs); if (!me || me.gender !== w.gender) return false; }
     if (w.weeks && (gs.week < w.weeks[0] || gs.week > w.weeks[1])) return false;
     if (w.minFame && s.fame < w.minFame) return false;
     if (w.nil && !nilEligible(gs)) return false; // NIL deals find only the elite
@@ -223,7 +227,10 @@
       const near = spot ? spot.board.filter((r) => !r.me && Math.abs(r.rank - spot.rank) <= 2) : [];
       vars.rival = near.length ? rng.choice(near).name : rng.choice(mates).fullName;
     }
-    if (!vars.partner) vars.partner = rng.choice(PARTNER_NAMES);
+    if (!vars.partner) {
+      const me = runner(gs);
+      vars.partner = rng.choice(me && me.gender === 'W' ? PARTNER_NAMES_M : PARTNER_NAMES);
+    }
     // NIL amounts for each choice, fixed when the dilemma arrives.
     vars.deals = (def.choices || []).map((c) => (c.fx && c.fx.nil ? dealAmount(gs, c.fx.nil) : null));
     return vars;
@@ -603,6 +610,11 @@
       present(gs, 'coach', meet.key, meet.variant || null, rng, meet.vars || null);
       return;
     }
+    // A stage a storyline no longer has (an older save) ends that storyline.
+    Object.entries(s.stories).forEach(([k, st]) => {
+      const def = storyDef(k);
+      if (!st.done && st.stage && !(def && def.stages[st.stage])) { st.done = true; st.stage = null; }
+    });
     const due = Object.entries(s.stories).find(([, st]) => !st.done && st.stage && st.at != null && st.at <= t);
     if (due) {
       present(gs, 'story', due[0], due[1].stage, rng, due[1].vars);

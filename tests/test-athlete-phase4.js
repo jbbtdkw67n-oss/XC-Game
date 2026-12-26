@@ -58,11 +58,18 @@ async function run() {
       dilemmas: AC.DILEMMAS.length, unique: new Set(AC.DILEMMAS.map((d) => d.key)).size,
       stories: AC.STORYLINES.length, multi, romance: !!AC.STORYLINES.find((s) => s.key === 'romance'),
       romanceStages: Object.keys((AC.STORYLINES.find((s) => s.key === 'romance') || { stages: {} }).stages),
+      // One romance per gender: men get 'romance', women 'romanceW' (a guy
+      // asks her out); turning them down ends it.
+      romanceGenders: ['romance', 'romanceW'].map((k) => (AC.STORYLINES.find((s) => s.key === k) || { when: {} }).when.gender),
+      romanceW: (() => { const r = AC.STORYLINES.find((s) => s.key === 'romanceW'); return !!r && /\bHe\b|\bhim\b/.test(r.stages.start.text); })(),
+      declineEnds: ['romance', 'romanceW'].every((k) => { const r = AC.STORYLINES.find((s) => s.key === k); const c = r && r.stages.start.choices.find((x) => /class/i.test(x.label)); return !!c && !c.next && !c.outcomes; }),
       hs: AC.DILEMMAS.filter((d) => d.when.level === 'hs').length, shop: AC.NIL_SHOP.length, bad
     };
   });
   ok(content.dilemmas === 40 && content.unique === 40, '40 distinct one-off dilemmas: ' + content.dilemmas);
-  ok(content.stories === 10 && content.multi === 10, '10 multi-week storylines: ' + content.stories);
+  ok(content.stories === 11 && content.multi === 11, '11 multi-week storylines: ' + content.stories);
+  ok(content.romanceGenders.join() === 'M,W' && content.romanceW, 'a separate romance storyline for each gender (a guy asks a female runner out): ' + JSON.stringify(content.romanceGenders));
+  ok(content.declineEnds, 'turning them down ends the romance storyline');
   ok(content.romance && ['start', 'date', 'official', 'future'].every((k) => content.romanceStages.includes(k)), 'a romance storyline from first meeting to summer plans: ' + content.romanceStages);
   ok(content.hs >= 4, 'some dilemmas are for high school');
   ok(content.shop >= 10, 'the NIL shop has things to buy');
@@ -268,6 +275,8 @@ async function run() {
     const rec = g.athleteCareer.recruiting;
     if (rec.nxn) rec.nxn.seen = true;
     if (rec.signed) rec.signed.seen = true;
+    // So are the senior season's milestones (the UI would have shown them).
+    X.engine.AthleteMilestones.markAllSeen(g);
     X.data.ATHLETE_CAREER.DILEMMA_RATE = 1; // a decision comes with the next week
     X.ui.state.game = g; X.ui.state.currentScreen = 'athlete';
     X.ui.renderShell();

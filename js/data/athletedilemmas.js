@@ -351,17 +351,13 @@
 
   /* ================= 10 multi-week storylines ================= */
   AC.STORYLINES = [
-    { key: 'romance', icon: '💕', title: 'Romance', weight: 1.2, when: { level: 'college', weeks: [2, 18] }, stages: {
+    // Romance comes in two storylines, one for each gender of runner.
+    { key: 'romance', icon: '💕', title: 'Romance', weight: 1.2, when: { level: 'college', weeks: [2, 18], gender: 'M' }, stages: {
       start: { title: 'A study partner', ignore: 1,
         text: 'Someone from your {major} class, {partner}, asks if you want to study together before the exam. They are funny, and you keep thinking about them.',
         choices: [
           { label: 'Say yes', hint: 'See where it goes', fx: { morale: 3, gpa: [0.1, 2], text: 'Three hours of "studying." Mostly talking.' }, next: ['date', 2] },
-          { label: 'Keep it about class', hint: 'Not now', fx: { gpa: [0.15, 2], text: 'You stayed focused. Maybe another time.' }, next: ['again', 6] }] },
-      again: { title: 'A second chance', ignore: 1,
-        text: 'You run into {partner} at a friend\'s party. They smile and say you still owe them a coffee.',
-        choices: [
-          { label: 'Get that coffee', hint: 'See where it goes', fx: { morale: 4, money: -10, text: 'Coffee turned into a two-hour walk.' }, next: ['date', 2] },
-          { label: 'Just friends', hint: 'Close the door', fx: { text: 'You stayed friends. It is probably for the best.' } }] },
+          { label: 'Keep it about class', hint: 'Ends it', fx: { gpa: [0.15, 2], text: 'You kept it about class. They got the message.' } }] },
       date: { title: 'The first date', ignore: 2,
         text: '{partner} asks you to dinner Friday. The team leaves early Saturday.',
         choices: [
@@ -389,6 +385,40 @@
             { p: 0.4, fx: { morale: -8, unflag: 'dating', text: 'By August it had faded out.' } }] },
           { label: 'End it kindly', hint: 'Sad, clean', fx: { morale: -6, unflag: 'dating', ratings: { mentalToughness: 1 }, text: 'A hard conversation, done with care.' } },
           { label: 'Spend the summer with them', hint: 'Morale up, training down', fx: { morale: 8, dev: [0.8, 6], flag: 'longTerm', text: 'A summer you will never forget. Your mileage log is thin.' } }] }
+    } },
+    { key: 'romanceW', icon: '💕', title: 'Romance', weight: 1.2, when: { level: 'college', weeks: [2, 18], gender: 'W' }, stages: {
+      start: { title: 'A study partner', ignore: 1,
+        text: 'A guy from your {major} class, {partner}, asks if you want to study together before the exam. He is funny, and you keep thinking about him.',
+        choices: [
+          { label: 'Say yes', hint: 'See where it goes', fx: { morale: 3, gpa: [0.1, 2], text: 'Three hours of "studying." Mostly talking.' }, next: ['date', 2] },
+          { label: 'Keep it about class', hint: 'Ends it', fx: { gpa: [0.15, 2], text: 'You kept it about class. He got the message.' } }] },
+      date: { title: 'The first date', ignore: 2,
+        text: '{partner} asks you out to dinner Friday. The team leaves early Saturday.',
+        choices: [
+          { label: 'Go and stay out late', hint: 'Romance, tired legs', fx: { morale: 6, fatigue: 5, money: -60, text: 'You closed the restaurant down.' }, next: ['official', 3] },
+          { label: 'Early dinner', hint: 'Both', fx: { morale: 4, money: -40, text: 'Dinner at six, home by nine. He thought it was cute.' }, next: ['official', 3] },
+          { label: 'Rain check', hint: 'Risky', fx: { morale: -2 }, outcomes: [
+            { p: 0.5, fx: { text: 'He understood. Next week, then.' }, next: ['official', 3] },
+            { p: 0.5, fx: { morale: -3, text: 'He stopped texting back.' } }] }] },
+      official: { title: 'Making it official', ignore: 1,
+        text: '{partner} wants to know what this is. Is he your boyfriend now?',
+        choices: [
+          { label: 'Make it official', hint: 'Happy, needs time', fx: { morale: 8, confidence: 2, flag: 'dating', text: 'You are officially a couple.' }, next: ['conflict', 4] },
+          { label: 'Keep it casual', hint: 'Freedom', fx: { morale: -2, text: 'He said okay, but he seemed hurt.' }, next: ['future', 6] }] },
+      conflict: { title: 'A birthday on race weekend', ignore: 2,
+        text: "{partner}'s birthday falls on the weekend of a big meet. He knows you can't be there, but he's disappointed.",
+        choices: [
+          { label: 'Plan a surprise for after', cost: 200, hint: '−$200, romance', fx: { money: -200, morale: 6, text: 'You came home with a cake and a reservation. He was speechless.' }, next: ['future', 5] },
+          { label: 'Ask to skip the trip', hint: 'Coach will not love it', fx: { buyIn: -8, morale: 4, text: "{coach} said no, and now you're in their doghouse." }, next: ['future', 5] },
+          { label: 'Video call between races', hint: 'Small gesture', fx: { morale: -1, text: 'It was sweet, but it was a phone screen.' }, next: ['future', 5] }] },
+      future: { title: 'Summer plans', ignore: 0,
+        text: '{partner} landed a summer internship across the country. What happens to you two?',
+        choices: [
+          { label: 'Try long distance', hint: 'Uncertain', fx: {}, outcomes: [
+            { p: 0.6, fx: { morale: 5, flag: 'longTerm', text: 'Daily calls and a visit in July. It is working.' } },
+            { p: 0.4, fx: { morale: -8, unflag: 'dating', text: 'By August it had faded out.' } }] },
+          { label: 'End it kindly', hint: 'Sad, clean', fx: { morale: -6, unflag: 'dating', ratings: { mentalToughness: 1 }, text: 'A hard conversation, done with care.' } },
+          { label: 'Spend the summer with him', hint: 'Morale up, training down', fx: { morale: 8, dev: [0.8, 6], flag: 'longTerm', text: 'A summer you will never forget. Your mileage log is thin.' } }] }
     } },
     { key: 'roommate', icon: '🛏️', title: 'The roommate', weight: 1, when: { level: 'college', weeks: [1, 8] }, stages: {
       start: { title: 'A messy roommate', ignore: 3,

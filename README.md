@@ -303,9 +303,9 @@ over weeks.
 
 ### Decisions
 
-- **50 situations.** 40 one-off dilemmas (parties before meets, exam weeks,
+- **51 situations.** 40 one-off dilemmas (parties before meets, exam weeks,
   spring break, sponsored posts, a sketchy supplement, captain elections,
-  car trouble, and more) and **10 multi-week storylines**. A few are for
+  car trouble, and more) and **11 multi-week storylines**. A few are for
   high school (homecoming, prom, senior skip day); the rest come in college.
   Some only appear once you're famous enough to get the offer.
 - **How they arrive.** About one decision every two to three weeks. It opens
@@ -325,7 +325,10 @@ over weeks.
 - **Storylines.** Each one runs once per career, in stages a few weeks
   apart, and what you choose decides the next stage:
   - **Romance:** a study partner, a first date, making it official, a
-    birthday on race weekend, and summer plans.
+    birthday on race weekend, and summer plans. There are two versions, one
+    per gender: a female runner is asked out by a guy (he/him throughout),
+    and a male runner's version keeps its own text. Turn them down at the
+    start ("Keep it about class") and the storyline ends.
   - **The roommate**, **the nagging pain** (tell the trainer, or hide it
     and risk a stress fracture), **the answer key** (an honor-code
     hearing), and **going viral** (a big brand deal, then the backlash).
