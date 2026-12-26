@@ -34,7 +34,7 @@ async function run() {
     const AC = window.XCD.data.ATHLETE_CAREER;
     const bad = [];
     const chk = (where, c) => {
-      const text = (c.fx && (c.fx.text || c.fx.portal)) || (c.outcomes && c.outcomes.length && c.outcomes.every((o) => o.fx && o.fx.text));
+      const text = (c.fx && (c.fx.text || c.fx.portal || c.fx.coach === 'brandAsk')) || (c.outcomes && c.outcomes.length && c.outcomes.every((o) => o.fx && o.fx.text));
       if (!text) bad.push(where + ': no result text');
       if (c.outcomes) {
         const p = c.outcomes.reduce((t, o) => t + o.p, 0);

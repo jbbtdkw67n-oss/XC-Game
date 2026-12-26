@@ -363,6 +363,11 @@ over weeks.
   you're on campus. Deals from dilemmas pay real dollars and grow with your
   fame. Once you reach 35 fame, brand deals pay every week. Spending,
   investments, jobs and gifts move the balance too.
+- **Brand conflicts.** Every program wears one apparel brand. When a rival
+  brand offers you a campaign, you can ask your coach to sign off (a strong
+  relationship and standing make a yes more likely), sign it anyway (the
+  money, with a chance you're caught: coach trust lost, or a week's
+  suspension), or turn it down.
 - **Fame and followers.** Fame (0–100) starts from your star rating. It grows
   with wins and podiums (more at championships), a big NXN or NCAA run, a
   social week, and viral moments, and it fades slowly. Higher fame means

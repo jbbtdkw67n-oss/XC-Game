@@ -262,6 +262,21 @@
       case 'skip': st.skipNext = true; lines.push('Resting at the next invitational'); return null;
       case 'follow': AW().setTraining(gs, 'follow'); lines.push('Training: follow the plan'); return null;
       case 'studyHall': AW().applyPreset(gs, 'student'); lines.push('Your week: Student First'); return null;
+      // A rival brand's deal: the coach signs off, or doesn't. Trust,
+      // standing and a blessing all help.
+      case 'brandAsk': {
+        const r = rel(gs);
+        const odds = Utils.clamp(0.1 + (r - 50) * 0.018 + st.standing * 0.01 + (blessed(gs) ? 0.1 : 0), 0.05, 0.85);
+        const rng = new window.XCD.core.SeededRNG((gs.seed + t * 53 + 11) >>> 0);
+        if (rng.bool(odds)) {
+          const amt = (vars && vars.deals && vars.deals.find((x) => x != null)) || (vars && vars.deal) || 0;
+          if (amt && Life()) { Life().addMoney(gs, amt, `NIL deal: ${(vars && vars.brand) || 'brand'}`); lines.push(`+${money(amt)} NIL`); }
+          setRel(gs, rel(gs) + 1); lines.push('Coach relationship +1');
+          return '{coach} called compliance and the {sponsor} rep, and signed off. The deal is yours.';
+        }
+        setRel(gs, rel(gs) - 1); lines.push('Coach relationship -1');
+        return '{coach} said no: the {sponsor} contract comes first.';
+      }
       case 'nil': {
         const d = raiseNil(gs);
         lines.push(d > 0 ? `NIL +${money(d)} a year (now ${money(nilNow(gs))})` : 'NIL maxed');

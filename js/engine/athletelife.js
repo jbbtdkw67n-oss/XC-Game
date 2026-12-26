@@ -226,6 +226,15 @@
     return gs.getRoster(a.schoolId, a.gender).filter((x) => x.id !== a.id);
   }
 
+  // A program's apparel brand: fixed for the school.
+  function teamSponsor(school) {
+    const list = AC().BRANDS;
+    if (!school) return list[0];
+    let h = 0;
+    String(school.id).split('').forEach((ch) => { h = (h * 31 + ch.charCodeAt(0)) >>> 0; });
+    return list[h % list.length];
+  }
+
   function makeVars(gs, def, rng, storyVars) {
     const vars = Object.assign({}, storyVars || {});
     const mates = teammates(gs);
@@ -251,8 +260,17 @@
       const me = runner(gs);
       vars.partner = rng.choice(me && me.gender === 'W' ? PARTNER_NAMES_M : PARTNER_NAMES);
     }
-    // NIL amounts for each choice, fixed when the dilemma arrives.
+    // The team's apparel brand, and a rival one.
+    if (!vars.sponsor) {
+      const me = runner(gs);
+      const mine = me && me.schoolId ? gs.getSchool(me.schoolId) : null;
+      vars.sponsor = teamSponsor(mine);
+      vars.brand = rng.choice(AC().BRANDS.filter((b) => b !== vars.sponsor));
+    }
+    // NIL amounts for each choice, fixed when the dilemma arrives; {deal}
+    // in the text is the first of them.
     vars.deals = (def.choices || []).map((c) => (c.fx && c.fx.nil ? dealAmount(gs, c.fx.nil) : null));
+    if (vars.deal == null) { const d = vars.deals.find((x) => x != null); if (d != null) vars.deal = d; }
     return vars;
   }
 
@@ -417,6 +435,9 @@
     const add = (list, text) => { if (text && !seen[text] && list.length < 3) { seen[text] = 1; list.push(text); } };
     const goal = def.choices[idx].fx && typeof def.choices[idx].fx.coach === 'string' && def.choices[idx].fx.coach.startsWith('goal:') ? GOAL_PC[def.choices[idx].fx.coach.slice(5)] : null;
     if (goal) { add(pros, goal[0]); add(cons, goal[1]); }
+    // A choice whose effect is a coach's call names its own pros and cons.
+    const own = def.choices[idx].pc;
+    if (own) { (own[0] || []).forEach((t) => add(pros, t)); (own[1] || []).forEach((t) => add(cons, t)); }
     mine.sure.forEach((d) => { if (d.sign > 0) add(pros, dimLabel(d.k, 1)); else if (d.sign < 0) add(cons, dimLabel(d.k, -1)); });
     let risky = false;
     if (mine.outs.length > 1) {
@@ -926,6 +947,7 @@
     state, active, processWeek, resolve, affordable, pendingView, storiesView, markShown,
     buy, shopStatus, summary, addMoney, dealAmount, prosCons, reputationView, onRaceResult, onMilestone, followers: followerCount, fameProfile, nilEligible,
     gradeMod, devMod, injMod, raceMult, summerMod, isSuspended,
+    teamSponsor,
     _present: present, _applyFx: applyFx, _fill: fill
   };
 })();

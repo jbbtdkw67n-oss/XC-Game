@@ -12,7 +12,8 @@
  *     week advances unanswered), when: { level: 'hs'|'college'|'any',
  *     weeks: [from, to], minFame, flag, noFlag, raced (a race this week),
  *     gender, final (only in your last season), notFinal (never in it) },
- *     choices: [{ label, hint, cost (money needed), fx, outcomes }] }
+ *     choices: [{ label, hint, cost (money needed), fx, outcomes,
+ *       pc: [[pros], [cons]] (named pros and cons, for a coach's call) }] }
  * A choice's fx (all optional):
  *   morale, confidence, fatigue, fame, bond (team bonds), buyIn (coach),
  *   money (dollars, + or −), nil (a base deal scaled by fame),
@@ -29,7 +30,8 @@
  * storyline's people (a breakup keeps the partner's name).
  *
  * Text tokens: {teammate} {rival} {partner} {school} {coach} {town}
- * {major} {otherSchool} (a bigger program) {deal} (a choice's scaled NIL amount). People are referred to as
+ * {major} {otherSchool} (a bigger program) {sponsor} (your team's apparel
+ * brand) {brand} (a rival brand) {deal} (a choice's scaled NIL amount). People are referred to as
  * "they" throughout.
  */
 (function () {
@@ -117,12 +119,18 @@
         { label: 'Post it', hint: '{deal}', fx: { morale: -2, nil: 300, fame: 1, text: 'Easy money. A few comments called you a sellout.' } },
         { label: 'Decline', hint: 'Authenticity', fx: { fame: 1, text: 'Your followers liked that you keep it real.' } }
       ] },
-    { key: 'shoe_rep', icon: '👟', title: 'Free shoes, wrong brand', weight: 1, ignore: 1,
-      when: { level: 'college', weeks: [1, 21], minFame: 34, nil: true },
-      text: "A rival shoe company sends you free racing spikes and offers {deal} to wear them in training. Your team's apparel deal is with a different brand.",
+    // A brand conflict: the team's apparel contract comes first, unless
+    // your coach signs off (the odds follow your relationship).
+    { key: 'shoe_rep', icon: '👟', title: 'A brand conflict', weight: 1.2, ignore: 2,
+      when: { level: 'college', weeks: [1, 21], minFame: 28, nil: true },
+      text: "{brand} wants you in a campaign for {deal}. {school} is a {sponsor} school, and the team contract says no rival brands without the coach's approval.",
       choices: [
-        { label: 'Take the deal quietly', hint: '{deal}, risky', fx: { nil: 1500, buyIn: -4, text: 'The money is nice. The equipment manager is not thrilled.' } },
-        { label: 'Wear the team brand', hint: 'Loyalty', fx: { buyIn: 3, text: 'You sent the box back with a polite note.' } }
+        { label: 'Ask {coach} to sign off', hint: 'Depends on your relationship', pc: [['The deal, if approved'], ['Coach may say no']], fx: { coach: 'brandAsk' } },
+        { label: 'Sign it anyway', hint: '{deal}, breaks the team contract', fx: { nil: 2500, rel: -4 }, outcomes: [
+          { p: 0.55, fx: { text: 'The money cleared, and nobody said a word. Yet.' } },
+          { p: 0.3, fx: { rel: -6, buyIn: -4, text: 'The equipment manager saw the post. {coach} made you take it down, and you are on thin ice.' } },
+          { p: 0.15, fx: { suspend: [1, 'breaking the team apparel contract'], fame: -3, bond: -2, text: '{sponsor} complained to the athletic director. You sit out a week.' } }] },
+        { label: 'Turn it down', hint: 'Loyalty', fx: { buyIn: 2, rel: 1, text: 'You told them you are a {sponsor} athlete. {coach} heard about it.' } }
       ] },
     { key: 'study_group', icon: '📚', title: 'The late-night study group', weight: 1, ignore: 1,
       when: { level: 'college', weeks: [3, 13] },
@@ -782,6 +790,9 @@
   // perk active. fx per week for perks: fatigue, morale; mods: gpa (grade
   // points), inj (risk mult), dev (development mult), race (time mult),
   // summer (summer development mult).
+  // Made-up apparel brands. Every program wears one (AthleteLife.teamSponsor).
+  AC.BRANDS = ['Stridewell', 'Apexa', 'Northline', 'Kestrel', 'Vela Athletics', 'Halcyon Run', 'Ridgeback', 'Tempo Labs'];
+
   AC.NIL_SHOP = [
     { key: 'spikes', icon: '👟', label: 'Carbon racing spikes', price: 350, duration: 'season', mods: { race: 0.997 }, desc: 'The latest super-spikes for race day: about 0.3% faster through nationals.' },
     { key: 'tutor', icon: '🧑‍🏫', label: 'Private tutor', price: 600, duration: 8, mods: { gpa: 0.3 }, desc: 'Twice-a-week sessions: +0.3 grade points a week for eight weeks.' },
