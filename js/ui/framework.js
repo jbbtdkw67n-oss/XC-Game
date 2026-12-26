@@ -886,6 +886,24 @@
     return !!(meet && meet.results && a && meet.results[a.gender]);
   };
 
+  // The card a click landed in, named by its title (and which card with that
+  // title it is), so a redraw can put the same card back in the same spot.
+  const ANCHOR_SEL = '.card, .fac-tile';
+  function anchorKey(card, container) {
+    const title = (card.querySelector('h2, h3, .card-title') || card).textContent.trim().slice(0, 80);
+    const same = [...container.querySelectorAll(ANCHOR_SEL)].filter((c) => (c.querySelector('h2, h3, .card-title') || c).textContent.trim().slice(0, 80) === title);
+    return { title, i: same.indexOf(card) };
+  }
+  function findAnchor(container, key) {
+    const same = [...container.querySelectorAll(ANCHOR_SEL)].filter((c) => (c.querySelector('h2, h3, .card-title') || c).textContent.trim().slice(0, 80) === key.title);
+    return same[key.i] || null;
+  }
+  document.addEventListener('click', (e) => {
+    const container = document.getElementById('screen-container');
+    const card = container && e.target && e.target.closest && container.contains(e.target) ? e.target.closest(ANCHOR_SEL) : null;
+    UI._clickAnchor = card ? { key: anchorKey(card, container), top: card.getBoundingClientRect().top, at: performance.now() } : null;
+  }, true);
+
   UI.renderShell = function () {
     // Drawn fresh now, so a pop-up still open has nothing stale behind it.
     if (!document.getElementById('active-modal')) UI._changedUnderModal = false;
@@ -1122,7 +1140,9 @@
     }
     container.innerHTML = '';
     const wrapper = document.createElement('div');
-    wrapper.className = 'screen';
+    // A redraw of the screen you're on (a purchase, an upgrade, a choice)
+    // skips the entrance slide: replaying it reads as the page jerking.
+    wrapper.className = keepScroll ? 'screen screen-redraw' : 'screen';
     container.appendChild(wrapper);
     // A screen that fails to draw never locks you out of the dynasty: it shows
     // what broke (so it can be reported and fixed) and every other screen,
@@ -1137,17 +1157,34 @@
           <div>Your dynasty is safe. Use the menu to open any other screen. Please send a screenshot of this card so it can be fixed.</div>
           <pre class="screen-error-detail">${Utils.escapeHtml((err && err.message) || String(err))}\n${Utils.escapeHtml(where)}</pre></div>`;
     }
+    // Keep the card you clicked exactly where it was on screen, even if
+    // content above it changed size (a bought item, a new perk card).
+    if (keepScroll && keepScroll.el) {
+      const anchor = UI._clickAnchor;
+      UI._clickAnchor = null;
+      if (anchor && performance.now() - anchor.at < 1500) {
+        const card = findAnchor(container, anchor.key);
+        if (card) {
+          container.scrollTop = keepScroll.el;
+          const delta = card.getBoundingClientRect().top - anchor.top;
+          if (Math.abs(delta) >= 1) { container.scrollTop += delta; keepScroll.el = container.scrollTop; }
+        }
+      }
+    }
     if (keepScroll && (keepScroll.el || keepScroll.win)) {
       const restore = () => {
         if (keepScroll.el && container.scrollTop !== keepScroll.el) container.scrollTop = keepScroll.el;
         if (keepScroll.win && window.scrollY !== keepScroll.win) window.scrollTo(0, keepScroll.win);
       };
       restore();
-      // Again once late content (charts, avatars) has laid out, unless the
-      // player has already scrolled somewhere else.
-      requestAnimationFrame(() => {
-        if (container.isConnected && container.scrollTop <= keepScroll.el) restore();
-      });
+      // Again once late content (charts, avatars, images) has laid out,
+      // unless the player has already scrolled somewhere else.
+      let moved = false;
+      const mark = () => { moved = true; };
+      ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach((ev) => container.addEventListener(ev, mark, { once: true, passive: true }));
+      const again = () => { if (!moved && container.isConnected) restore(); };
+      requestAnimationFrame(() => { again(); requestAnimationFrame(again); });
+      setTimeout(again, 150);
     }
 
     // First-season tutorial (Update 15): the intro story for a brand-new

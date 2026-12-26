@@ -47,6 +47,11 @@ Home Screen** — it installs as a full-screen, offline-capable app. See
   on. Fire back, train angry, or say nothing.
 - Each lands in some careers but not all, a few weeks apart.
 
+### Fixes
+- Buying something or spending an upgrade no longer makes the page jerk:
+  a redraw of the screen you're on skips the slide-in animation, and the
+  card you clicked stays exactly where it was on screen.
+
 ## Version 16.8 — Athlete Career: Pick Your Divisions, One Recruiting Board & Grades That Matter
 
 ### Recruiting at every level

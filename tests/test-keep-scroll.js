@@ -2,7 +2,9 @@
 // Verifies, through the real UI:
 //   - Athlete Career, Dynasty Points: scroll down, buy a rating point (the
 //     screen redraws the whole shell), and the page stays where it was, on
-//     desktop and on a phone
+//     desktop and on a phone: the clicked card doesn't move a pixel on
+//     screen, frame by frame, and the redraw skips the slide-in animation
+//   - The NIL shop: buying an item keeps the item's card in place
 //   - Advancing the week while on a scrolled screen keeps the place too
 //   - Going to a DIFFERENT screen still starts at the top
 //   - Coach mode: a same-screen redraw (UI.renderShell) keeps the place
@@ -52,10 +54,27 @@ async function athleteChecks(page, ok, label) {
     const c = document.getElementById('screen-container').getBoundingClientRect();
     return all.find((b) => { const r = b.getBoundingClientRect(); return r.top > c.top + 40 && r.bottom < Math.min(c.bottom, window.innerHeight) - 40; }) || all[all.length - 1];
   });
-  await btn.click();
-  await page.waitForTimeout(250);
+  // What you see: the card you clicked stays put on screen, frame by frame,
+  // and the redraw doesn't replay the screen's slide-in.
+  const seen = await btn.evaluate((b) => new Promise((res) => {
+    const cards = () => [...document.querySelectorAll('#screen-container .card')];
+    const i = cards().indexOf(b.closest('.card'));
+    const y0 = cards()[i].getBoundingClientRect().top;
+    b.click();
+    const shifts = [];
+    const t0 = performance.now();
+    const tick = () => {
+      const c = cards()[i];
+      if (c) shifts.push(Math.abs(c.getBoundingClientRect().top - y0));
+      if (performance.now() - t0 < 400) requestAnimationFrame(tick);
+      else res({ max: Math.round(Math.max(0, ...shifts)), anim: getComputedStyle(document.querySelector('#screen-container > .screen')).animationName });
+    };
+    requestAnimationFrame(tick);
+  }));
+  await page.waitForTimeout(100);
   const after = await where(page);
   ok(Math.abs(pos(after) - pos(before)) <= 4, `${label}: buying a point keeps the place (${pos(before)} → ${pos(after)})`);
+  ok(seen.max <= 1 && seen.anim === 'none', `${label}: nothing moves on screen when you buy (${JSON.stringify(seen)})`);
 
   // Advance the week on a scrolled screen.
   await closePopups(page);
@@ -75,6 +94,37 @@ async function athleteChecks(page, ok, label) {
   ok(pos(other) === 0, `${label}: a different screen starts at the top (${JSON.stringify(other)})`);
 }
 
+// The NIL shop: buying an item changes the cards around it (the item turns
+// "owned", an Active perks card appears), but the item's card stays put.
+async function shopCheck(page, ok, label) {
+  await page.evaluate(() => {
+    const X = window.XCD, g = X.ui.state.game;
+    X.engine.AthleteLife.state(g).wallet.balance = 99999;
+    X.ui.state.currentScreen = 'athlife'; X.ui.renderShell();
+  });
+  await page.waitForTimeout(300);
+  await closePopups(page);
+  const seen = await page.evaluate(() => new Promise((res) => {
+    const b = [...document.querySelectorAll('[data-buy]')][1];
+    if (!b) { res({ none: true }); return; }
+    b.scrollIntoView({ block: 'center' });
+    const card = b.closest('.card');
+    const title = card.querySelector('h2').textContent;
+    const y0 = card.getBoundingClientRect().top;
+    b.click();
+    const shifts = [];
+    const t0 = performance.now();
+    const tick = () => {
+      const c = [...document.querySelectorAll('#screen-container .card')].find((x) => (x.querySelector('h2') || {}).textContent === title);
+      if (c) shifts.push(Math.abs(c.getBoundingClientRect().top - y0));
+      if (performance.now() - t0 < 400) requestAnimationFrame(tick);
+      else res({ max: Math.round(Math.max(0, ...shifts)), n: shifts.length });
+    };
+    requestAnimationFrame(tick);
+  }));
+  ok(!seen.none && seen.n > 0 && seen.max <= 1, `${label}: buying in the NIL shop keeps the shop card in place (${JSON.stringify(seen)})`);
+}
+
 async function run() {
   const browser = await chromium.launch(launchOpts());
   const page = await browser.newPage({ viewport: { width: 1280, height: 700 } });
@@ -86,8 +136,10 @@ async function run() {
   await page.goto('file://' + require('path').resolve(__dirname, '../index.html'));
 
   await athleteChecks(page, ok, 'desktop');
+  await shopCheck(page, ok, 'desktop');
   await page.setViewportSize({ width: 390, height: 700 });
   await athleteChecks(page, ok, 'phone');
+  await shopCheck(page, ok, 'phone');
   await page.setViewportSize({ width: 1280, height: 700 });
 
   // Coach mode: a same-screen redraw keeps the place.

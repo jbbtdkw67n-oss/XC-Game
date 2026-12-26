@@ -42,10 +42,10 @@
     GRUDGE_REL: 18,             // coach relationship lost if a grudge coach ends up coaching you
     // Generational: the week windows and weekly chances.
     // Each lands in roughly two careers out of three to four out of five.
-    BAG_WEEKS: [4, 12], BAG_P: 0.15, BAG_CASH: 25000,
-    DOC_WEEKS: [2, 6], DOC_P: 0.2,
-    POD_WEEKS: [3, 15], POD_P: 0.1,
-    SHOW_WEEKS: [3, 17], SHOW_P: 0.2,     // needs two standing offers, before you commit
+    BAG_WEEKS: [4, 12], BAG_P: 0.25, BAG_CASH: 25000,
+    DOC_WEEKS: [2, 6], DOC_P: 0.3,
+    POD_WEEKS: [3, 15], POD_P: 0.15,
+    SHOW_WEEKS: [3, 17], SHOW_P: 0.3,     // needs two standing offers, before you commit
     LOSS_P: 0.7,                // a loss brings out the "overrated" crowd
     // The booster's cash in college: a yearly roll in weeks 3-12.
     PROBE_WEEKS: [3, 12],

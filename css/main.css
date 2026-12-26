@@ -192,6 +192,8 @@ button { font-family: inherit; }
 }
 
 .screen { animation: screen-in 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+/* Redrawing the screen you're on: no entrance motion, so nothing moves. */
+.screen.screen-redraw, .screen-redraw .tip-banner { animation: none; }
 @keyframes screen-in {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
