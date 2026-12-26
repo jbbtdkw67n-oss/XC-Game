@@ -408,6 +408,40 @@
     // The program level a runner at each star rating "belongs" at. A school
     // far below it knows it's a long shot and rarely reaches out.
     STAR_PRESTIGE: { 5: 84, 4: 72, 3: 58, 2: 46, 1: 36 },
+    // Recruiting Phase 2: each division measures a runner against its own
+    // level, so a 3★ is a real target for a strong DII or DIII program.
+    STAR_PRESTIGE_BY_DIV: {
+      DI: { 5: 84, 4: 72, 3: 58, 2: 46, 1: 36 },
+      DII: { 5: 66, 4: 60, 3: 52, 2: 44, 1: 36 },
+      DIII: { 5: 58, 4: 52, 3: 45, 2: 37, 1: 30 }
+    },
+    // Contacts across the fall from each division, by star rating. A
+    // division you leave out hands 60% of its share to the ones you kept
+    // (each capped at 3× its own share and the programs actually in range).
+    CONTACT_TARGET_BY_DIV: {
+      5: { DI: 32, DII: 1, DIII: 1 },
+      4: { DI: 21, DII: 5, DIII: 3 },
+      3: { DI: 12, DII: 7, DIII: 5 },
+      2: { DI: 4, DII: 9, DIII: 9 },
+      1: { DI: 1, DII: 6, DIII: 8 }
+    },
+    // Division I aid ceiling for low-star recruits (percent).
+    DI_LOW_STAR_CAP: { 1: 20, 2: 40 },
+    // Each week, a DII/DIII program that wants you (and you'd crack its top
+    // 7) may decide to offer after all.
+    LOWER_REOFFER_WANT: 55,
+    LOWER_REOFFER_P: 0.12,
+    LEFT_OUT_SHARE: 0.6,
+    QUOTA_CAP_MULT: 3,
+    LOWER_DIV_START_WEEK: 2,    // DII/DIII start calling in week 2 and keep a steady pace
+    // DIII academic aid: offer bands by score (standing × 0.5 + school
+    // academics × 0.3 + want × 0.2), in steps of 10%, at most 60%.
+    DIII_AID_BANDS: [[83, 60], [76, 50], [69, 40], [62, 30], [55, 20], [45, 10]],
+    DIII_AID_MAX: 60,
+    // DIII admissions pre-read: weeks 5-7, strong academic schools, a 3.0+.
+    PRE_READ_WEEKS: [5, 7],
+    PRE_READ_ACADEMICS: 75,
+    PRE_READ_GPA: 3.0,
     // Share of a program's NIL pool offered, by star rating [min, max].
     NIL_SHARE: { 5: [0.16, 0.34], 4: [0.06, 0.14], 3: [0.012, 0.04], 2: [0, 0.008], 1: [0, 0] }
   };

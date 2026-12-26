@@ -107,10 +107,15 @@ async function run() {
     AR.setTop5(g, saved);
     const offList = ids.find((sid) => !listed.includes(sid));
     const before = { on: st.schools[listed[2]].want, off: offList ? st.schools[offList].want : null };
+    // Each program reacts its own way (a left-off school may fight back),
+    // so compare the averages of listed and left-off schools.
+    const wants0 = Object.fromEntries(ids.map((sid) => [sid, st.schools[sid].want]));
     out.announced = AR.announceTop5(g);
     out.announceAgain = AR.announceTop5(g);
-    out.annOn = st.schools[listed[2]].want > before.on || before.on >= 90;
-    out.annOff = offList ? st.schools[offList].want < before.off || before.off === 0 : true;
+    const delta = (list) => (list.length ? list.reduce((t, sid) => t + st.schools[sid].want - wants0[sid], 0) / list.length : 0);
+    const offIds = ids.filter((sid) => !listed.includes(sid) && !(st.committedTo === sid));
+    out.annOn = delta(listed) > 0 || before.on >= 90;
+    out.annOff = offIds.length ? delta(offIds) < 0 : true;
     // Visits.
     const visitable = ids.filter((sid) => AR.canVisit(g, sid).ok);
     out.visitable = visitable.length;
@@ -222,7 +227,7 @@ async function run() {
   await dismiss();
   const nav = await page.$$eval('#sidebar [data-nav]', (els) => els.map((e) => e.dataset.nav));
   ok(nav.includes('athrecruit'), 'Recruitment is in the athlete nav: ' + nav);
-  ok(await page.$('.ac-offers'), 'Recruitment shows the offers table');
+  ok(await page.$('.ac-board #ac-programs tbody tr[data-row-id]'), 'Recruitment shows the programs board');
   await page.click('#t5-auto');
   ok((await page.$$('[data-t5-rm]')).length >= 3, 'auto-fill builds a top 5');
   await page.click('[data-t5-down="0"]');
@@ -230,7 +235,7 @@ async function run() {
   // Going public shows how each school reacted.
   ok(await page.$('#active-modal .rx-list'), 'announcing the top 5 shows the schools\' reactions');
   await page.click('#active-modal [data-modal-close]').catch(() => {});
-  await page.click('.ac-offers [data-pitch]');
+  await page.click('#ac-programs tbody tr[data-row-id] td:first-child');
   await page.waitForSelector('.ac-pitch-head');
   ok(await page.$('.ac-offer-box'), 'the pitch shows the offer');
   await page.click('#p-visit');

@@ -65,9 +65,10 @@
     const committed = st.committedTo && game.getSchool(st.committedTo);
     const signed = st.signed && game.getSchool(st.signed.schoolId);
     const hold = window.XCD.engine.AthleteCareer.blockingDecision(game);
-    const offers = AR().offers(game);
-    const contacts = AR().contacts(game);
-    const liveCount = offers.filter((o) => !o.s.pulled).length;
+    const progs = AR().programs(game);
+    const liveOffers = progs.filter((x) => x.s.offer && !x.s.pulled);
+    const best = liveOffers[0];
+    const byDiv = AR().targets(game).map((d) => `${divShort(d)} ${progs.filter((x) => (x.school.division || 'DI') === d).length}`).join(' · ');
     const R = ACD().RECRUITING;
 
     const status = signed
@@ -79,23 +80,25 @@
       ${hold ? `<div class="card ac-hold" id="ac-hold-${esc(hold.key)}"><h2>✋ ${esc(hold.title)}</h2><div>${esc(hold.body)}</div>
         ${hold.choices ? `<div class="ac-hold-choices">${hold.choices.map((c) => `<button class="btn ${c.key === 'open' ? 'primary' : ''}" data-divprompt="${c.key}"><b>${esc(c.label)}</b><span class="ac-note">${esc(c.desc)}</span></button>`).join('')}</div>` : ''}</div>` : ''}
       <div class="grid cols-4" style="margin-bottom:16px;">
-        <div class="stat-tile"><div class="label">Status</div><div class="value" style="font-size:15px;">${status}</div><div class="sub">${st.decommits ? `${st.decommits} decommitment${st.decommits === 1 ? '' : 's'}` : 'your choice, your timing'}</div></div>
+        <div class="stat-tile"><div class="label">Status</div><div class="value" style="font-size:15px;">${status}</div><div class="sub">${!committed && !signed && best ? `best: ${esc(best.tier.label)}, ${esc(best.school.name)}` : st.decommits ? `${st.decommits} decommitment${st.decommits === 1 ? '' : 's'}` : 'your choice, your timing'}</div></div>
         <div class="stat-tile"><div class="label">Signing Day</div><div class="value">${signed ? 'Done' : weeksLeft > 0 ? `${weeksLeft} wk${weeksLeft === 1 ? '' : 's'}` : 'This week'}</div><div class="sub">Week ${SW}</div></div>
-        <div class="stat-tile"><div class="label">Offers</div><div class="value">${liveCount}</div><div class="sub">${contacts.length} more program${contacts.length === 1 ? '' : 's'} interested</div></div>
+        <div class="stat-tile" id="ac-tile-programs"><div class="label">Programs</div><div class="value">${liveOffers.length} <span style="font-size:13px; font-weight:500;">offer${liveOffers.length === 1 ? '' : 's'}</span></div><div class="sub">${progs.length} recruiting · ${byDiv}</div></div>
         <div class="stat-tile"><div class="label">Official Visits</div><div class="value">${st.visitsUsed} / ${R.MAX_VISITS}</div><div class="sub">${st.visitWeek === game.week ? 'one this week: done' : 'one per week'}</div></div>
       </div>
-      ${divisionsBar(game, st, live)}
       ${nxnCard(game, st)}
       ${top5Card(game, st, rec, live)}
-      ${offersCard(game, st, rec, offers, live)}
-      ${contactsCard(game, st, rec, contacts, live)}
+      ${programsCard(game, st, live)}
       ${historyCard(game, st)}`;
 
     wire(container, game, st);
+    // The board wires its own clicks (it redraws when sorted), so it mounts
+    // after wire() has bound everything else.
+    mountBoard(container, game, st, rec, live);
   }
 
-  // Which divisions recruit you: tap one to add or drop it.
-  function divisionsBar(game, st, live) {
+  // Which divisions recruit you: tap one to add or drop it. The chips sit
+  // in the board's header row.
+  function divisionsChips(game, st, live) {
     const on = AR().targets(game);
     const committed = st.committedTo && game.getSchool(st.committedTo);
     const chips = ACD().DIVISIONS.map((d) => {
@@ -107,9 +110,10 @@
         : isOn ? `Stop hearing from ${P.label} programs` : `Open your recruitment to ${P.label}`;
       return `<button class="soft-chip ac-div-chip ${isOn ? 'on' : 'off'}" data-divtoggle="${d}" aria-pressed="${isOn}" ${!live || locked ? 'disabled' : ''} title="${esc(tip)}">${isOn ? '✓' : '+'} ${divShort(d)}</button>`;
     }).join('');
-    return `<div class="card ac-div-bar"><div class="card-title"><h2>🎯 Divisions</h2>
-      <div class="chip-row">${chips}</div></div>
-      <div class="ac-note">${on.length === 3 ? 'Every division can recruit you.' : `Only ${on.map((d) => ACD().DIVISION_PITCH[d].label).join(' and ')} programs recruit you.`}${live ? ' Add a division and its programs start calling next week.' : ''}</div></div>`;
+    return `<div class="chip-row ac-div-bar" aria-label="Divisions recruiting you"><span class="ac-note">🎯 Divisions</span>${chips}</div>`;
+  }
+  function divisionsNote(on, live) {
+    return `Only ${on.map((d) => ACD().DIVISION_PITCH[d].label).join(' and ')} programs recruit you.${live ? ' Add a division and its programs start calling next week.' : ''}`;
   }
 
   function toggleDivision(game, d) {
@@ -165,10 +169,6 @@
       <div>${Utils.ordinal(n.place)} of ${n.field} in ${esc(n.time)}${n.gap ? ` (${n.gap}s behind the winner)` : ''}. <button class="btn small" id="nxn-results">Results</button></div></div>`;
   }
 
-  function offerSummary(o) {
-    if (!o) return '<span style="color:var(--text-faint);">No offer yet</span>';
-    return `${esc(o.scholarship.label)}${o.nil ? ` · <b>${money(o.nil)}</b> NIL` : ''}`;
-  }
 
   function top5Card(game, st, rec, live) {
     const rows = st.top5.map((sid, i) => {
@@ -177,11 +177,12 @@
       if (!school || !s) return '';
       const fit = AR().fitFor(game, school, rec, s).score;
       const intr = AR().interestLabel(s.want);
+      const tier = AR().offerTier(game, sid);
       return `<tr>
         <td class="num">${i + 1}</td>
         <td class="col-grow clickable" data-pitch="${sid}">${schoolCell(school)}${st.committedTo === sid ? ' <span class="soft-chip">🤝 Committed</span>' : ''}</td>
         <td>${divShort(school.division || 'DI')}</td>
-        <td>${offerSummary(s.offer && !s.pulled ? s.offer : null)}</td>
+        <td>${offerPill(tier)}${tier.nil ? ` <span class="ac-note">${money(tier.nil)} NIL</span>` : ''}</td>
         <td class="num">${fitBadge(fit)}</td>
         <td>${intr.icon} ${intr.label}</td>
         <td>${s.visit ? `<b>${s.visit.grade}</b>` : '—'}</td>
@@ -204,71 +205,123 @@
         ${rows ? `<div class="table-wrap"><table class="data">
           <thead><tr><th class="num">#</th><th class="col-grow">School</th><th>Div</th><th>Offer</th><th class="num">Your fit</th><th>Their interest</th><th>Visit</th><th></th></tr></thead>
           <tbody>${rows}</tbody></table></div>`
-        : '<div style="color:var(--text-dim);">Add schools from your offers and interested programs below. Schools on your list recruit you harder and offer sooner; from Week 8, schools left off it start to move on.</div>'}
+        : '<div style="color:var(--text-dim);">Add schools from the programs recruiting you below. Schools on your list recruit you harder and offer sooner; from Week 8, schools left off it start to move on.</div>'}
       </div>`;
   }
 
-  function offersCard(game, st, rec, offers, live) {
+  /* ---------------- the board: every program recruiting you ---------------- */
+  const DIV_ORDER = { DI: 0, DII: 1, DIII: 2 };
+
+  // The offer as a colored pill (tone from AthleteRecruiting.offerTier).
+  function offerPill(t, big) {
+    if (t.key === 'pulled') return `<span class="offer-pill t-bad${big ? ' big' : ''}"><s>${esc(t.prev)}</s></span>`;
+    return `<span class="offer-pill t-${t.tone}${big ? ' big' : ''}">${esc(t.label)}</span>`;
+  }
+  // What the offer means for the school bill (Phase 5 adds the bill itself).
+  function billLine(game, school, t) {
     const D = window.XCD.data;
-    const rows = offers.map(({ sid, s, school }) => {
-      const o = s.offer;
-      const spot = AR().projectedSpot(game, school, rec);
-      const role = ACD().depthRole(spot);
-      const fit = AR().fitFor(game, school, rec, s).score;
-      const pulled = !!s.pulled;
-      const canV = AR().canVisit(game, sid);
-      return `<tr class="${pulled ? 'ac-pulled' : ''}">
-        <td class="col-grow clickable" data-pitch="${sid}">${schoolCell(school)}${st.committedTo === sid ? ' <span class="soft-chip">🤝</span>' : rxTag(s)}${pulled ? `<div class="ac-note">Pulled Week ${s.pulled.week}: ${esc(s.pulled.reason)}</div>` : ''}</td>
-        <td>${divShort(o.division)}</td>
-        <td>${esc(o.scholarship.label)}</td>
-        <td class="num">${money(o.nil)}</td>
-        <td title="${esc(role.desc)}">#${spot} · ${esc(role.label)}</td>
-        <td>${philoLabel(D.TRAINING_PHILOSOPHIES, o.trainingPhilosophy)}<div class="ac-note">${philoLabel(D.RACE_PHILOSOPHIES, o.racePhilosophy)}</div></td>
-        <td>${teamLine(game, school, rec.gender)}</td>
-        <td class="num">${o.distance.toLocaleString()} mi</td>
-        <td class="num">${fitBadge(fit)}</td>
-        <td class="ac-row-ctl">${!pulled && live ? `
-          ${st.top5.includes(sid) ? '' : `<button class="btn small" data-t5-add="${sid}" ${st.top5.length >= ACD().RECRUITING.TOP5_SIZE ? 'disabled' : ''}>+ Top 5</button>`}
-          ${canV.ok ? `<button class="btn small" data-visit="${sid}">🛫 Visit</button>` : ''}
-          ${st.committedTo === sid ? '' : `<button class="btn small primary" data-commit="${sid}">Commit</button>`}` : ''}</td>
-      </tr>`;
-    }).join('');
-    return `
-      <div class="card">
-        <div class="card-title"><h2>🎓 Offers</h2><span class="ac-note">Click a school for the full pitch.</span></div>
-        ${rows ? `<div class="table-wrap"><table class="data ac-offers">
-          <thead><tr><th class="col-grow">School</th><th>Div</th><th>Scholarship</th><th class="num">NIL / yr</th><th>Depth chart</th><th>Philosophy</th><th>Team</th><th class="num">From home</th><th class="num">Your fit</th><th></th></tr></thead>
-          <tbody>${rows}</tbody></table></div>`
-        : '<div style="color:var(--text-dim);">No offers yet. Programs reach out first, then offer. Strong races, a top-10 list and official visits speed it up.</div>'}
-      </div>`;
+    if (!D.semesterBill || !['full', 'pct', 'pwo', 'roster'].includes(t.key)) return '';
+    const aid = t.key === 'full' ? 100 : t.key === 'pct' ? parseInt(t.label, 10) : t.key === 'roster' ? (parseInt(t.short.replace(/\D/g, ''), 10) || 0) : 0;
+    if (aid >= 100) return '<div class="ac-note">School paid in full</div>';
+    const pay = Math.round(D.semesterBill(school) * (1 - aid / 100));
+    return `<div class="ac-note">You pay ${money(pay)} / semester</div>`;
+  }
+  // On the board a roster spot's academic aid sits on its own line, so the
+  // pill stays short.
+  function boardPill(t) {
+    if (t.key !== 'roster' || t.label === 'Roster spot') return offerPill(t);
+    return `${offerPill(Object.assign({}, t, { label: 'Roster spot' }))}<div class="ac-note">+ ${esc(t.label.split('· ')[1])}</div>`;
+  }
+  function offerCell(game, x) {
+    const t = x.tier;
+    if (t.key === 'pulled') return `${offerPill(t)}<div class="ac-note">Pulled Wk ${t.week}: ${esc(t.reason)}</div>`;
+    const ch = t.change ? `<div class="offer-change ${t.change.up ? 'up' : 'down'}">${t.change.up ? '↑' : '↓'} from ${esc(t.change.from.replace(' scholarship', ''))} (Wk ${t.change.week})</div>` : '';
+    return `${boardPill(t)}${t.nil ? `<div class="ac-note"><b>${money(t.nil)}</b> NIL / yr</div>` : ''}${billLine(game, x.school, t)}${ch}`;
+  }
+  function schoolTags(st, x) {
+    const n = st.top5.indexOf(x.sid);
+    return `${st.committedTo === x.sid ? ' <span class="soft-chip">🤝 Committed</span>' : ''}${n >= 0 ? ` <span class="soft-chip" title="On your Top 5">#${n + 1}</span>` : ''}${rxTag(x.s)}`;
+  }
+  function boardActions(game, st, x, live) {
+    if (!live || x.s.pulled) return '';
+    const canV = AR().canVisit(game, x.sid);
+    return `${st.top5.includes(x.sid) ? '' : `<button class="btn small" data-t5-add="${x.sid}" title="Add to your Top 5" ${st.top5.length >= ACD().RECRUITING.TOP5_SIZE ? 'disabled' : ''}>+<span class="ac-btn-word"> Top</span> 5</button>`}
+      ${canV.ok ? `<button class="btn small" data-visit="${x.sid}" title="Take an official visit">🛫<span class="ac-btn-word"> Visit</span></button>` : ''}
+      ${x.s.offer && st.committedTo !== x.sid ? `<button class="btn small primary" data-commit="${x.sid}">Commit</button>` : ''}`;
   }
 
-  function contactsCard(game, st, rec, contacts, live) {
-    if (!contacts.length) return '';
-    const rows = contacts.map(({ sid, s, school }) => {
-      const intr = AR().interestLabel(s.want);
-      const fit = AR().fitFor(game, school, rec, s).score;
-      const spot = AR().projectedSpot(game, school, rec);
-      const canV = AR().canVisit(game, sid);
-      return `<tr>
-        <td class="col-grow clickable" data-pitch="${sid}">${schoolCell(school)}</td>
-        <td>${divShort(school.division || 'DI')}</td>
-        <td>${intr.icon} ${intr.label}${s.planOffer ? ' <span class="ac-note">· offer likely</span>' : ''}</td>
-        <td title="${esc(ACD().depthRole(spot).desc)}">#${spot}</td>
-        <td>${teamLine(game, school, rec.gender)}</td>
-        <td class="num">${fitBadge(fit)}</td>
-        <td class="ac-row-ctl">${live ? `
-          ${st.top5.includes(sid) ? '' : `<button class="btn small" data-t5-add="${sid}" ${st.top5.length >= ACD().RECRUITING.TOP5_SIZE ? 'disabled' : ''}>+ Top 5</button>`}
-          ${canV.ok ? `<button class="btn small" data-visit="${sid}">🛫 Visit</button>` : ''}` : ''}</td>
-      </tr>`;
-    }).join('');
-    return `
-      <div class="card">
-        <div class="card-title"><h2>👀 Interested Programs</h2><span class="ac-note">Recruiting you, no offer yet.</span></div>
-        <div class="table-wrap"><table class="data">
-          <thead><tr><th class="col-grow">School</th><th>Div</th><th>Their interest</th><th>Proj. spot</th><th>Team</th><th class="num">Your fit</th><th></th></tr></thead>
-          <tbody>${rows}</tbody></table></div>
-      </div>`;
+  function programsCard(game, st, live) {
+    const view = UI.state.athRecruitView || (UI.state.athRecruitView = { filter: 'all', sort: 'offer', dir: 'desc' });
+    const all = AR().programs(game);
+    const on = AR().targets(game);
+    const count = (f) => all.filter(f).length;
+    const chips = [['all', `All (${all.length})`], ['offers', `Offers (${count((x) => x.s.offer && !x.s.pulled)})`]]
+      .concat(on.map((d) => [d, `${divShort(d)} (${count((x) => (x.school.division || 'DI') === d)})`]));
+    if (!chips.some(([k]) => k === view.filter)) view.filter = 'all';
+    return `<div class="card ac-board">
+      <div class="card-title"><h2>🎓 Programs Recruiting You</h2>${divisionsChips(game, st, live)}</div>
+      <div class="ac-note">Every school recruiting you. Click a school for the full pitch.${on.length < 3 ? ` ${divisionsNote(on, live)}` : ''}</div>
+      <div class="chip-row ac-board-filters" role="tablist">${chips.map(([k, l]) => `<button class="soft-chip ac-filter ${view.filter === k ? 'on' : ''}" data-board-filter="${k}" aria-pressed="${view.filter === k}">${esc(l)}</button>`).join('')}</div>
+      <div id="ac-programs"></div>
+    </div>`;
+  }
+
+  function boardRows(game, view) {
+    const all = AR().programs(game).map((x) => Object.assign(x, { id: x.sid }));
+    return all.filter((x) => view.filter === 'all' ? true : view.filter === 'offers' ? (x.s.offer && !x.s.pulled) : (x.school.division || 'DI') === view.filter);
+  }
+
+  function mountBoard(container, game, st, rec, live) {
+    const host = container.querySelector('#ac-programs');
+    if (!host) return;
+    const D = window.XCD.data;
+    const view = UI.state.athRecruitView;
+    const on = AR().targets(game);
+    const empty = `No programs yet. Programs reach out first, then offer. Strong races, a Top 5 and official visits speed it up.${on.length < 3 ? ` Only ${on.map(divShort).join(' and ')} ${on.length === 1 ? 'is' : 'are'} open. Open more divisions to hear from more programs.` : ''}`;
+    const cols = [
+      { key: 'school', label: 'School', grow: true, sortValue: (x) => x.school.name, render: (x) => `${schoolCell(x.school)}${schoolTags(st, x)}` },
+      { key: 'div', label: 'Div', sortValue: (x) => DIV_ORDER[x.school.division || 'DI'], render: (x) => divShort(x.school.division || 'DI') },
+      { key: 'offer', label: 'Offer', numeric: true, align: 'left', sortValue: (x) => x.tier.rank * 1000 + x.fit, render: (x) => `<div class="ac-offer-cell">${offerCell(game, x)}</div>` },
+      { key: 'interest', label: 'Interest', numeric: true, align: 'left', sortValue: (x) => x.s.want, render: (x) => { const i = AR().interestLabel(x.s.want); return `${i.icon} ${i.label}`; } },
+      { key: 'spot', label: 'Depth', numeric: true, align: 'left', sortValue: (x) => -AR().projectedSpot(game, x.school, rec), render: (x) => { const sp = AR().projectedSpot(game, x.school, rec); const r = ACD().depthRole(sp); return `<span title="${esc(r.desc)}"><b>#${sp}</b><div class="ac-note">${esc(r.label)}</div></span>`; } },
+      { key: 'philo', label: 'Philosophy', sortValue: () => 0, render: (x) => { const c = game.getCoach(x.school.coachId); return `<div class="ac-philo">${philoLabel(D.TRAINING_PHILOSOPHIES, (c && c.trainingPhilosophy) || 'balanced')}<div class="ac-note">${philoLabel(D.RACE_PHILOSOPHIES, (c && c.racePhilosophy) || 'even')}</div></div>`; } },
+      { key: 'team', label: 'Team', numeric: true, align: 'left', sortValue: (x) => x.school.prestige, render: (x) => teamLine(game, x.school, rec.gender) },
+      { key: 'dist', label: 'Miles', numeric: true, sortValue: (x) => -(x.s.offer ? x.s.offer.distance : AR().pitch(game, x.sid).distance), render: (x) => `${(x.s.offer ? x.s.offer.distance : AR().pitch(game, x.sid).distance).toLocaleString()} mi` },
+      { key: 'fit', label: 'Fit', numeric: true, sortValue: (x) => x.fit, render: (x) => fitBadge(x.fit) },
+      { key: 'act', label: '', sortValue: () => 0, render: (x) => `<span class="ac-row-ctl">${boardActions(game, st, x, live)}</span>` }
+    ];
+    const card = (x) => {
+      const i = AR().interestLabel(x.s.want);
+      const sp = AR().projectedSpot(game, x.school, rec);
+      return `<div class="ac-bcard-head">${schoolCell(x.school)} <span class="ac-note">${divShort(x.school.division || 'DI')}</span>${schoolTags(st, x)}</div>
+        <div class="ac-bcard-offer">${offerCell(game, x)}</div>
+        <div class="ac-note">${i.icon} ${i.label} · #${sp} · fit ${fitBadge(x.fit)}</div>
+        <div class="ac-row-ctl">${boardActions(game, st, x, live)}</div>`;
+    };
+    const table = UI.renderSortableTable(host, {
+      columns: cols, rows: boardRows(game, view), defaultSort: view.sort, defaultDir: view.dir,
+      mobileCard: card, cardsOnDesktop: false, emptyMessage: empty,
+      pinBottom: (x) => x.tier.key === 'pulled', rowClass: (x) => (x.tier.key === 'pulled' ? 'ac-pulled' : ''),
+      onSort: (k, d) => { view.sort = k; view.dir = d; }
+    });
+    // One listener on the board's host survives every redraw (sorting).
+    host.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (btn) {
+        if (btn.dataset.t5Add) { AR().setTop5(game, AR().state(game).top5.concat([btn.dataset.t5Add])); save(game); rerender(); }
+        else if (btn.dataset.visit) UI.openOfficialVisit(game, btn.dataset.visit);
+        else if (btn.dataset.commit) confirmCommit(game, btn.dataset.commit);
+        return;
+      }
+      if (e.target.closest('input, select, a, th')) return;
+      const row = e.target.closest('[data-row-id]');
+      if (row) UI.openSchoolPitch(game, row.dataset.rowId);
+    });
+    container.querySelectorAll('[data-board-filter]').forEach((b) => b.addEventListener('click', () => {
+      view.filter = b.dataset.boardFilter;
+      container.querySelectorAll('[data-board-filter]').forEach((x) => { const onNow = x === b; x.classList.toggle('on', onNow); x.setAttribute('aria-pressed', String(onNow)); });
+      table.setRows(boardRows(game, view));
+    }));
   }
 
   function historyCard(game, st) {
@@ -281,6 +334,7 @@
         offer: `🎓 Offer from ${name}`, pulled: `🚫 ${name} pulled its offer`, visit: `🛫 Official visit to ${name} (${h.grade || ''})`,
         commit: `🤝 Committed to ${name}`, decommit: `💔 Decommitted from ${name}`, top5: '📣 Announced your top 5', top10: '📣 Announced your top list',
         declined: `🙅 Declined ${name}'s offer`,
+        preRead: `📨 ${name}: admissions pre-read, you're likely in`,
         divisions: `🎯 ${[...(h.added || []).map((d) => `Opened ${divShort(d)}`), ...(h.removed || []).map((d) => `Dropped ${divShort(d)}`)].join(', ')}`
       }[h.type] || h.type;
     };
@@ -372,7 +426,7 @@
     UI.showModal(`
       <h2>🤝 Commit to ${esc(school.name)}?</h2>
       <div class="ac-offer-box">
-        <div><b>${esc(o.scholarship.label)}</b>${o.nil ? ` · ${money(o.nil)} NIL a year` : ''}</div>
+        <div>${offerPill(AR().offerTier(game, sid), true)}${o.nil ? ` · ${money(o.nil)} NIL a year` : ''}</div>
         <div>Projected #${o.spot} · ${esc(ACD().depthRole(o.spot).label)} · ${o.distance.toLocaleString()} miles from home</div>
       </div>
       <p class="ac-note" style="margin:10px 0;">${flipping
@@ -418,6 +472,41 @@
   }
 
   /* ---------------- the school pitch ---------------- */
+  // The pitch's Offer block: the pill, NIL, what DIII aid is, the offer's
+  // history and what could move it.
+  function offerBlock(game, sid, p) {
+    const D = window.XCD.data;
+    const { school, s } = p;
+    const t = AR().offerTier(game, sid);
+    const o = s && s.offer;
+    const div = school.division || 'DI';
+    const f = s ? AR().rxFactors(game, sid) : null;
+    const hint = (() => {
+      if (!f || !AR().active(game) || t.key === 'pulled' || t.key === 'full') return '';
+      const why = [];
+      if (f.spot <= 3) why.push(`They need you (#${f.spot} on their depth chart)`);
+      else if (f.spot <= 7) why.push(`You'd be in their top 7 (#${f.spot})`);
+      else why.push(`You'd start deep on their depth chart (#${f.spot})`);
+      if (div !== 'DIII') why.push(f.money >= 0.5 ? 'have money to spend' : 'run a tight budget');
+      const moves = [];
+      if (!s.visit) moves.push('an official visit');
+      if (!AR().state(game).top5.includes(sid)) moves.push('a Top 5 spot');
+      if (div === 'DIII') moves.push('better grades');
+      return `${why.join(' and ')}.${moves.length ? ` ${moves.join(' or ').replace(/^./, (c) => c.toUpperCase())} could ${o ? 'move this up' : 'bring an offer'}.` : ''}`;
+    })();
+    const history = (s && s.offerHistory) || [];
+    const nilLine = o && !s.pulled ? (o.nil ? ` · <b>${money(o.nil)}</b> NIL a year` : D.divisionFor(school).nil ? ' · no NIL' : ' · no NIL at this level') : '';
+    return `<div class="ac-offer-box ${t.key === 'pulled' ? 'ac-pulled' : ''}" id="pitch-offer">
+      <div class="wizard-summary-title">Offer</div>
+      <div>${offerPill(t, true)}${nilLine}${o && o.nilRaised ? ' <span class="soft-chip">raised on your visit</span>' : ''}</div>
+      ${t.key === 'pulled' ? `<div class="ac-note">Pulled Week ${t.week}: ${esc(t.reason)}</div>` : ''}
+      ${!o ? `<div>${s && s.planOffer ? 'The staff is close to offering.' : 'They\'re recruiting you but haven\'t offered.'}</div>` : `<div>${esc(p.role.desc)}</div>`}
+      ${o && div === 'DIII' ? '<div class="ac-note">DIII schools can\'t give athletic scholarships; this is merit aid your coach pushed for. It follows your grades.</div>' : ''}
+      ${history.length > 1 ? `<div class="ac-offer-history">${history.map((h) => `<div class="ac-note">Wk ${h.week}: ${esc(h.label)}${h.nil ? ` · ${money(h.nil)} NIL` : ''}</div>`).join('')}</div>` : o ? `<div class="ac-note">Offered Week ${o.week}</div>` : ''}
+      ${hint ? `<div class="ac-note ac-offer-hint">💡 ${esc(hint)}</div>` : ''}
+    </div>`;
+  }
+
   UI.openSchoolPitch = function (game, sid) {
     const D = window.XCD.data;
     const p = AR().pitch(game, sid);
@@ -463,12 +552,7 @@
         <div class="stat-tile"><div class="label">Your fit</div><div class="value">${fitBadge(p.fit.score)}</div><div class="sub">by your priorities</div></div>
         <div class="stat-tile"><div class="label">Their interest</div><div class="value" style="font-size:15px;">${p.interest ? `${p.interest.icon} ${p.interest.label}` : '—'}</div><div class="sub">${s && s.visit ? `visit grade ${s.visit.grade}` : 'no visit yet'}</div></div>
       </div>
-      ${o ? `<div class="ac-offer-box ${s.pulled ? 'ac-pulled' : ''}">
-        <div class="wizard-summary-title">${s.pulled ? 'Offer pulled' : 'The offer'}</div>
-        <div><b>${esc(o.scholarship.label)}</b>${o.nil ? ` · <b>${money(o.nil)}</b> NIL a year` : D.divisionFor(school).nil ? ' · no NIL' : ' · no NIL at this level'}${o.nilRaised ? ' <span class="soft-chip">raised on your visit</span>' : ''}</div>
-        <div>${esc(p.role.desc)}</div>
-        <div class="ac-note">Offered Week ${o.week}${s.pulled ? ` · pulled Week ${s.pulled.week}: ${esc(s.pulled.reason)}` : ''}</div>
-      </div>` : `<div class="ac-offer-box"><div class="wizard-summary-title">No offer yet</div><div>${s && s.planOffer ? 'The staff is close to offering.' : 'They\'re recruiting you but haven\'t offered.'}</div></div>`}
+      ${offerBlock(game, sid, p)}
       ${s && p.why.length ? `<div class="wizard-summary-box" style="margin-top:10px;"><div class="wizard-summary-title">Why they want you</div>${p.why.map((w) => `<div>• ${esc(w)}</div>`).join('')}</div>` : ''}
       <div class="grid cols-2" style="margin-top:10px;">
         <div class="wizard-summary-box">
@@ -589,7 +673,7 @@
       <div class="ac-popup-hero">${school ? UI.kitSwatch(school, 64) : '✍️'}</div>
       <h2 style="text-align:center;">Signing Day</h2>
       <div class="ac-popup-big">You signed with ${esc(school ? school.name : 'your school')}!</div>
-      ${c ? `<div class="ac-offer-box" style="text-align:center;"><b>${esc(c.scholarship.label)}</b>${c.nil ? ` · ${money(c.nil)} NIL a year` : ''}<div class="ac-note">Projected #${c.spot} · ${esc(ACD().depthRole(c.spot).label)}</div></div>` : ''}
+      ${c ? `<div class="ac-offer-box" style="text-align:center;"><b>${esc(AR().offerLabel(c))}</b>${c.nil ? ` · ${money(c.nil)} NIL a year` : ''}<div class="ac-note">Projected #${c.spot} · ${esc(ACD().depthRole(c.spot).label)}</div></div>` : ''}
       <p class="ac-note" style="margin-top:10px; text-align:center;">You enroll as a freshman next season with five seasons of eligibility.</p>
       <button class="btn primary" data-modal-close style="width:100%; margin-top:8px;">Let's go</button>`);
   }

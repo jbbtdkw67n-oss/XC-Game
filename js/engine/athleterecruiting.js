@@ -103,10 +103,19 @@
 
   // How realistic you are for them, both ways: a program far below your
   // level knows a star won't come, and a power far above it rarely spends a
-  // call on a runner it doesn't need.
-  function realism(school, rec) {
-    const gap = (R().STAR_PRESTIGE[rec.starRating] || 50) - school.prestige;
-    if (gap >= 0) return gap > 28 ? 0.12 : gap > 18 ? 0.35 : gap > 10 ? 0.7 : 1;
+  // call on a runner it doesn't need. Each division measures you against its
+  // own level. A DII/DIII program that knows you want its level (you left
+  // Division I out) mostly drops the long-shot worry.
+  function realism(gs, school, rec) {
+    const div = divOf(school);
+    const table = (R().STAR_PRESTIGE_BY_DIV || {})[div] || R().STAR_PRESTIGE;
+    const gap = (table[rec.starRating] || 50) - school.prestige;
+    if (gap >= 0) {
+      const base = gap > 28 ? 0.12 : gap > 18 ? 0.35 : gap > 10 ? 0.7 : 1;
+      if (div === 'DI' || base >= 1 || !inTarget(gs, school)) return base;
+      const lift = targets(gs).includes('DI') ? 0.3 : 0.75;
+      return Math.max(0.4, base + (1 - base) * lift);
+    }
     const over = -gap;
     return over > 30 ? 0.06 : over > 20 ? 0.2 : over > 12 ? 0.5 : 1;
   }
@@ -165,14 +174,94 @@
   }
 
   /* ---------------- offers ---------------- */
-  function scholarshipFor(school, rec, spot, rng) {
+  // The runner's academic standing, 0-100: the GPA this school year (2.0 →
+  // 20, 3.0 → 55, 4.0 → 95), blended with the Academics rating until enough
+  // grades are in. Posted term grades count in full.
+  function gpaScore(gpa) {
+    if (gpa == null) return null;
+    if (gpa <= 2) return Utils.clamp(gpa * 10, 0, 20);
+    if (gpa <= 3) return 20 + (gpa - 2) * 35;
+    return Utils.clamp(55 + (gpa - 3) * 40, 0, 100);
+  }
+  function academicStanding(gs, person) {
+    const rating = (person && person.academics) ?? 55;
+    const AW = window.XCD.engine.AthleteWeek;
+    let sum = null;
+    try { sum = AW && AW.academicsSummary ? AW.academicsSummary(gs) : null; } catch (e) { sum = null; }
+    if (!sum) return rating;
+    const L = AW.state(gs);
+    const posted = (sum.history || []).filter((h) => h.level === sum.level && h.y === gs.year).slice(-1)[0];
+    if (posted) return gpaScore(posted.gpa);
+    const n = (L && L.academics && L.academics.term && L.academics.term.n) || 0;
+    const g = gpaScore(sum.current ?? sum.cumulative);
+    if (g == null) return rating;
+    const wg = Utils.clamp(0.3 + n * 0.08, 0.3, 0.9);
+    return g * wg + rating * (1 - wg);
+  }
+
+  // DIII academic aid in steps of 10%, 0-60.
+  function aidFor(gs, school, person, want, rng) {
+    const score = academicStanding(gs, person) * 0.5 + (school.academics || 50) * 0.3 + (want || 50) * 0.2;
+    const band = (R().DIII_AID_BANDS.find(([min]) => score >= min) || [0, 0])[1];
+    const jitter = rng ? rng.int(-1, 1) * 10 : 0;
+    return band ? Utils.clamp(band + jitter, 0, R().DIII_AID_MAX) : 0;
+  }
+  function rosterSpot(aidPct) {
+    return { type: 'roster', pct: 0, aidPct: aidPct || 0, aidKind: 'academic', label: aidPct ? `Roster spot · ${aidPct}% academic aid` : 'Roster spot' };
+  }
+
+  /* ---------------- offer tiers: the one source of offer labels ---------------- */
+  // What a scholarship object is worth, in the board's terms. Older saves'
+  // labels ("Roster spot (no athletic aid)") read the same way as new ones.
+  function tierOfScholarship(sch) {
+    const x = sch || {};
+    if (x.type === 'scholarship' && (x.pct || 0) >= 100) return { key: 'full', label: 'Full scholarship', short: 'Full', rank: 1000, tone: 'gold' };
+    if (x.type === 'scholarship' && x.pct > 0) return { key: 'pct', label: `${x.pct}% scholarship`, short: `${x.pct}%`, rank: 100 + x.pct, tone: x.pct >= 60 ? 'good' : 'ok' };
+    if (x.type === 'roster') {
+      const aid = x.aidPct || 0;
+      return { key: 'roster', label: aid ? `Roster spot · ${aid}% academic aid` : 'Roster spot', short: aid ? `Roster+${aid}%` : 'Roster', rank: 80 + aid / 10, tone: aid >= 30 ? 'good' : 'ok' };
+    }
+    return { key: 'pwo', label: 'Preferred walk-on', short: 'PWO', rank: 80, tone: 'ok' };
+  }
+  // The label for an offer's aid (signing news, contracts, pop-ups).
+  function offerLabel(offer) { return offer ? tierOfScholarship(offer.scholarship).label : 'No offer'; }
+
+  // Each offer keeps a short history of what it was worth (made, raised,
+  // cut), for the board's ↑ / ↓ and the pitch.
+  function noteOffer(gs, s) {
+    if (!s || !s.offer) return;
+    const t = tierOfScholarship(s.offer.scholarship);
+    const h = s.offerHistory || (s.offerHistory = []);
+    const last = h[h.length - 1];
+    if (last && last.label === t.label && last.nil === (s.offer.nil || 0)) return;
+    h.push({ week: gs.week, label: t.label, rank: t.rank, nil: s.offer.nil || 0 });
+    if (h.length > 6) h.splice(0, h.length - 6);
+  }
+
+  /*
+   * The aid in an offer, by division, for recruits and transfers alike
+   * (js/engine/athleteportal.js uses it too). opts: { spot, want, stars,
+   * person, rng }.
+   *   DI   full model: full rides for elite top-3 runners, partials below
+   *   DII  partial: rarely a full ride for a top-2 runner at a strong DII
+   *        program, 50-80% for a top 3, 30-60% top 7, 10-30% top 10
+   *   DIII no athletic aid: a roster spot, plus academic aid
+   */
+  function scholarshipFor(gs, school, opts) {
+    const { spot, rng } = opts;
+    const want = opts.want ?? 60;
     const model = D.divisionFor(school).scholarshipModel;
-    if (model === 'none') return { type: 'roster', pct: 0, label: 'Roster spot (no athletic aid)' };
+    if (model === 'none') return rosterSpot(aidFor(gs, school, opts.person, want, rng));
     let pct;
     if (model === 'full') {
-      pct = spot <= 3 && rec.starRating >= 4 ? 100 : spot <= 5 ? rng.int(6, 9) * 10 : spot <= 7 ? rng.int(4, 7) * 10 : spot <= 10 ? rng.int(2, 4) * 10 : 0;
+      pct = spot <= 3 && (opts.stars || 3) >= 4 ? 100 : spot <= 5 ? rng.int(6, 9) * 10 : spot <= 7 ? rng.int(4, 7) * 10 : spot <= 10 ? rng.int(2, 4) * 10 : 0;
+      // A low-star recruit is a Division I project: small money at most.
+      const cap = (R().DI_LOW_STAR_CAP || {})[opts.stars];
+      if (cap != null) pct = Math.min(pct, cap);
+    } else if (spot <= 2 && school.prestige >= 55 && want >= 80 && rng.bool(0.25)) {
+      pct = 100;
     } else {
-      pct = spot <= 3 ? rng.int(6, 8) * 10 : spot <= 7 ? rng.int(4, 6) * 10 : spot <= 10 ? rng.int(2, 3) * 10 : 0;
+      pct = spot <= 2 ? rng.int(6, 9) * 10 : spot <= 3 ? rng.int(5, 8) * 10 : spot <= 7 ? rng.int(3, 6) * 10 : spot <= 10 ? rng.int(1, 3) * 10 : 0;
     }
     if (!pct) return { type: 'walkon', pct: 0, label: 'Preferred walk-on' };
     return { type: 'scholarship', pct, label: pct >= 100 ? 'Full scholarship' : `${pct}% scholarship` };
@@ -204,9 +293,10 @@
     const coach = gs.getCoach(school.coachId);
     const row = (gs.rankings && gs.rankings[rec.gender] || []).find((r) => r.schoolId === sid);
     const forceWalkOn = why === 'fallback';
+    const want = Math.max(s.want, w.want);
     const schol = forceWalkOn
-      ? (D.divisionFor(school).scholarshipModel === 'none' ? { type: 'roster', pct: 0, label: 'Roster spot (no athletic aid)' } : { type: 'walkon', pct: 0, label: 'Preferred walk-on' })
-      : scholarshipFor(school, rec, w.spot, rng);
+      ? (D.divisionFor(school).scholarshipModel === 'none' ? rosterSpot(aidFor(gs, school, rec, want, rng)) : { type: 'walkon', pct: 0, label: 'Preferred walk-on' })
+      : scholarshipFor(gs, school, { spot: w.spot, want, stars: rec.starRating, person: rec, rng });
     s.offer = {
       week: gs.week,
       year: gs.year,
@@ -222,6 +312,8 @@
       division: divOf(school)
     };
     s.planOffer = null;
+    s.offerHistory = [];
+    noteOffer(gs, s);
     s.want = Math.max(s.want, 60);
     const ist = rec.getSchoolState(sid, true);
     ist.offered = true;
@@ -230,7 +322,7 @@
     const money = s.offer.nil ? ` and $${s.offer.nil.toLocaleString()} in NIL` : '';
     Events().emit(gs, 'athlete:offer', {
       schoolId: sid, school: school.name, division: divOf(school),
-      scholarship: s.offer.scholarship.label, nil: s.offer.nil, money,
+      scholarship: offerLabel(s.offer), nil: s.offer.nil, money,
       onVisit: why === 'visit'
     });
     if (rec.starRating >= 4 || school.prestige >= 80) {
@@ -275,30 +367,90 @@
     ist.relationship = Math.max(ist.relationship || 0, 8);
     // Will they offer? Programs that need you offer quickly; long shots
     // sometimes take the swing anyway.
-    const real = realism(school, rec);
-    const p = Utils.clamp((w.want - 48) / 38, 0.03, 0.9) * (real < 0.5 ? 0.5 : 1);
+    const real = realism(gs, school, rec);
+    const lower = divOf(school) !== 'DI';
+    // Lower divisions offer readily to a runner who'd crack their top 7.
+    const boost = !lower ? 0 : w.spot <= 3 ? 0.25 : w.spot <= 7 ? 0.15 : 0;
+    const p = Math.min(0.9, Utils.clamp((w.want - 48) / 38, 0.03, 0.9) * (real < 0.5 ? 0.5 : 1) + boost);
     if (rng.bool(p)) {
-      const delay = Math.round((100 - w.want) / 16) + rng.int(0, 2);
+      const delay = lower && w.want >= 70
+        ? Math.round((100 - w.want) / 20) + rng.int(0, 1)
+        : Math.round((100 - w.want) / 16) + rng.int(0, 2);
       s.planOffer = Math.min(D.RECRUITING.SIGNING_WEEK - 1, gs.week + Math.max(1, delay));
     }
     return s;
   }
 
   /* ---------------- the weekly tick ---------------- */
-  function contactsThisWeek(gs, rec, rng) {
-    const st = state(gs);
-    if (!st.plan) {
-      const target = R().CONTACT_TARGET[rec.starRating] || 10;
-      st.plan = { target: Math.round(target * (0.85 + rng.next() * 0.3)), extra: 0 };
+  // Regional divisions recruit near home; a good runner gets called from
+  // farther away.
+  function geoWeight(school, rec, dist) {
+    if (D.divisionFor(school).recruitingScope !== 'regional') return dist > 1500 ? 0.75 : 1;
+    const g = dist < 400 ? 1 : dist < 700 ? 0.7 : dist < 1100 ? 0.35 : 0.12;
+    return Math.min(1, g + (rec.starRating >= 3 && dist >= 400 ? 0.15 : 0));
+  }
+
+  // Programs in a division that would plausibly call: want ≥ 30, in range.
+  function plausiblePool(gs, rec, div) {
+    let n = 0;
+    for (const school of Object.values(gs.world.schools)) {
+      if (divOf(school) !== div) continue;
+      if (geoWeight(school, rec, distanceFor(rec, school)) < 0.35) continue;
+      if (wantFor(gs, school, rec).want >= 30) n++;
     }
+    return n;
+  }
+
+  // How many programs from each targeted division reach out across the
+  // fall. A left-out division hands most of its share to the ones you kept.
+  function quotas(gs, rec, rng) {
+    const T = R().CONTACT_TARGET_BY_DIV[rec.starRating] || R().CONTACT_TARGET_BY_DIV[3];
+    const on = targets(gs);
+    const off = AC().DIVISIONS.filter((d) => !on.includes(d));
+    const moved = R().LEFT_OUT_SHARE * off.reduce((t, d) => t + T[d], 0);
+    const base = on.reduce((t, d) => t + T[d], 0);
+    const out = {};
+    on.forEach((d) => {
+      const share = base ? T[d] / base : 1 / on.length;
+      let q = T[d] + moved * share;
+      if (off.length) q = Math.min(q, Math.max(T[d], T[d] * R().QUOTA_CAP_MULT), Math.max(T[d], plausiblePool(gs, rec, d)));
+      out[d] = Math.max(0, Math.round(q * (0.85 + rng.next() * 0.3)));
+    });
+    return out;
+  }
+
+  // The contact plan. Saves from before per-division quotas carried one
+  // total: split it by the table's ratios.
+  function plan(gs, rec, rng) {
+    const st = state(gs);
+    if (st.plan && st.plan.byDiv) return st.plan;
+    if (st.plan && st.plan.target != null) {
+      const T = R().CONTACT_TARGET_BY_DIV[rec.starRating] || R().CONTACT_TARGET_BY_DIV[3];
+      const on = targets(gs);
+      const sum = on.reduce((t, d) => t + T[d], 0) || 1;
+      const byDiv = {};
+      on.forEach((d) => { byDiv[d] = Math.round(st.plan.target * T[d] / sum); });
+      st.plan = { byDiv, catchUp: st.plan.catchUp || null };
+      return st.plan;
+    }
+    st.plan = Object.assign(st.plan || {}, { byDiv: quotas(gs, rec, rng) });
+    return st.plan;
+  }
+
+  function contactsThisWeek(gs, rec, rng, div) {
+    const st = state(gs);
+    const P = plan(gs, rec, rng);
     const wk = gs.week;
     if (wk > 13) return 0;
-    const made = Object.keys(st.schools).length;
-    const left = Math.max(0, st.plan.target + st.plan.extra - made);
+    const lower = div !== 'DI';
+    if (lower && wk < R().LOWER_DIV_START_WEEK) return 0;
+    const made = Object.keys(st.schools).filter((sid) => { const sc = gs.getSchool(sid); return sc && divOf(sc) === div; }).length;
+    const left = Math.max(0, (P.byDiv[div] || 0) - made);
     if (!left) return 0;
-    // Big programs move early on top recruits; small programs come late.
+    // Big programs move early on top recruits and small ones come late;
+    // DII and DIII keep a steady pace all fall.
     const early = rec.starRating >= 4 ? 1.45 : rec.starRating <= 2 ? 0.6 : 1;
-    const w = wk <= 6 ? early : 2 - early;
+    const w = lower ? 1 : wk <= 6 ? early : 2 - early;
     const weeksLeft = 14 - wk;
     const expect = left / weeksLeft * w;
     return Math.min(left, Math.floor(expect) + (rng.bool(expect % 1) ? 1 : 0));
@@ -313,10 +465,9 @@
       const w = wantFor(gs, school, rec);
       if (w.want < 30) continue;
       const dist = distanceFor(rec, school);
-      const regional = D.divisionFor(school).recruitingScope === 'regional';
-      const geo = regional ? (dist > 700 ? 0.15 : dist > 400 ? 0.5 : 1) : (dist > 1500 ? 0.75 : 1);
+      const geo = geoWeight(school, rec, dist);
       // A school near home always has a chance to shoot its shot.
-      const real = Math.max(realism(school, rec), dist < 150 ? 0.4 : 0);
+      const real = Math.max(realism(gs, school, rec), dist < 150 ? 0.4 : 0);
       const weight = Math.pow(w.want / 100, 2.2) * real * geo;
       if (weight > 0.002) cand.push({ school, weight });
     }
@@ -360,12 +511,17 @@
 
     syncFromEngine(gs, rec, rng);
 
+    aidReview(gs, rec);
+    preReads(gs, rec);
+
     // NXN fallout lands the week after the race.
     if (st.nxn && st.nxn.place && !st.nxn.applied) applyNxnFallout(gs, rec, rng);
 
     // New programs reach out.
-    const n = contactsThisWeek(gs, rec, rng);
-    if (n) pickContacts(gs, rec, n, rng).forEach((sid) => addContact(gs, sid, rng, 'contact'));
+    targets(gs).forEach((div) => {
+      const n = contactsThisWeek(gs, rec, rng, div);
+      if (n) pickContacts(gs, rec, n, rng, (s) => divOf(s) === div).forEach((sid) => addContact(gs, sid, rng, 'contact'));
+    });
     catchUp(gs, rec, rng);
 
     const top = st.top5;
@@ -389,6 +545,12 @@
         s.want = Math.max(0, s.want - 2.5);
         if (s.offer && s.want < 38 && rng.bool(0.25)) pullOffer(gs, sid, 'moved on to other targets');
         if (s.planOffer && s.want < 45) s.planOffer = null;
+      }
+      // DII and DIII staffs keep working a runner they need: one who'd crack
+      // their top 7 can still earn an offer as the fall goes on.
+      if (!committed && !s.offer && !s.planOffer && week <= 13 && s.want >= R().LOWER_REOFFER_WANT && rng.bool(R().LOWER_REOFFER_P)) {
+        const sc = gs.getSchool(sid);
+        if (sc && divOf(sc) !== 'DI' && projectedSpot(gs, sc, rec) <= 7) s.planOffer = week + rng.int(1, 2);
       }
       if (!s.offer && s.planOffer && week >= s.planOffer) makeOffer(gs, sid, rng, 'plan');
     }
@@ -418,6 +580,54 @@
   function liveOffers(gs) {
     const st = state(gs);
     return Object.keys(st.schools).filter((sid) => st.schools[sid].offer && !st.schools[sid].pulled);
+  }
+
+  // DIII admissions pre-read (weeks 5-7): strong academic schools tell a
+  // runner with a 3.0 or better that they're likely in, and invite a visit.
+  function preReads(gs, rec) {
+    const [from, to] = R().PRE_READ_WEEKS;
+    if (gs.week < from || gs.week > to) return;
+    const AW = window.XCD.engine.AthleteWeek;
+    let sum = null;
+    try { sum = AW && AW.academicsSummary ? AW.academicsSummary(gs) : null; } catch (e) { sum = null; }
+    const gpa = sum ? (sum.current ?? sum.cumulative) : null;
+    if (gpa == null || gpa < R().PRE_READ_GPA) return;
+    const st = state(gs);
+    Object.entries(st.schools).forEach(([sid, s]) => {
+      const school = gs.getSchool(sid);
+      if (!school || divOf(school) !== 'DIII' || s.preRead || s.pulled || (school.academics || 0) < R().PRE_READ_ACADEMICS) return;
+      s.preRead = { week: gs.week, gpa };
+      s.want = Math.min(99, s.want + 6);
+      st.history.push({ week: gs.week, type: 'preRead', sid });
+      Events().emit(gs, 'athlete:preRead', { schoolId: sid, school: school.name });
+    });
+  }
+
+  // Senior-fall grades post: each live DIII offer moves its academic aid
+  // one step (10%) toward what the new GPA earns.
+  function aidReview(gs, rec) {
+    const st = state(gs);
+    if (st.aidReviewed === gs.year) return;
+    const AW = window.XCD.engine.AthleteWeek;
+    let sum = null;
+    try { sum = AW && AW.academicsSummary ? AW.academicsSummary(gs) : null; } catch (e) { sum = null; }
+    const row = sum && (sum.history || []).find((h) => h.level === 'hs' && h.term === 'fall' && h.y === gs.year);
+    if (!row) return;
+    st.aidReviewed = gs.year;
+    const lines = [];
+    liveOffers(gs).forEach((sid) => {
+      const school = gs.getSchool(sid);
+      const o = st.schools[sid].offer;
+      if (!school || D.divisionFor(school).scholarshipModel !== 'none') return;
+      const cur = o.scholarship.aidPct || 0;
+      const target = aidFor(gs, school, rec, st.schools[sid].want, null);
+      const next = target > cur ? Math.min(R().DIII_AID_MAX, cur + 10) : target < cur ? cur - 10 : cur;
+      if (next === cur) return;
+      o.scholarship = rosterSpot(next);
+      noteOffer(gs, st.schools[sid]);
+      lines.push(`${school.name} ${next > cur ? 'raises' : 'lowers'} your academic aid to ${next}%.`);
+    });
+    if (lines.length) Events().emit(gs, 'athlete:aidReview', { gpa: row.gpa.toFixed(2), lines });
   }
 
   function fallbackOffer(gs, sid, rng) {
@@ -483,11 +693,14 @@
     const cu = st.plan && st.plan.catchUp;
     if (!cu || gs.week < cu.week) return;
     st.plan.catchUp = null;
-    const target = R().CONTACT_TARGET[rec.starRating] || 10;
-    const n = Math.max(2, Math.round(target * 0.3 * cu.divs.length));
-    const got = pickContacts(gs, rec, n, rng, (s) => cu.divs.includes(divOf(s)));
-    got.forEach((sid) => addContact(gs, sid, rng, 'catchup'));
-    st.plan.extra = (st.plan.extra || 0) + got.length;
+    // The fall so far, all at once: the share of the new quota the weeks
+    // already gone would have brought (at least two calls).
+    const P = plan(gs, rec, rng);
+    const gone = Utils.clamp((gs.week - 1) / 13, 0, 1);
+    cu.divs.forEach((div) => {
+      const n = Math.max(2, Math.round((P.byDiv[div] || 0) * gone));
+      pickContacts(gs, rec, n, rng, (s) => divOf(s) === div).forEach((sid) => addContact(gs, sid, rng, 'catchup'));
+    });
   }
 
   /*
@@ -516,6 +729,8 @@
     const added = next.filter((d) => !cur.includes(d));
     const removed = cur.filter((d) => !next.includes(d));
     if (!added.length && !removed.length) return { ok: true, added, removed, declined: [] };
+    // The contact quotas are re-planned for the new list next week.
+    if (st.plan) delete st.plan.byDiv;
     const ac = gs.athleteCareer;
     ac.spec = ac.spec || {};
     ac.spec.targetDivisions = next;
@@ -536,7 +751,7 @@
     st.top5 = st.top5.filter((sid) => st.schools[sid]);
     declined.forEach((sid) => st.history.push({ week: gs.week, type: 'declined', sid }));
     if (added.length) {
-      st.plan = st.plan || { target: R().CONTACT_TARGET[(rec && rec.starRating) || 3] || 10, extra: 0 };
+      st.plan = st.plan || {};
       const prev = (st.plan.catchUp && st.plan.catchUp.divs) || [];
       st.plan.catchUp = { divs: AC().DIVISIONS.filter((d) => added.includes(d) || prev.includes(d)), week: gs.week };
     }
@@ -639,6 +854,7 @@
       o.nil = Math.max(0, Math.round(old * (dir > 0 ? 1.12 + rng.next() * 0.15 : 0.7 + rng.next() * 0.15) / 250) * 250);
       if (o.nil !== old) lines.push(`NIL $${old.toLocaleString()} → $${o.nil.toLocaleString()}`);
     }
+    if (lines.length) noteOffer(gs, s);
     return lines.length ? lines.join(', ') : null;
   }
 
@@ -679,6 +895,7 @@
           s.want = Math.min(99, s.want + 5);
         } else if (pick === 'offer') {
           makeOffer(gs, sid, rng, 'top5');
+          s.want = Math.min(99, s.want + 5);
           out.push(logReaction(gs, 'top5', sid, 'offer', `${name} answers your list with an offer.`));
         } else if (pick === 'push') {
           s.want = Math.min(99, s.want + 8);
@@ -831,7 +1048,11 @@
     if (gs.week >= D.RECRUITING.SIGNING_WEEK) return { ok: false, why: 'Visits are over: it\'s Signing Day.' };
     if (st.visitsUsed >= R().MAX_VISITS) return { ok: false, why: `You've used all ${R().MAX_VISITS} official visits.` };
     if (st.visitWeek === gs.week) return { ok: false, why: 'One official visit per week.' };
-    if (!s.offer && s.want < 50) return { ok: false, why: 'They haven\'t invited you yet. Offers and strong interest come with visit invites.' };
+    // DII and DIII staffs invite a little sooner, and a DIII pre-read
+    // comes with an invitation.
+    const school = gs.getSchool(sid);
+    const lower = school && divOf(school) !== 'DI';
+    if (!s.offer && !s.preRead && s.want < (lower ? 45 : 50)) return { ok: false, why: 'They haven\'t invited you yet. Offers and strong interest come with visit invites.' };
     return { ok: true };
   }
 
@@ -957,7 +1178,7 @@
     // An offer on the spot after a great weekend.
     if (!s.offer && s.want >= 58 && feel >= 55 && rng.bool(0.65)) {
       makeOffer(gs, sid, rng, 'visit');
-      result.effects.push(`Before you leave, the coach offers you: ${s.offer.scholarship.label}${s.offer.nil ? ` and $${s.offer.nil.toLocaleString()} in NIL` : ''}.`);
+      result.effects.push(`Before you leave, the coach offers you: ${offerLabel(s.offer)}${s.offer.nil ? ` and $${s.offer.nil.toLocaleString()} in NIL` : ''}.`);
       result.offered = true;
     } else if (!s.offer && !s.planOffer && s.want >= 55) {
       s.planOffer = gs.week + rng.int(1, 3);
@@ -1059,21 +1280,48 @@
       : { key: 'cool', label: 'Cooling', icon: '🧊' };
   }
 
-  function offers(gs) {
+  /*
+   * offerTier(gs, sid): where a program stands with you, in one place:
+   *   { key: full | pct | pwo | roster | likely | none | pulled,
+   *     label, short, rank (sort key), tone (gold | good | ok | muted | bad),
+   *     nil (DI only), change: { from, to, week, up } | null,
+   *     prev (the label a pulled offer had), reason (why it was pulled) }
+   */
+  function offerTier(gs, sid) {
     const st = state(gs);
-    return Object.keys(st.schools).filter((sid) => st.schools[sid].offer)
-      .map((sid) => ({ sid, s: st.schools[sid], school: gs.getSchool(sid) }))
-      .filter((x) => x.school)
-      .sort((a, b) => (a.s.pulled ? 1 : 0) - (b.s.pulled ? 1 : 0) || b.school.prestige - a.school.prestige);
+    const s = st && st.schools[sid];
+    const none = { key: 'none', label: 'No offer', short: '—', rank: 0, tone: 'muted', nil: 0, change: null };
+    if (!s) return none;
+    if (s.offer && s.pulled) {
+      return { key: 'pulled', label: 'Offer pulled', short: 'Pulled', rank: -10, tone: 'bad', nil: 0, change: null,
+        prev: tierOfScholarship(s.offer.scholarship).label, reason: s.pulled.reason || '', week: s.pulled.week };
+    }
+    if (s.offer) {
+      const t = tierOfScholarship(s.offer.scholarship);
+      const h = s.offerHistory || [];
+      const a = h[h.length - 2], b = h[h.length - 1];
+      const change = a && b && a.label !== b.label ? { from: a.label, to: b.label, week: b.week, up: b.rank > a.rank } : null;
+      const school = gs.getSchool(sid);
+      return Object.assign(t, { nil: school && divOf(school) === 'DI' ? (s.offer.nil || 0) : 0, change });
+    }
+    if (s.planOffer) return { key: 'likely', label: 'Offer likely', short: 'Likely', rank: 20, tone: 'muted', nil: 0, change: null };
+    return none;
   }
 
-  function contacts(gs) {
+  // Every program recruiting you, best offer first, then your fit.
+  function programs(gs) {
     const st = state(gs);
-    return Object.keys(st.schools).filter((sid) => !st.schools[sid].offer)
+    const rec = runner(gs);
+    return Object.keys(st.schools)
       .map((sid) => ({ sid, s: st.schools[sid], school: gs.getSchool(sid) }))
       .filter((x) => x.school)
-      .sort((a, b) => b.s.want - a.s.want);
+      .map((x) => Object.assign(x, { tier: offerTier(gs, x.sid), fit: rec ? fitFor(gs, x.school, rec, x.s).score : 0 }))
+      .sort((a, b) => b.tier.rank - a.tier.rank || b.fit - a.fit);
   }
+
+  function offers(gs) { return programs(gs).filter((x) => x.s.offer); }
+
+  function contacts(gs) { return programs(gs).filter((x) => !x.s.offer).sort((a, b) => b.s.want - a.s.want); }
 
   /* ---------------- Nike Cross Nationals ---------------- */
   // Without a raced senior season (older saves), Nike Cross Regionals is
@@ -1164,7 +1412,7 @@
     gs.athleteCareer.contract = offer ? Object.assign({ schoolId: sid, school: school ? school.name : '?' }, offer) : null;
     gs.athleteCareer.phase = 'signed';
     if (offer && (offer.scholarship.type === 'walkon')) rec.isWalkOn = true;
-    gs.logNews(`✍️ SIGNED: ${rec.fullName} signs with ${school ? school.name : 'school'}${offer ? ` (${offer.scholarship.label}${offer.nil ? `, $${offer.nil.toLocaleString()} NIL` : ''})` : ''}.`);
+    gs.logNews(`✍️ SIGNED: ${rec.fullName} signs with ${school ? school.name : 'school'}${offer ? ` (${offerLabel(offer)}${offer.nil ? `, $${offer.nil.toLocaleString()} NIL` : ''})` : ''}.`);
     Events().emit(gs, 'athlete:signed', { schoolId: sid, school: school ? school.name : '?' });
   }
 
@@ -1202,12 +1450,14 @@
   window.XCD.engine.AthleteRecruiting = {
     state, runner, active, processWeek, liveOffers,
     projectedSpot, wantFor, interestLabel, prefScores, fitFor, pitch, offers, contacts,
+    offerTier, programs, offerLabel, tierOfScholarship, rxFactors,
     setTop5, canAnnounce, announceTop5,
     targets, setTargetDivisions, removalCost, answerDivisionPrompt,
     canCommit, commit, decommit, top5Reactions, commitReactions, RX_ICON,
     canVisit, visit,
     onNXN, blockingDecision,
     // exposed for tests
-    _addContact: addContact, _makeOffer: makeOffer, _pullOffer: pullOffer
+    scholarshipFor, academicStanding, aidFor,
+    _addContact: addContact, _makeOffer: makeOffer, _pullOffer: pullOffer, _bumpOffer: bumpOffer
   };
 })();
