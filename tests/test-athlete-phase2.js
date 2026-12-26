@@ -277,8 +277,11 @@ async function run() {
   for (let i = 0; i < 10; i++) {
     for (let tries = 0; ; tries++) {
       await settleWeek();
-      const went = await page.click('#btn-advance-week', { timeout: 5000 }).then(() => true).catch((e) => {
-        if (tries >= 3) throw e;
+      // "Race & Advance" runs the race before the click returns, so give it
+      // time. Retry only when a pop-up blocked the click: retrying a slow
+      // click that did land would advance twice.
+      const went = await page.click('#btn-advance-week', { timeout: 20000 }).then(() => true).catch((e) => {
+        if (tries >= 3 || !/intercepts pointer events/.test(String(e && e.message))) throw e;
         return false;
       });
       if (went) break;
