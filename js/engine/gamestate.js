@@ -370,6 +370,7 @@
       gs.customLeague = customLeague || null;
       D.applyCustomLeague(gs.customLeague);
       gs.world = world || window.XCD.engine.WorldGenerator.generate(gs.seed);
+      gs.world.hsStateYearFix = 1; // state titles carry the year the meet was raced
       gs.playerSchoolId = schoolId;
       gs.playerRole = startRole === 'Assistant' ? 'Assistant' : 'Head';
       gs.year = 2026;
@@ -490,6 +491,7 @@
       gs.customLeague = customLeague || null;
       D.applyCustomLeague(gs.customLeague);
       gs.world = world || window.XCD.engine.WorldGenerator.generate(gs.seed);
+      gs.world.hsStateYearFix = 1; // state titles carry the year the meet was raced
       gs.playerSchoolId = null;
       gs.playerCoachId = null;
       gs.playerRole = 'Athlete';
@@ -1084,7 +1086,7 @@
       Object.values(obj.world.athletes).forEach((a) => { athletes[a.id] = new M.Athlete(a); });
       const recruits = {};
       Object.values(obj.world.recruits || {}).forEach((r) => { recruits[r.id] = new M.Recruit(r); });
-      gs.world = { schools, coaches, athletes, recruits, schoolOrder: obj.world.schoolOrder, seed: obj.world.seed, meetCalendar: obj.world.meetCalendar };
+      gs.world = { schools, coaches, athletes, recruits, schoolOrder: obj.world.schoolOrder, seed: obj.world.seed, meetCalendar: obj.world.meetCalendar, hsStateYearFix: obj.world.hsStateYearFix };
 
       // New real programs (e.g. the American Rivers Conference in Division
       // III) join older dynasties: any real school missing from the world is
@@ -1242,6 +1244,7 @@
       if (gs.athleteCareer && window.XCD.engine.HighSchool) {
         try { window.XCD.engine.HighSchool.migrate(gs); } catch (e) { gs.athleteCareer.hs = { skipped: true }; }
       }
+      GameState.fixHsStateYears(gs);
       // The runner who graduated before alumni kept their face gets it back
       // (the graduation snapshot saved it).
       const gradRunner = gs.athleteCareer && gs.athleteCareer.graduation && gs.athleteCareer.graduation.runner;
@@ -1302,6 +1305,24 @@
      * Model constructors handle per-entity field defaults; this handles
      * cross-cutting shape changes.
      */
+    /*
+     * HS state titles used to be stamped with the runner's graduation year
+     * (the spring after the senior fall), a year ahead of NXN, which carries
+     * the year it was raced. Saves from then move every state title back a
+     * year, once.
+     */
+    static fixHsStateYears(gs) {
+      if (!gs.world || gs.world.hsStateYearFix) return;
+      const TYPES = ['hsStateChamp', 'hsStateChampion'];
+      const fix = (p) => {
+        (p.accolades || []).forEach((x) => { if (TYPES.includes(x.type) && typeof x.year === 'number') x.year -= 1; });
+        if (p.honorYears && Array.isArray(p.honorYears.hsStateChamp)) p.honorYears.hsStateChamp = p.honorYears.hsStateChamp.map((y) => y - 1);
+      };
+      Object.values(gs.world.athletes || {}).forEach(fix);
+      Object.values(gs.world.recruits || {}).forEach(fix);
+      gs.world.hsStateYearFix = 1;
+    }
+
     static migrateSave(obj) {
       const from = obj.saveVersion || 2;
       if (from >= GameState.SAVE_VERSION) return obj;

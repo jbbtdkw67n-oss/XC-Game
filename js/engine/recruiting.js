@@ -699,10 +699,11 @@
         champ.hsStateChampion = true;
         champ.hsStateTitle = gameState.year;
         champ.honorYears = champ.honorYears || {};
-        champ.honorYears.hsStateChamp = [champ.gradYear];
+        // Stamped with the year the meet was raced, like NXN.
+        champ.honorYears.hsStateChamp = [gameState.year];
         if (!(champ.accolades || []).some((x) => x.type === 'hsStateChamp')) {
           Legacy.recordAccolade(champ, {
-            year: champ.gradYear, division: null, conference: null,
+            year: gameState.year, division: null, conference: null,
             type: 'hsStateChamp', label: `${S} HS State Champion`
           });
         }
