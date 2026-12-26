@@ -732,6 +732,8 @@
         if (this.isAthlete() && window.XCD.engine.AthleteGrad) window.XCD.engine.AthleteGrad.afterRollover(this);
         // Athlete Career: a coaching change at the carousel opens a decision.
         if (this.isAthlete() && window.XCD.engine.AthleteCoach) window.XCD.engine.AthleteCoach.afterRollover(this);
+        // Athlete Career: summer pay and the yearly aid review (Phase 5).
+        if (this.isAthlete() && window.XCD.engine.AthleteMoney) window.XCD.engine.AthleteMoney.afterRollover(this);
         if (Events) Events.emit(this, 'season:started', { year: this.year });
       }
 

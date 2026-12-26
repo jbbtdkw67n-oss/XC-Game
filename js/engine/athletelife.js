@@ -97,7 +97,7 @@
   /* ---------------- money ---------------- */
   // Recurring income (contract NIL, brand money) rolls up into yearly
   // totals; everything else is a line in the ledger.
-  const RECURRING = ['NIL contract', 'Brand deals'];
+  const RECURRING = ['NIL contract', 'Brand deals', 'Campus job'];
   function addMoney(gs, amount, label) {
     const s = state(gs);
     const w = s.wallet;
@@ -176,6 +176,9 @@
     const s = gs.athleteCareer && gs.athleteCareer.social;
     let m = activeMods(gs, 'summer').reduce((t, v) => t * v, 1);
     if (s && s.flags.altitudeSummer != null && s.flags.altitudeSummer >= gs.year - 1) m *= 1.1;
+    // The summer plan: a summer job or camps trade development for pay.
+    const Money = window.XCD.engine.AthleteMoney;
+    if (Money) m *= Money.summerMult(gs);
     return m;
   }
   function isSuspended(gs, a) {
@@ -756,6 +759,9 @@
     // Brand money only finds the elite (see nilEligible).
     const brand = nilEligible(gs) ? F.weeklyBrand(s.fame) : 0;
     if (brand) addMoney(gs, brand, 'Brand deals');
+    // The campus job and school bills (Phase 5).
+    const Money = window.XCD.engine.AthleteMoney;
+    if (Money) Money.processWeek(gs);
 
     // 3) Perks and timed effects.
     s.perks.forEach((p) => {
@@ -994,6 +1000,9 @@
     const owned = s.perks.find((p) => p.key === key && p.until >= now(gs));
     if (owned) return { ok: false, owned: true, reason: item.duration === 'forever' ? 'Owned' : 'Active' };
     if (item.offseason && gs.week <= CAL().NATIONAL_WEEK) return { ok: false, reason: 'Offseason only (after nationals).' };
+    const Money = window.XCD.engine.AthleteMoney;
+    const plan = Money && Money.summerPlan(gs);
+    if (key === 'altitude' && plan && plan.key === 'job') return { ok: false, reason: 'Your summer job takes the summer.' };
     if (s.wallet.balance < item.price) return { ok: false, reason: `Need ${money(item.price)}.` };
     return { ok: true };
   }

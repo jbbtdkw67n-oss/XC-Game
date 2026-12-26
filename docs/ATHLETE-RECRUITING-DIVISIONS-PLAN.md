@@ -1,6 +1,6 @@
 # Athlete Career recruiting: divisions, one recruiting board, and offers that matter
 
-Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phase 1 done** (division picker, strict targeting, DI-only prompt, mid-fall Divisions bar; `tests/test-athlete-recruit-divisions.js`); **Phase 2 done** (per-division prestige and contact quotas, regional distance, DII partials, DIII academic aid with a grade re-check and pre-reads, shared portal aid; `tests/test-athlete-recruit-balance.js`); **Phase 3 done** (one Programs board with an Offer column, `offerTier`/`programs`, offer history, the pitch's Offer block; `tests/test-athlete-recruit-board.js`); **Phase 4 done** (Ask for more, rival matching, Compare, the divisions note; `tests/test-athlete-recruit-work.js`); **Phase 4B done** (exam weeks, probation, academic items, the retuned weekly grade; `tests/test-athlete-grades.js`); **Phase 5 not started.** This is the implementation prompt for the next Athlete
+Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phase 1 done** (division picker, strict targeting, DI-only prompt, mid-fall Divisions bar; `tests/test-athlete-recruit-divisions.js`); **Phase 2 done** (per-division prestige and contact quotas, regional distance, DII partials, DIII academic aid with a grade re-check and pre-reads, shared portal aid; `tests/test-athlete-recruit-balance.js`); **Phase 3 done** (one Programs board with an Offer column, `offerTier`/`programs`, offer history, the pitch's Offer block; `tests/test-athlete-recruit-board.js`); **Phase 4 done** (Ask for more, rival matching, Compare, the divisions note; `tests/test-athlete-recruit-work.js`); **Phase 4B done** (exam weeks, probation, academic items, the retuned weekly grade; `tests/test-athlete-grades.js`); **Phase 5 done** (semester bills, the campus job, the summer plan, the yearly aid review; `js/engine/athletemoney.js`, `tests/test-athlete-money.js`). This is the implementation prompt for the next Athlete
 Career recruiting update. Work through it phase by phase. Each phase should
 ship on its own, with its tests passing, before the next one starts.
 
@@ -911,6 +911,52 @@ show the bill after aid at the new school. The portal list shows the same Offer
 pill. Respect `targetDivisions` there too, with the same "open more divisions"
 control. After a transfer, bills use the new school's `semesterBill`. Any
 `billOwed` carries over.
+
+### As built
+- **Module:** `js/engine/athletemoney.js` (`AthleteMoney`), state in
+  `athleteCareer.money = { billOwed, job: { on, forced, since, weeks }, summer,
+  bills, explained, reviewed }`. Constants in `AC.MONEY`.
+- **Bill:** `data.semesterBill(school)` hashes the school id with academics
+  (50%) and prestige (30%) into $1,500–4,000; `data.jobPay(school)` is
+  $200–280 a week. Aid comes from `contract.scholarship` itself
+  (`AthleteMoney.aidOf`: full 100, a %, a DIII roster spot's `aidPct`, a
+  walk-on 0), so there's no separate `contract.aidPct` to keep in step. The
+  fall bill posts in Week 1 and the spring bill in Week 16 (college only),
+  from `AthleteLife.processWeek`; a heads-up goes to the news the week before.
+  Bill, job and aid pop-ups reuse the coach-notice pop-up
+  (`AthleteCoach.notice`).
+- **Job:** `AthleteWeek.work(gs, budget)` scales all three shares by 0.8
+  wherever their effects are computed (grades, development, morale, summer
+  running, the budget card), so the job costs study, running and social time
+  through the existing systems. Burnout still reads the shares you chose.
+  **Change from the plan:** pay is $200–280 (not $150–250), because a
+  21-week year leaves only 6 weeks after the spring bill; at the lower pay a
+  walk-on with no summer job fell further behind every year.
+- **Summer plan:** picked in the offseason; the effect applies through
+  `Life.summerMod` at the rollover, and **the pay arrives in one go at the
+  rollover** (not in instalments: the summer has no weeks of its own), before
+  the fall bill, paying anything owed first. Camps add +1 Leadership and a
+  little fame. A summer job and the altitude camp block each other.
+- **Aid review** (`AthleteMoney.aidReview`, at the rollover after summer
+  pay): DIII aid ±10 on the year's GPA (3.5+ / under 2.5, cap 60); DI/DII:
+  a walk-on who scored for the team (top 5 on the team at conference,
+  regionals or nationals) goes to 20–50% and loses `isWalkOn`; a strong
+  season (scorer, All-Conference/Region/American, GPA 3.5+ tilt) with buy-in
+  55+ and relationship 45+ raises 10–30 up to the cap; a GPA under 2.5 blocks
+  a raise; DII can cut 10–20 after a quiet season with buy-in under 40.
+  `contract.aidHistory` logs every change, including the coach's existing
+  raises (`setScholarship` notes them and their inbox message names the new
+  bill) and transfers.
+- **Fix found on the way:** `setScholarship` used to overwrite a DIII roster
+  spot with a walk-on (wiping its academic aid) whenever an athletic raise or
+  cut fired; DIII now ignores athletic-scholarship calls.
+- **Portal:** offer cards show the bill after aid at that school; the aid
+  history and anything owed follow a transfer. Strict `targetDivisions` in the
+  portal was left out: the portal's division chips already filter offers.
+- **Measured** (a $2,600 school, a neutral player, the second college year):
+  see the `forced-job weeks` line `tests/test-athlete-money.js` prints. A
+  full ride never works; a 60% scholarship works a few weeks; a walk-on works
+  most of the year; a summer job cuts both.
 
 ### Not doing
 No weekly scholarship stipend, no student debt, no account holds, no family

@@ -245,7 +245,7 @@
       return `<button class="ac-choice ac-preset${on ? ' selected' : ''}${locked ? ' disabled' : ''}" data-preset="${p.key}" aria-pressed="${on}" ${locked ? `disabled title="Your study plan needs ${floor}% on academics"` : ''}>
         <b>${p.icon} ${esc(p.label)}${on ? ' <span class="soft-chip">Current</span>' : ''}${locked ? ' <span class="soft-chip">🔒 study plan</span>' : ''}</b>
         <span>${esc(p.desc)}</span>
-        <span class="ac-preset-hours">${['academics', 'running', 'social'].map((k) => `<i title="${esc(area(k).label)}">${area(k).icon} ${pf.hours[k]} h</i>`).join('')}</span>
+        <span class="ac-preset-hours">${['academics', 'running', 'social'].map((k) => `<i title="${esc(area(k).label)}">${area(k).icon} ${pf.hours[k]} h</i>`).join('')}${pf.hours.work ? `<i title="Campus job">💼 ${pf.hours.work} h</i>` : ''}</span>
         <span class="ac-preset-fx"><i>Dev ${pf.dev}%</i><i>Fatigue ${sgn(pf.fatigue)}/wk</i><i>Injury ${pf.injury}%</i><i>GPA ${gpaTxt(pf.gpa)}</i><i>Morale ${sgn(pf.morale)}/wk</i>${pf.burnoutRisk ? '<i>⚠️ Burnout risk</i>' : ''}</span>
       </button>`;
     }).join('');
@@ -265,6 +265,7 @@
           <span title="The GPA this split earns in your major">📚 Projected GPA <b>${gpaTxt(fx.gpa)}</b></span>
           <span title="Morale change per week from your social life">🙂 Morale <b>${fx.morale > 0 ? '+' : ''}${fx.morale}/wk</b></span>
         </div>
+        ${fx.job ? `<div class="ac-note ac-job-note" id="ac-work-share">💼 Work 20%: your campus job takes a fifth of every share above (less study, running and social time).</div>` : ''}
         ${floor ? `<div class="ac-warn" id="ac-study-plan">📚 Academic probation: your study plan keeps at least ${floor}% of your week on academics until you post a ${AC.ACADEMICS.PROBATION_CLEAR.toFixed(1)} semester.</div>` : ''}
         ${hint ? `<div class="ac-note ac-item-hint">💡 ${esc(hint)}</div>` : ''}
         ${fx.burnoutRisk ? '<div class="ac-warn">⚠️ No time off at all: a few weeks of this and burnout sets in (morale and fatigue suffer).</div>' : ''}

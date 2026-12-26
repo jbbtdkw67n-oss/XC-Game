@@ -71,9 +71,10 @@
           <button class="btn primary" data-dresult-close style="width:100%; margin-top:12px;">Continue</button>`;
         modal.querySelector('[data-dresult-close]').addEventListener('click', () => {
           UI.closeModal();
-          // A choice that put you in the portal can bring a last-ditch offer.
-          if (UI.state.currentScreen !== 'racecenter' && UI.athleteCoachNotice && UI.athleteCoachNotice(game)) return;
+          // Redraw first, so nothing stale (the answered card) sits behind
+          // the next pop-up: a last-ditch offer, a bill, an aid review.
           refresh();
+          if (UI.state.currentScreen !== 'racecenter' && UI.athleteCoachNotice) UI.athleteCoachNotice(game);
         });
       }));
     });
@@ -176,6 +177,39 @@
       ${last}</div>`;
   }
 
+  // School and work (Phase 5): the next bill after aid, what's owed, the
+  // campus job, the summer plan, and how your aid has moved.
+  function schoolCard(game) {
+    const Money = window.XCD.engine.AthleteMoney;
+    const v = Money && Money.view(game);
+    if (!v) return '';
+    const nb = v.next;
+    const billTile = v.inCollege && nb
+      ? tile('Next bill', nb.owed ? money(nb.owed) : 'Covered', `${nb.term === 'fall' ? 'Fall' : 'Spring'} · Week ${nb.week}${nb.aid ? ` · ${nb.aid}% aid on ${money(nb.bill)}` : ` · ${money(nb.bill)}, no aid`}`)
+      : tile('School bill', '—', 'starts your freshman fall');
+    const owedTile = tile('Owed', v.billOwed ? money(v.billOwed) : '$0', v.billOwed ? 'paid by your job first' : 'nothing owed');
+    const js = v.job.status;
+    const job = v.inCollege ? `<div class="ac-job${v.job.on ? ' on' : ''}" id="ac-job">
+        <div><b>💼 Campus job</b> <span class="ac-note">${money(v.job.pay)} a week · 20% of your week · +1 fatigue</span>
+          <div class="ac-note">${v.job.forced ? `You're on the schedule until your bill is paid (${money(v.billOwed)} left).` : v.job.on ? 'You chose to work. Pay goes to your account.' : 'Optional: extra money for less study, running and social time.'}${v.job.weeksThisYear ? ` ${v.job.weeksThisYear} week${v.job.weeksThisYear === 1 ? '' : 's'} worked this season.` : ''}</div>
+          ${js.warn && !v.job.forced ? `<div class="ac-warn" style="margin-top:4px;">⚠️ ${esc(js.warn)}</div>` : ''}</div>
+        ${v.job.forced ? '<span class="soft-chip">🔒 Required</span>' : `<button class="btn small ${v.job.on ? '' : 'primary'}" data-job="${v.job.on ? 'off' : 'on'}">${v.job.on ? 'Quit' : 'Take the job'}</button>`}
+      </div>` : '';
+    const summer = v.summerOpen ? `<div class="ac-sub-title">☀️ Summer plan</div>
+      <div class="ac-choices ac-summer">${v.plans.map((p) => {
+        const on = (v.summer ? v.summer.key : 'train') === p.key;
+        return `<button class="ac-choice${on ? ' selected' : ''}${p.status.ok ? '' : ' disabled'}" data-summer="${p.key}" ${p.status.ok ? '' : `disabled title="${esc(p.status.reason)}"`}>
+          <b>${p.icon} ${esc(p.label)}${on ? ' <span class="soft-chip">Current</span>' : ''}</b><span>${esc(p.desc)}</span>
+          ${p.status.ok ? '' : `<span class="ac-note">${esc(p.status.reason)}</span>`}</button>`;
+      }).join('')}</div>
+      <div class="ac-note">Summer pay arrives before the fall bill and pays anything still owed first.</div>` : '';
+    const bills = v.bills.length ? `<div class="ac-sub-title">Bills</div>${v.bills.map((b) => `<div class="attr-row"><span class="attr-name">${b.y} ${b.term === 'fall' ? 'Fall' : 'Spring'} · ${esc(b.school)}</span><span>${b.owed ? money(b.owed) : 'Covered'}${b.short ? ` <span class="ac-bad">(${money(b.short)} short)</span>` : ''}</span></div>`).join('')}` : '';
+    const aid = v.aidHistory.length ? `<div class="ac-sub-title">Your aid</div>${v.aidHistory.map((h) => `<div class="attr-row"><span class="attr-name">${h.year}${h.why ? ` · ${esc(h.why)}` : ''}</span><span>${h.from == null ? '' : `${h.from}% → `}${h.to}%</span></div>`).join('')}` : '';
+    return `<div class="card" id="ac-school"><div class="card-title"><h2>🎓 School &amp; Work</h2>${v.inCollege ? `<span class="soft-chip">${v.aid >= 100 ? 'Full ride' : v.aid ? `${v.aid}% aid` : 'No aid'}</span>` : ''}</div>
+      <div class="grid cols-2" style="margin-bottom:8px;">${billTile}${owedTile}</div>
+      ${job}${summer}${bills}${aid}</div>`;
+  }
+
   function perksCard(m) {
     if (!m.perks.length) return '';
     return `<div class="card"><div class="card-title"><h2>✨ Active</h2></div>
@@ -210,7 +244,7 @@
         ${tile('NIL a week', money(m.weeklyContract + m.brandWeekly), m.contractNil ? `${money(m.contractNil)} a year contract` : 'no contract NIL')}
       </div>
       <div class="grid cols-2">
-        <div>${shopCard(game)}${perksCard(m)}</div>
+        <div>${schoolCard(game)}${shopCard(game)}${perksCard(m)}</div>
         <div>${socialCard(game, m)}${moneyCard(game, m)}${storiesCard(game)}</div>
       </div>`;
     container.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
@@ -220,6 +254,19 @@
       UI.renderShell();
     }));
     container.querySelectorAll('[data-decide]').forEach((b) => b.addEventListener('click', () => UI.athleteDecision(game)));
+    const Money = window.XCD.engine.AthleteMoney;
+    container.querySelectorAll('[data-job]').forEach((b) => b.addEventListener('click', () => {
+      const r = Money.setJob(game, b.dataset.job === 'on');
+      UI.toast(r.message, r.ok ? 'success' : 'error');
+      if (r.ok) save(game);
+      UI.renderShell();
+    }));
+    container.querySelectorAll('[data-summer]').forEach((b) => b.addEventListener('click', () => {
+      const r = Money.setSummerPlan(game, b.dataset.summer);
+      UI.toast(r.message, r.ok ? 'success' : 'error');
+      if (r.ok) save(game);
+      UI.renderShell();
+    }));
     UI.athleteDecisionCatchUp(game);
   }
 

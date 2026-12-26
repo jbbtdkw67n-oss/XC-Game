@@ -214,10 +214,19 @@
   const DEV_CAP = 1.2;
   const DEV_FLOOR = 0.55;
 
+  // The time you really have for each area: a campus job takes 20% of the
+  // week from all three (Phase 5).
+  function work(gs, b) {
+    const Money = window.XCD.engine.AthleteMoney;
+    const k = Money ? Money.timeScale(gs) : 1;
+    if (k === 1) return b;
+    return { academics: b.academics * k, running: b.running * k, social: b.social * k };
+  }
+
   function trainingMods(gs, a, meta, miles, days) {
     const life = state(gs);
     if (!life || !isPlayer(gs, a)) return { meta, miles };
-    const r = life.budget.running;
+    const r = work(gs, life.budget).running;
     const { choice, focus } = choiceInfo(gs);
     const own = choice.key === 'own';
     const m = Object.assign({}, meta);
@@ -266,7 +275,7 @@
   function summerMult(gs, a) {
     const life = state(gs);
     if (!life || !isPlayer(gs, a)) return 1;
-    const avg = life.springRun.n ? life.springRun.sum / life.springRun.n : life.budget.running;
+    const avg = life.springRun.n ? life.springRun.sum / life.springRun.n : work(gs, life.budget).running;
     const Life = window.XCD.engine.AthleteLife;
     return Utils.clamp((0.7 + avg * 0.0085) * (Life ? Life.summerMod(gs) : 1), DEV_FLOOR, DEV_CAP);
   }
@@ -370,7 +379,7 @@
     const t = currentTerm(gs, rng);
     const Life = window.XCD.engine.AthleteLife;
     const bonus = Life && Life.examBonus ? Life.examBonus(gs, true) : 0;
-    const raw = expectedGrade(gs, a, state(gs).budget.academics) + t.offset + (effect || 0) + bonus + (rng ? rng.gaussian(0, AC().ACADEMICS.WEEK_NOISE) : 0);
+    const raw = expectedGrade(gs, a, work(gs, state(gs).budget).academics) + t.offset + (effect || 0) + bonus + (rng ? rng.gaussian(0, AC().ACADEMICS.WEEK_NOISE) : 0);
     const row = { w: gs.week, kind: kind || AC().ACADEMICS.EXAM_WEEKS[gs.week] || 'exam', grade: AC().gradePoints(raw), effect: Math.round((effect || 0) * 100) / 100, bonus };
     t.exam.push(row);
     return row;
@@ -383,7 +392,7 @@
     const L = state(gs);
     if (!a) return null;
     const t = L.academics.term && L.academics.term.y === gs.year && L.academics.term.key === termKey(gs.week) ? L.academics.term : { sum: 0, n: 0, exam: [], offset: 0 };
-    const exp = expectedGrade(gs, a, L.budget.academics) + (t.offset || 0) + (extraWeekly || 0);
+    const exp = expectedGrade(gs, a, work(gs, L.budget).academics) + (t.offset || 0) + (extraWeekly || 0);
     const pts = AC().gradePoints;
     const fall = termKey(gs.week) === 'fall';
     const weeks = fall ? AC().ACADEMICS.FALL_POST_WEEK : CAL().WEEKS_PER_YEAR - AC().ACADEMICS.FALL_POST_WEEK;
@@ -481,7 +490,7 @@
     const L = state(gs);
     const A = L.academics;
     applyFloor(gs);
-    const share = L.budget.academics;
+    const share = work(gs, L.budget).academics;
     const key = termKey(gs.week);
     const level = inCollege(gs) ? 'college' : 'hs';
     const t = currentTerm(gs, rng);
@@ -529,7 +538,8 @@
     const L = state(gs);
     const a = runner(gs);
     const college = inCollege(gs);
-    const b = L.budget;
+    const raw = L.budget;
+    const b = work(gs, raw);
 
     // An exam question left unanswered settles before the week's grades.
     const Life = window.XCD.engine.AthleteLife;
@@ -545,7 +555,7 @@
     if ((tend(a, 'hardworking') || tend(a, 'disciplined')) && b.running >= 50) mor += 0.5;
     if (tend(a, 'laidback') && b.running >= 60) mor -= 0.7;
     // Burnout: weeks with no life outside work and study.
-    if (b.social <= 10 && b.running + b.academics >= 85) L.burnout = Math.min(8, L.burnout + 1);
+    if (raw.social <= 10 && raw.running + raw.academics >= 85) L.burnout = Math.min(8, L.burnout + 1);
     else L.burnout = Math.max(0, L.burnout - 1);
     if (L.burnout === 3) {
       gs.logNews(`🥵 ${a.fullName} is running on empty: weeks without a break are catching up.`);
@@ -647,7 +657,7 @@
     const a = runner(gs);
     const level = inCollege(gs) ? 'college' : 'hs';
     const cur = A.term && A.term.y === gs.year && A.term.level === level ? termGpa(A.term) : null;
-    const projected = a ? Math.round(expectedGrade(gs, a, L.budget.academics) * 100) / 100 : null;
+    const projected = a ? Math.round(expectedGrade(gs, a, work(gs, L.budget).academics) * 100) / 100 : null;
     return {
       level,
       term: A.term ? A.term.key : termKey(gs.week),
@@ -691,15 +701,18 @@
   function budgetEffects(gs, split) {
     const L = state(gs);
     const a = runner(gs);
-    const b = split || L.budget;
+    const raw = split || L.budget;
+    const b = work(gs, raw);
+    const job = b !== raw;
     return {
+      job,
       dev: Math.round((0.6 + b.running * 0.01) * 100),
       fatigue: Math.round(((b.running - 35) * 0.08 + (b.social >= 40 ? 1.5 : 0)) * 10) / 10,
       injury: Math.round((b.running > 55 ? 1 + (b.running - 55) * 0.02 : 1) * 100),
       gpa: a ? Math.round(expectedGrade(gs, a, b.academics) * 100) / 100 : null,
       morale: Math.round((b.social - 22) * 0.06 * 10) / 10,
-      burnoutRisk: b.social <= 10 && b.running + b.academics >= 85,
-      hours: ['academics', 'running', 'social'].reduce((o, k) => { o[k] = Math.round(b[k] / 100 * AC().WEEK_HOURS); return o; }, {})
+      burnoutRisk: raw.social <= 10 && raw.running + raw.academics >= 85,
+      hours: ['academics', 'running', 'social'].reduce((o, k) => { o[k] = Math.round(b[k] / 100 * AC().WEEK_HOURS); return o; }, job ? { work: Math.round(AC().WEEK_HOURS * (1 - window.XCD.engine.AthleteMoney.timeScale(gs))) } : {})
     };
   }
 
@@ -710,7 +723,7 @@
     trainingMods, summerMult, raceTactic, isIneligible,
     processWeek, onRollover,
     academicsSummary, teamSpot, budgetEffects, expectedGrade,
-    recordExam, projectTerm, termGpa, studyFloor, applyFloor, nextExam,
+    work, recordExam, projectTerm, termGpa, studyFloor, applyFloor, nextExam,
     _academicsWeek: academicsWeek, _judgeTerm: judgeTerm
   };
 })();

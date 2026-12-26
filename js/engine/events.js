@@ -325,7 +325,12 @@
     'athlete:scholarship': (p) => ({
       priority: 2, screen: 'athcoach', icon: '🎓',
       title: p.to > p.from ? 'Scholarship raised' : 'Scholarship cut',
-      body: `Your athletic aid is now: ${p.label.toLowerCase()}.`
+      body: `Your athletic aid is now: ${p.label.toLowerCase()}.${p.billLine ? ` ${p.billLine}` : ''}`
+    }),
+    'athlete:billPaid': () => ({
+      priority: 1, screen: 'athlife', icon: '💼',
+      title: 'Bill paid',
+      body: 'Your school bill is paid off. You\'re off the campus job schedule.'
     }),
     'athlete:burnout': () => ({
       priority: 2, screen: 'athlete', icon: '🥵',

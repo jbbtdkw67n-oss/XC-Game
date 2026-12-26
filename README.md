@@ -47,6 +47,24 @@ Home Screen** — it installs as a full-screen, offline-capable app. See
   and an academic coach. They rescue a sliding semester, but a broke runner
   who studies still passes.
 
+### Scholarships are real money
+- Every school charges a **semester bill** ($1,500–4,000; more at strong
+  academic schools). Your scholarship, or a DIII spot's academic aid, covers
+  its share: a full ride pays it all, a walk-on pays it all themselves.
+- Can't pay? You go on a **campus job** ($200–280 a week) until the bill is
+  paid. It takes 20% of your week (less study, running and social time). You
+  can also take the job by choice for extra money.
+- **Summer plan** in the offseason: train full-time, work a summer job, or
+  coach youth camps. Work pays, but costs some summer development.
+- **Yearly aid review:** a strong season earns a raise, a walk-on who scores
+  goes on scholarship, and DIII academic aid follows your GPA. The School &
+  Work card on Life & NIL tracks your bills, the job and your aid history.
+
+### Fixes
+- A dynasty no longer fails to open with "Load failed … school.name": a
+  coaching save with a missing school or coach is repaired on load, and a
+  screen that can't be drawn shows what broke instead of blocking the game.
+
 ## Version 16.7 — Athlete Career: The Senior Season, Fame & Recruiting Battles
 
 ### Your high-school senior season is playable
