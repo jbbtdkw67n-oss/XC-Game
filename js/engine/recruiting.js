@@ -569,8 +569,16 @@
     return Math.round(score);
   }
 
+  // A generational talent is the top of the class, whatever its current
+  // ability (a phenom can still be raw as a senior). Ahead of them all is
+  // the player's own generational runner (Athlete Career), so picking
+  // Generational Talent always makes you #1.
+  function generationalTier(r) {
+    return r.generational ? (r.isPlayerAthlete ? 2 : 1) : 0;
+  }
+
   function rankPool(pool) {
-    pool.sort((a, b) => recruitComposite(b) - recruitComposite(a));
+    pool.sort((a, b) => generationalTier(b) - generationalTier(a) || recruitComposite(b) - recruitComposite(a));
     const n = pool.length;
     const byState = {};
     const byRegion = {};
