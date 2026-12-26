@@ -635,7 +635,41 @@ weekly noise, 400 simulated semesters each, Undecided major:
 - The HS senior-year rules (the 2.3 freshman qualifier) don't change. There is
   no probation in high school.
 
-### 4B.5 Tests (add to the new test file)
+### 4B.5 Academic shop items: money buys grades
+Failing has to be a real risk, so spending on academic help is a real choice
+next to bills, spikes and physio. Today the 🧑‍🏫 private tutor ($600, +0.3 a
+week for 8 weeks) helps, but the 💻 laptop ($1,300, +2 Academics) is worth
+about +0.05 GPA, which is almost nothing. Retune the existing items and add two
+new ones in `AC.SHOP` (`js/data/athletedilemmas.js` ≈ line 1040). Item `mods`
+already feed `gradeMod` through `activeMods(gs, 'gpa')`.
+
+| Item | Price | Effect (new) | Its job |
+|---|---|---|---|
+| 🧑‍🏫 Private tutor (existing) | $600 | +0.35 weekly grade for 8 weeks, plus +0.2 on any exam in that window | Rescue a semester that's sliding |
+| 💻 New laptop (existing) | $1,300 | Counts as **+5% study time** for the year without taking it from running or social, plus +2 Academics once | Cheaper grades all year |
+| 📝 Exam prep course (new) | $400 | +0.6 on your **next exam** only (used up at the next exam week) | Take the exam-week reward and still pass |
+| 🎓 Academic coach (new) | $1,500 | For one semester: +1 Academics every 3 weeks, and on probation the study floor is 25% instead of 35% | Long-term fix for a weak student |
+
+- Shop rules stay the same: buy with wallet money and the existing
+  `duration` handling. The laptop's study-time bonus is a new `study` mod that
+  `academicsWeek` adds to `share` before computing effort.
+- When the projected GPA is under 2.3, or you're on probation, the time-budget
+  panel and exam pop-up show one line pointing to the academic items ("A
+  tutor ($600) would put you at about 2.4.").
+
+**Balance targets** (Undecided major, Academics 62):
+- **No items, 20% study, the reward taken at every exam:** at least 35% of
+  semesters fall under 2.0.
+- **The same runner with a tutor every semester and the prep course before
+  finals:** under 10% of semesters fall under 2.0.
+- **Balanced (35%), the reward taken at every exam, no items:** a 2.6–2.9
+  semester, so passing but with academic aid at risk.
+- **Scholar (Academics 76), 50% study, tutor, study answer at exams:** a 4.0
+  in at least 25% of semesters.
+- **A walk-on paying bills** can afford a tutor about once a year from job and
+  summer money, but not every item. That's the trade-off.
+
+### 4B.6 Tests (add to the new test file)
 - The 4B.1 bands hold over at least 300 semesters per row, and a 4.0 happens
   in at least 5% of semesters at 70% study for a Scholar.
 - At 10% study with Academics 62, at least 30% of semesters fall under 2.0.
@@ -644,7 +678,13 @@ weekly noise, 400 simulated semesters each, Undecided major:
   seed.
 - First fail → probation (still eligible, study floor locked). Second fail →
   ineligible. A 2.3 semester clears probation.
-- Save round-trip keeps probation, exam grades and the term state.
+- The 4B.5 balance targets hold over at least 300 semesters each: failing is
+  common without academic items, rare with them, and a 4.0 is possible for a
+  strong student.
+- The exam prep course is used up at the next exam. The laptop's study bonus
+  shows in the projected GPA.
+- Save round-trip keeps probation, exam grades, the term state and active
+  academic items.
 
 ---
 
@@ -853,7 +893,7 @@ Use the Playwright plus `page.evaluate` pattern from
 | `js/data/constants.js` or `js/data/athletecareer.js` | `D.semesterBill`, job and summer-plan tunables |
 | `js/engine/athletecoach.js` or the offseason hook | yearly aid review |
 | `js/engine/athleteweek.js`, `js/data/athletecareer.js` (`ACADEMICS`) | 4B: grade formula, exam weeks, probation and the study floor |
-| `js/data/athletedilemmas.js`, `js/engine/athletelife.js` | 4B: `exam` dilemma pool, about 16 scenarios, and doubled `fx.gpa` effects |
+| `js/data/athletedilemmas.js`, `js/engine/athletelife.js` | 4B: `exam` dilemma pool, about 16 scenarios, doubled `fx.gpa` effects, retuned and new academic shop items |
 | `js/engine/athletemilestones.js` | optional accomplishments ("Walk-on to scholarship", "Never missed a bill") |
 | `css/main.css` | offer pill tones, division toggle state, compare modal, phone card tweaks |
 | `tests/test-athlete-recruit-divisions.js`, `tests/README.md`, `tests/test-athlete-phase2.js` | tests |
@@ -867,6 +907,6 @@ Use the Playwright plus `page.evaluate` pattern from
 3. Phase 3 (the board and `offerTier`) → tests 5 and 8 (board part), plus
    screenshots.
 4. Phase 4 (ask, match, compare, news) → tests 6 and 7.
-4B. Phase 4B (GPA retune, exam choices, probation) → the 4B.5 tests.
+4B. Phase 4B (GPA retune, exam choices, probation, academic shop items) → the 4B.6 tests.
 5. Phase 5 (bill, jobs, summer plan, aid review, portal) → tests 9 and 10.
 6. README entry, then `npm test`, and report any failures with their output.
