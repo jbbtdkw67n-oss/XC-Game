@@ -97,7 +97,7 @@
   /* ---------------- money ---------------- */
   // Recurring income (contract NIL, brand money) rolls up into yearly
   // totals; everything else is a line in the ledger.
-  const RECURRING = ['NIL contract', 'Brand deals'];
+  const RECURRING = ['NIL contract', 'Brand deals', 'Campus job'];
   function addMoney(gs, amount, label) {
     const s = state(gs);
     const w = s.wallet;
@@ -142,6 +142,33 @@
   const isPlayer = (gs, a) => !!(a && gs && gs.playerAthleteId && a.id === gs.playerAthleteId);
 
   function gradeMod(gs) { return activeMods(gs, 'gpa').reduce((t, v) => t + v, 0); }
+  // A laptop counts as extra study time (percentage points of the week).
+  function studyMod(gs) { return activeMods(gs, 'study').reduce((t, v) => t + v, 0); }
+  function activePerk(gs, key) {
+    const s = gs.athleteCareer && gs.athleteCareer.social;
+    return s ? s.perks.find((p) => p.key === key && p.until >= now(gs)) || null : null;
+  }
+  function hasPerk(gs, key) { return !!activePerk(gs, key); }
+  // Weeks since a perk was bought (null when it isn't active).
+  function perkWeeks(gs, key) {
+    const p = activePerk(gs, key);
+    return p && p.bought ? now(gs) - (p.bought.y * W() + p.bought.w) : null;
+  }
+  // Exam help from the shop: a tutor (+0.2 on exams in their window) and the
+  // exam prep course (+0.6, used up at the exam when `consume`).
+  function examBonus(gs, consume) {
+    const s = gs.athleteCareer && gs.athleteCareer.social;
+    if (!s) return 0;
+    const t = now(gs);
+    let b = 0;
+    s.perks.slice().forEach((p) => {
+      const item = AC().NIL_SHOP.find((x) => x.key === p.key);
+      if (!item || !item.exam || p.until < t) return;
+      b += item.exam;
+      if (consume && item.consume === 'exam') s.perks.splice(s.perks.indexOf(p), 1);
+    });
+    return Math.round(b * 100) / 100;
+  }
   function devMod(gs) { return activeMods(gs, 'dev').reduce((t, v) => t * v, 1); }
   function injMod(gs) { return activeMods(gs, 'inj').reduce((t, v) => t * v, 1); }
   function raceMult(gs, a) { return isPlayer(gs, a) ? activeMods(gs, 'race').reduce((t, v) => t * v, 1) : 1; }
@@ -149,6 +176,9 @@
     const s = gs.athleteCareer && gs.athleteCareer.social;
     let m = activeMods(gs, 'summer').reduce((t, v) => t * v, 1);
     if (s && s.flags.altitudeSummer != null && s.flags.altitudeSummer >= gs.year - 1) m *= 1.1;
+    // The summer plan: a summer job or camps trade development for pay.
+    const Money = window.XCD.engine.AthleteMoney;
+    if (Money) m *= Money.summerMult(gs);
     return m;
   }
   function isSuspended(gs, a) {
@@ -183,6 +213,7 @@
 
   /* ---------------- definitions ---------------- */
   function dilemmaDef(key) { return AC().DILEMMAS.find((d) => d.key === key) || null; }
+  function examDef(key) { return (AC().EXAM_DILEMMAS || []).find((d) => d.key === key) || null; }
   function storyDef(key) { return AC().STORYLINES.find((s) => s.key === key) || null; }
 
   // The stage or dilemma object behind a pending item.
@@ -201,6 +232,7 @@
       const st = storyDef(p.key);
       return st ? Object.assign({ icon: st.icon, storyTitle: st.title }, st.stages[p.stage]) : null;
     }
+    if (p.kind === 'exam') return examDef(p.key);
     return dilemmaDef(p.key);
   }
 
@@ -302,10 +334,10 @@
 
   function present(gs, kind, key, stage, rng, storyVars) {
     const s = state(gs);
-    const def = kind === 'story' ? Object.assign({}, storyDef(key).stages[stage]) : kind === 'coach' ? meetingOf(key, stage) : dilemmaDef(key);
+    const def = kind === 'story' ? Object.assign({}, storyDef(key).stages[stage]) : kind === 'coach' ? meetingOf(key, stage) : kind === 'exam' ? examDef(key) : dilemmaDef(key);
     s.seq += 1;
     s.pending = { id: s.seq, kind, key, stage: stage || null, y: gs.year, w: gs.week, vars: makeVars(gs, def, rng, storyVars), shown: false };
-    if (kind === 'dilemma') s.seen[key] = gs.year;
+    if (kind === 'dilemma' || kind === 'exam') s.seen[key] = gs.year;
     Events().emit(gs, 'athlete:dilemma', { title: def.title, story: kind === 'story' ? storyDef(key).title : kind === 'coach' ? 'Coach' : null });
     return s.pending;
   }
@@ -333,7 +365,13 @@
       addMoney(gs, amt, label ? `NIL deal: ${label}` : 'NIL deal');
       lines.push(`+${money(amt)} NIL`);
     }
-    if (fx.gpa) { s.mods.push({ kind: 'gpa', value: fx.gpa[0], until: t + fx.gpa[1] - 1, src: 'dilemma' }); lines.push(`Grades ${fx.gpa[0] > 0 ? 'up' : 'down'} for ${fx.gpa[1]} wk`); }
+    if (fx.gpa) {
+      // Small grade effects count double, so a choice's hit on your grades
+      // shows in a semester average.
+      const v = Math.abs(fx.gpa[0]) <= 0.3 ? fx.gpa[0] * AC().ACADEMICS.DILEMMA_GPA_MULT : fx.gpa[0];
+      s.mods.push({ kind: 'gpa', value: v, until: t + fx.gpa[1] - 1, src: 'dilemma' });
+      lines.push(`Grades ${v > 0 ? 'up' : 'down'} for ${fx.gpa[1]} wk`);
+    }
     if (fx.dev) { s.mods.push({ kind: 'dev', value: fx.dev[0], until: t + fx.dev[1] - 1, src: 'dilemma' }); lines.push(`Development ${fx.dev[0] >= 1 ? '+' : '−'}${Math.round(Math.abs(fx.dev[0] - 1) * 100)}% for ${fx.dev[1]} wk`); }
     if (fx.inj) { s.mods.push({ kind: 'inj', value: fx.inj[0], until: t + fx.inj[1] - 1, src: 'dilemma' }); lines.push(`Injury risk ${fx.inj[0] >= 1 ? 'up' : 'down'} for ${fx.inj[1]} wk`); }
     // Race times: a multiplier on your race-day time (below 1 is faster).
@@ -400,6 +438,7 @@
     { k: 'money', pro: 'Money', con: 'Costs money', w: 1 },
     { k: 'nil', pro: 'NIL money', con: null, w: 1.2 },
     { k: 'gpa', pro: 'Grades', con: 'Grades slip', w: 1, arr: true },
+    { k: 'exam', pro: 'A better exam', con: 'Exam grade drops', w: 1.5, arr: true },
     { k: 'dev', pro: 'Development', con: 'Slower development', w: 1.2, arr: true, mult: true },
     { k: 'inj', pro: 'Lower injury risk', con: 'Injury risk', w: 1.2, arr: true, mult: true, invert: true },
     { k: 'race', pro: 'Faster races', con: 'Slower races', w: 1.5, arr: true, mult: true, invert: true },
@@ -614,6 +653,16 @@
       if (o.fx && o.fx.text) text = o.fx.text; else if (over2) text = over2;
       if (o.next) next = o.next;
     }
+    if (p.kind === 'exam' && AW()) {
+      const e = choice.fx && choice.fx.exam;
+      const effect = e ? e[0] + rng.next() * (e[1] - e[0]) : 0;
+      const row = AW().recordExam(gs, effect, rng, p.vars.exam);
+      if (row) {
+        const word = p.vars.exam === 'finals' ? 'Finals' : 'Midterms';
+        lines.unshift(`${word}: ${AC().gpaLetter(row.grade)}${row.bonus ? ` (prep +${row.bonus})` : ''}`);
+        Events().emit(gs, 'athlete:exam', { kind: p.vars.exam, letter: AC().gpaLetter(row.grade), text: fill(gs, text || '', p.vars) });
+      }
+    }
     text = fill(gs, text || 'Done.', p.vars);
     noteReputation(gs, choice, picked);
     // A decision about a named teammate moves your bond with them.
@@ -666,6 +715,29 @@
     if (r.ok) gs.logNews(`🤷 You let it ride: ${r.text}`);
   }
 
+  // An exam question left unanswered when the exam week ends takes its
+  // middle answer (AthleteWeek calls this before the week's grades).
+  function settleExam(gs) {
+    const s = state(gs);
+    if (!s || !s.pending || s.pending.kind !== 'exam') return null;
+    const def = defOf(s.pending);
+    const r = resolve(gs, def ? (def.ignore || 0) : 1, true);
+    if (r.ok) gs.logNews(`🤷 You let it ride: ${r.text}`);
+    return r;
+  }
+
+  // Exam week: one choice between studying and a real reward. Money ones
+  // come up more when you're short of cash, training ones before the
+  // championship season.
+  function pickExam(gs, rng, examKind, examWeek) {
+    const s = state(gs);
+    const pool = (AC().EXAM_DILEMMAS || []).filter((d) => whenOk(gs, d.when, s) && s.seen[d.key] !== gs.year);
+    if (!pool.length) return null;
+    const broke = s.wallet.balance < 500;
+    const champ = examWeek >= CAL().CONFERENCE_WEEK - 3 && examWeek <= CAL().NATIONAL_WEEK;
+    return rng.weightedChoice(pool, (d) => (d.weight || 1) * (d.reward === 'money' && broke ? 2 : 1) * (d.reward === 'training' && champ && inCollege(gs) ? 2 : 1));
+  }
+
   /* ---------------- the week ---------------- */
   function processWeek(gs, rng) {
     if (!active(gs)) return;
@@ -687,6 +759,9 @@
     // Brand money only finds the elite (see nilEligible).
     const brand = nilEligible(gs) ? F.weeklyBrand(s.fame) : 0;
     if (brand) addMoney(gs, brand, 'Brand deals');
+    // The campus job and school bills (Phase 5).
+    const Money = window.XCD.engine.AthleteMoney;
+    if (Money) Money.processWeek(gs);
 
     // 3) Perks and timed effects.
     s.perks.forEach((p) => {
@@ -724,8 +799,14 @@
     s.fame = Utils.clamp(s.fame, 0, 100);
     growFollowers(gs, s, a, hurt);
 
-    // 5) A meeting the coach calls (Phase 5), a storyline stage that is
-    //    due, or a new dilemma.
+    // 5) Exam week comes first: one exam choice, never stacked with
+    //    another decision. Then a meeting the coach calls (Phase 5), a
+    //    storyline stage that is due, or a new dilemma.
+    const examKind = AC().ACADEMICS.EXAM_WEEKS[gs.week + 1];
+    if (examKind && AW() && AW().active(gs)) {
+      const ex = pickExam(gs, rng, examKind, gs.week + 1);
+      if (ex) { present(gs, 'exam', ex.key, null, rng, { exam: examKind, examWeek: gs.week + 1 }); return; }
+    }
     const Coach = window.XCD.engine.AthleteCoach;
     const meet = Coach ? Coach.dueMeeting(gs, rng) : null;
     if (meet) {
@@ -907,6 +988,8 @@
       return (gs.week > nat ? y + 1 : y) * W() + nat;
     }
     if (duration === 'year') return (y + 1) * W() + 1; // through next season's Week 1 (summer)
+    if (duration === 'semester') return y * W() + (gs.week <= AC().ACADEMICS.FALL_POST_WEEK ? AC().ACADEMICS.FALL_POST_WEEK : W());
+    if (duration === 'untilUsed') return Number.MAX_SAFE_INTEGER; // the exam prep course, used up at the next exam
     return now(gs) + (duration || 0) - 1; // this week counts as the first
   }
 
@@ -917,6 +1000,9 @@
     const owned = s.perks.find((p) => p.key === key && p.until >= now(gs));
     if (owned) return { ok: false, owned: true, reason: item.duration === 'forever' ? 'Owned' : 'Active' };
     if (item.offseason && gs.week <= CAL().NATIONAL_WEEK) return { ok: false, reason: 'Offseason only (after nationals).' };
+    const Money = window.XCD.engine.AthleteMoney;
+    const plan = Money && Money.summerPlan(gs);
+    if (key === 'altitude' && plan && plan.key === 'job') return { ok: false, reason: 'Your summer job takes the summer.' };
     if (s.wallet.balance < item.price) return { ok: false, reason: `Need ${money(item.price)}.` };
     return { ok: true };
   }
@@ -975,6 +1061,37 @@
     };
   }
 
+  // Exam week: the projected semester GPA for each answer, what it puts at
+  // risk, and (when grades are shaky) what an academic item would do.
+  function examOutlook(gs, def) {
+    const W = AW();
+    if (!W) return null;
+    const G = AC().ACADEMICS;
+    const mid = (c) => { const e = c.fx && c.fx.exam; return e ? (e[0] + e[1]) / 2 : 0; };
+    const sum = W.academicsSummary(gs);
+    const hs = sum.level === 'hs';
+    const R = window.XCD.engine.AthleteRecruiting;
+    const d3aid = hs && R && R.active && R.active(gs) && R.liveOffers(gs).some((sid) => { const st = R.state(gs).schools[sid]; return st && st.offer && st.offer.scholarship && st.offer.scholarship.type === 'roster'; });
+    const proj = def.choices.map((c) => W.projectTerm(gs, mid(c)));
+    const best = Math.max(...proj);
+    const per = proj.map((g) => {
+      const warn = g < G.ELIGIBLE_GPA ? (hs ? 'Could drop you under 2.0' : sum.probation ? 'Could make you ineligible (under 2.0 on probation)' : 'Could put you on academic probation (under 2.0)')
+        : hs && g < G.QUALIFIER_GPA ? 'Under the 2.3 a freshman needs to race'
+        : sum.probation && g < G.PROBATION_CLEAR ? `Won't clear probation (${G.PROBATION_CLEAR.toFixed(1)} needed)`
+        : d3aid && best - g >= 0.3 ? 'Could cut your DIII academic aid'
+        : '';
+      return { projected: g, warn };
+    });
+    let hint = '';
+    if (Math.min(...proj) < G.PROBATION_CLEAR) {
+      const shop = AC().NIL_SHOP;
+      const tutor = shop.find((x) => x.key === 'tutor'), prep = shop.find((x) => x.key === 'examprep');
+      if (tutor && !hasPerk(gs, 'tutor')) hint = `A tutor (${money(tutor.price)}) would put the middle answer at about ${W.projectTerm(gs, mid(def.choices[1] || def.choices[0]), tutor.exam || 0, (tutor.mods && tutor.mods.gpa) || 0).toFixed(2)}.`;
+      else if (prep && !hasPerk(gs, 'examprep')) hint = `An exam prep course (${money(prep.price)}) adds about +${prep.exam} to your next exam.`;
+    }
+    return { per, hint };
+  }
+
   // The pending dilemma ready for display.
   function pendingView(gs) {
     const s = state(gs);
@@ -982,8 +1099,10 @@
     if (!p) return null;
     const def = defOf(p);
     if (!def) return null;
+    const outlook = p.kind === 'exam' ? examOutlook(gs, def) : null;
     return {
       id: p.id, kind: p.kind, key: p.key, stage: p.stage,
+      exam: p.kind === 'exam' ? { kind: p.vars.exam, week: p.vars.examWeek, hint: outlook ? outlook.hint : '' } : null,
       icon: def.icon, story: p.kind === 'story' ? storyDef(p.key).title : p.kind === 'coach' ? 'Coach meeting' : null,
       title: fill(gs, def.title, p.vars),
       text: fill(gs, def.text, p.vars).replace(/^\s*[a-z]/, (c) => c.toUpperCase()),
@@ -991,7 +1110,8 @@
       choices: def.choices.map((c, i) => {
         const vars = Object.assign({}, p.vars, { deal: p.vars.deals && p.vars.deals[i] });
         const pc = prosCons(gs, def, i);
-        return { idx: i, label: fill(gs, c.label, vars), hint: fill(gs, c.hint || '', vars), cost: c.cost || 0, affordable: affordable(gs, c), pros: pc.pros, cons: pc.cons, risky: pc.risky, tilt: choiceTilt(gs, c), desc: p.kind === 'coach' && c.hint && !/\{|\$/.test(c.hint) ? fill(gs, c.hint, vars) : '', deal: (p.vars.deals && p.vars.deals[i]) || 0 };
+        return { idx: i, label: fill(gs, c.label, vars), hint: fill(gs, c.hint || '', vars), cost: c.cost || 0, affordable: affordable(gs, c), pros: pc.pros, cons: pc.cons, risky: pc.risky, tilt: choiceTilt(gs, c), desc: p.kind === 'coach' && c.hint && !/\{|\$/.test(c.hint) ? fill(gs, c.hint, vars) : '', deal: (p.vars.deals && p.vars.deals[i]) || 0,
+          projected: outlook ? outlook.per[i].projected : null, warn: outlook ? outlook.per[i].warn : '' };
       })
     };
   }
@@ -1013,6 +1133,7 @@
     state, active, processWeek, resolve, affordable, pendingView, storiesView, markShown,
     buy, shopStatus, summary, addMoney, dealAmount, prosCons, reputationView, onRaceResult, onMilestone, followers: followerCount, fameProfile, nilEligible,
     gradeMod, devMod, injMod, raceMult, summerMod, isSuspended,
+    studyMod, hasPerk, perkWeeks, examBonus, settleExam,
     teamSponsor, settleLeftover, onTransfer,
     _present: present, _applyFx: applyFx, _fill: fill
   };

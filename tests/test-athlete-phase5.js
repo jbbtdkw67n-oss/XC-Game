@@ -168,7 +168,7 @@ async function run() {
     C.state(g).skipNext = false;
 
     // A season of meetings.
-    const inbox0 = g.inbox.length;
+    const inbox0 = new Set(g.inbox.map((i) => i.id));
     while (!(g.week === 21)) {
       answer();
       const h = AC.blockingDecision(g);
@@ -177,7 +177,7 @@ async function run() {
     }
     out.meetings = Object.assign({}, meetings);
     out.goal = C.state(g).goalLog.length >= 1 || !!C.state(g).goal;
-    out.meetingInbox = g.inbox.slice(inbox0).some((i) => i.eventType === 'athlete:dilemma');
+    out.meetingInbox = g.inbox.filter((i) => !inbox0.has(i.id)).some((i) => i.eventType === 'athlete:dilemma');
 
     // Scholarship rules.
     const cap = C.scholarshipCap(g);

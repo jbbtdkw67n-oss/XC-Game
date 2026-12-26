@@ -1035,18 +1035,149 @@
   // perk active. fx per week for perks: fatigue, morale; mods: gpa (grade
   // points), inj (risk mult), dev (development mult), race (time mult),
   // summer (summer development mult).
+  /*
+   * Exam weeks (Phase 4B): one choice each midterm and finals week between a
+   * real reward and studying. Every scenario has three answers: take the
+   * reward (the exam drops 1.6-2.4, about a 0.4-0.6 hit on the semester),
+   * a middle answer with part of it (−0.5 to −0.9), or study (+0.2 to
+   * +0.4, sometimes at a small cost). Unanswered, the middle answer is
+   * taken. `reward` sorts them: training, money, morale, coach. {exam} is
+   * "midterms" or "finals".
+   */
+  const REWARD = [-2.4, -1.6], MIDDLE = [-0.9, -0.5], STUDY = [0.2, 0.4];
+  AC.EXAM_DILEMMAS = [
+    // ---- Training and racing ----
+    { key: 'ex_altitude', reward: 'training', icon: '🏔️', title: 'Altitude weekend, {exam} week', ignore: 1, when: { level: 'college' },
+      text: 'The team is driving up to altitude for a long-run weekend, right as {exam} start. The training would be great. So would a good grade.',
+      choices: [
+        { label: 'Go up the mountain', hint: 'Better training, a rough exam', fx: { exam: REWARD, dev: [1.08, 3], bond: 2, text: 'Thin air, big miles, a blue book you barely filled.' } },
+        { label: 'Go up for one day', hint: 'Some of both', fx: { exam: MIDDLE, dev: [1.04, 2], text: 'One day at altitude and a late-night cram.' } },
+        { label: 'Stay and study', hint: 'A better exam', fx: { exam: STUDY, bond: -1, text: 'The team sent pictures from the summit. You sent back a good grade.' } }
+      ] },
+    { key: 'ex_block', reward: 'training', icon: '🏋️', title: 'An extra workout block', ignore: 1, when: {},
+      text: 'Your coach offers a few of you an extra strength and speed block during {exam} week: two sessions a day.',
+      choices: [
+        { label: 'Do the whole block', hint: 'Faster development, tired brain', fx: { exam: REWARD, dev: [1.06, 4], fatigue: 3, text: 'Your legs got stronger. Your exam answers got shorter.' } },
+        { label: 'Do the morning sessions', hint: 'Half the block', fx: { exam: MIDDLE, dev: [1.03, 3], text: 'Mornings in the weight room, nights in the library.' } },
+        { label: 'Skip it this time', hint: 'A better exam', fx: { exam: STUDY, text: 'You hit the books. The block will come around again.' } }
+      ] },
+    { key: 'ex_race', reward: 'training', icon: '🏁', title: 'A race on exam weekend', ignore: 1, when: { level: 'college', weeks: [3, 15] },
+      text: 'A fast invitational wants you this weekend, in the middle of {exam}. Good competition, a long bus ride, no time to study.',
+      choices: [
+        { label: 'Race it', hint: 'A race-day edge, a bad exam', fx: { exam: REWARD, race: [0.992, 3], confidence: 3, text: 'You ran fast and studied on the bus. One of those went well.' } },
+        { label: 'Race and study on the bus', hint: 'Some of both', fx: { exam: MIDDLE, race: [0.996, 2], text: 'Flashcards at the start line.' } },
+        { label: 'Stay home and study', hint: 'A better exam', fx: { exam: STUDY, confidence: -1, text: 'You watched the results online from the library.' } }
+      ] },
+    { key: 'ex_clinic', reward: 'training', icon: '🥇', title: 'A clinic with an Olympian', ignore: 1, when: {},
+      text: 'A former Olympian is running a two-day clinic in town during {exam}: workouts, film, race tactics.',
+      choices: [
+        { label: 'Go both days', hint: 'Race IQ, a bad exam', fx: { exam: REWARD, ratings: { raceIQ: 2 }, confidence: 2, text: 'You learned how a champion thinks. Your professor learned how you don\'t.' } },
+        { label: 'Go one day', hint: 'Some of both', fx: { exam: MIDDLE, ratings: { raceIQ: 1 }, text: 'One day of tactics, one day of review.' } },
+        { label: 'Study instead', hint: 'A better exam', fx: { exam: STUDY, text: 'You read about the clinic later. Your grade was worth it.' } }
+      ] },
+    // ---- Money ----
+    { key: 'ex_shift', reward: 'money', icon: '🧾', title: 'An extra shift', ignore: 1, when: {},
+      text: 'Your manager needs someone to cover double shifts all {exam} week. It pays well, and money is money.',
+      choices: [
+        { label: 'Take every shift', hint: '+$450, a bad exam', fx: { exam: REWARD, money: 450, fatigue: 2, text: 'Your paycheck is fat. Your exam was thin.' } },
+        { label: 'Take two shifts', hint: '+$200, some studying', fx: { exam: MIDDLE, money: 200, text: 'A little money, a little review.' } },
+        { label: 'Say no', hint: 'A better exam', fx: { exam: STUDY, text: 'Someone else covered. You covered the material.' } }
+      ] },
+    { key: 'ex_camp', reward: 'money', icon: '🏕️', title: 'A paid youth camp', ignore: 1, when: {},
+      text: 'A local running camp needs a counselor for the weekend, during {exam}. Good pay, and the kids would love you.',
+      choices: [
+        { label: 'Work the whole camp', hint: '+$900, a bad exam', fx: { exam: REWARD, money: 900, morale: 2, text: 'Thirty kids now want to be you. Your exam did not go as well.' } },
+        { label: 'Work one day', hint: '+$400, some studying', fx: { exam: MIDDLE, money: 400, text: 'One day of camp, one day of cramming.' } },
+        { label: 'Pass on it', hint: 'A better exam', fx: { exam: STUDY, text: 'They found another counselor. You found the answers.' } }
+      ] },
+    { key: 'ex_nil', reward: 'money', icon: '📸', title: 'An NIL appearance', ignore: 1, when: { nil: true },
+      text: 'A sporting goods store wants you for a signing event during {exam} week, for {deal}.',
+      choices: [
+        { label: 'Do the event', hint: '{deal}, a bad exam', fx: { exam: REWARD, nil: 1200, fame: 3, text: 'You signed a hundred posters and zero study guides.' } },
+        { label: 'Do a short version', hint: 'Less money, some studying', fx: { exam: MIDDLE, nil: 500, fame: 1, text: 'An hour of autographs, then the library.' } },
+        { label: 'Reschedule after exams', hint: 'A better exam', fx: { exam: STUDY, fame: -1, text: 'They moved on to another athlete. Your grade stayed put.' } }
+      ] },
+    { key: 'ex_gig', reward: 'money', icon: '📦', title: 'A moving job', ignore: 1, when: {},
+      text: 'A neighbor will pay cash for two days of help moving, smack in the middle of {exam}.',
+      choices: [
+        { label: 'Take both days', hint: '+$500, a bad exam', fx: { exam: REWARD, money: 500, fatigue: 3, text: 'You carried a couch up four flights. Your brain stayed downstairs.' } },
+        { label: 'Help one day', hint: '+$250, some studying', fx: { exam: MIDDLE, money: 250, text: 'Half the boxes, half the notes.' } },
+        { label: 'Turn it down', hint: 'A better exam', fx: { exam: STUDY, text: 'They hired movers. You hired a highlighter.' } }
+      ] },
+    // ---- Morale and fame ----
+    { key: 'ex_roadtrip', reward: 'morale', icon: '🚗', title: 'A road trip', ignore: 1, when: {},
+      text: '{teammate} is organizing a road trip with friends the weekend of {exam}. Everyone is going.',
+      choices: [
+        { label: 'Go on the trip', hint: 'Morale and friends, a bad exam', fx: { exam: REWARD, morale: 7, bond: 4, text: 'Best weekend of the year. Worst exam of the year.' } },
+        { label: 'Join for a day', hint: 'Some of both', fx: { exam: MIDDLE, morale: 3, bond: 2, text: 'You drove back early and studied until 2 a.m.' } },
+        { label: 'Stay and study', hint: 'A better exam, miss out', fx: { exam: STUDY, morale: -2, mate: -1, text: 'You saw it all on everyone\'s stories.' } }
+      ] },
+    { key: 'ex_formal', reward: 'morale', icon: '🕺', title: 'The formal', ignore: 1, when: {},
+      text: 'The big formal is the night before your hardest {exam} exam. You have a date and an outfit.',
+      choices: [
+        { label: 'Go and stay late', hint: 'A great night, a bad exam', fx: { exam: REWARD, morale: 6, bond: 2, text: 'You danced until close. The exam started at 8 a.m.' } },
+        { label: 'Go and leave early', hint: 'Some of both', fx: { exam: MIDDLE, morale: 3, text: 'You left at ten and reviewed in your dress clothes.' } },
+        { label: 'Skip it and study', hint: 'A better exam, miss out', fx: { exam: STUDY, morale: -3, text: 'You heard it was a great night. Your grade was a great grade.' } }
+      ] },
+    { key: 'ex_viral', reward: 'morale', icon: '📱', title: 'Your video is going viral', ignore: 1, when: {},
+      text: 'A clip of your last race is blowing up. You could spend {exam} week riding it: posting, replying, doing interviews.',
+      choices: [
+        { label: 'Ride the wave', hint: 'Fame and followers, a bad exam', fx: { exam: REWARD, fame: 7, morale: 3, text: 'Thousands of new followers. A professor who is not one of them.' } },
+        { label: 'Post once a day', hint: 'Some of both', fx: { exam: MIDDLE, fame: 3, text: 'A post a day and the rest on your notes.' } },
+        { label: 'Log off and study', hint: 'A better exam', fx: { exam: STUDY, fame: 1, text: 'The clip kept going without you.' } }
+      ] },
+    { key: 'ex_concert', reward: 'morale', icon: '🎤', title: 'Concert tickets', ignore: 1, when: {},
+      text: 'Your friends scored tickets to a sold-out show the night before {exam}. Two hours away.',
+      choices: [
+        { label: 'Go to the show', hint: 'A great night, a bad exam', fx: { exam: REWARD, morale: 7, text: 'You lost your voice and most of what you studied.' } },
+        { label: 'Go, skip the after-party', hint: 'Some of both', fx: { exam: MIDDLE, morale: 3, text: 'Home by one, up at six to review.' } },
+        { label: 'Give your ticket away', hint: 'A better exam', fx: { exam: STUDY, morale: -2, bond: 1, text: 'Your friend owes you one. Your exam owes you nothing.' } }
+      ] },
+    // ---- Coach and team standing ----
+    { key: 'ex_host', reward: 'coach', icon: '🤝', title: 'Host a recruit', ignore: 1, when: { level: 'college' },
+      text: '{coach} asks you to host a top recruit on an official visit during {exam} week.',
+      choices: [
+        { label: 'Host the whole visit', hint: 'Coach relationship, a bad exam', fx: { exam: REWARD, rel: 5, standing: 2, text: 'The recruit committed. {coach} said you sold it. Your exam did not go as smoothly.' } },
+        { label: 'Host for dinner only', hint: 'Some of both', fx: { exam: MIDDLE, rel: 2, text: 'Dinner and a campus tour, then the library.' } },
+        { label: 'Ask someone else to host', hint: 'A better exam', fx: { exam: STUDY, rel: -1, text: '{coach} found another host. You found time to study.' } }
+      ] },
+    { key: 'ex_service', reward: 'coach', icon: '🌱', title: 'Team service trip', ignore: 1, when: {},
+      text: 'The team is spending exam weekend running a charity 5K and helping at a food bank.',
+      choices: [
+        { label: 'Go all weekend', hint: 'Team bonds, a bad exam', fx: { exam: REWARD, bond: 5, morale: 3, text: 'The team has never been closer. Your notes have never been further away.' } },
+        { label: 'Go Saturday only', hint: 'Some of both', fx: { exam: MIDDLE, bond: 2, text: 'One day of service, one day of review.' } },
+        { label: 'Stay back and study', hint: 'A better exam', fx: { exam: STUDY, bond: -1, text: 'The team missed you. Your grade did not.' } }
+      ] },
+    { key: 'ex_coachclinic', reward: 'coach', icon: '📋', title: 'Help the coach', ignore: 1, when: { level: 'college' },
+      text: '{coach} needs help running a high-school clinic during {exam}: setting up, demos, talking to parents.',
+      choices: [
+        { label: 'Help all weekend', hint: 'Coach relationship, a bad exam', fx: { exam: REWARD, rel: 6, text: '{coach} won\'t forget it. Neither will your professor, for other reasons.' } },
+        { label: 'Help with setup', hint: 'Some of both', fx: { exam: MIDDLE, rel: 2, text: 'You set up the cones and slipped out to study.' } },
+        { label: 'Say you need to study', hint: 'A better exam', fx: { exam: STUDY, rel: -1, text: '{coach} understood. Mostly.' } }
+      ] },
+    { key: 'ex_banquet', reward: 'coach', icon: '🍽️', title: 'Plan the team banquet', ignore: 1, when: {},
+      text: 'The team wants you to plan the end-of-season banquet, and the planning lands on {exam} week.',
+      choices: [
+        { label: 'Run the whole thing', hint: 'Team standing, a bad exam', fx: { exam: REWARD, bond: 4, ratings: { leadership: 1 }, text: 'Everyone loved it. Your exam, less so.' } },
+        { label: 'Split it with {teammate}', hint: 'Some of both', fx: { exam: MIDDLE, bond: 2, mate: 1, text: 'You and {teammate} split the work.' } },
+        { label: 'Hand it off', hint: 'A better exam', fx: { exam: STUDY, bond: -1, text: 'Someone else planned it. It was fine.' } }
+      ] }
+  ];
+
   // Made-up apparel brands. Every program wears one (AthleteLife.teamSponsor).
   AC.BRANDS = ['Stridewell', 'Apexa', 'Northline', 'Kestrel', 'Vela Athletics', 'Halcyon Run', 'Ridgeback', 'Tempo Labs'];
 
   AC.NIL_SHOP = [
     { key: 'spikes', icon: '👟', label: 'Carbon racing spikes', price: 350, duration: 'season', mods: { race: 0.997 }, desc: 'The latest super-spikes for race day: about 0.3% faster through nationals.' },
-    { key: 'tutor', icon: '🧑‍🏫', label: 'Private tutor', price: 600, duration: 8, mods: { gpa: 0.3 }, desc: 'Twice-a-week sessions: +0.3 grade points a week for eight weeks.' },
+    { key: 'tutor', icon: '🧑‍🏫', label: 'Private tutor', price: 600, duration: 8, mods: { gpa: 0.35 }, exam: 0.2, desc: 'Twice-a-week sessions: +0.35 on every week\'s grade for eight weeks, and +0.2 on any exam in that time. Rescues a semester that\'s sliding.' },
+    { key: 'examprep', icon: '📝', label: 'Exam prep course', price: 400, duration: 'untilUsed', exam: 0.6, consume: 'exam', desc: 'A weekend cram course: +0.6 on your next exam (midterms or finals). Take the exam-week reward and still pass.' },
+    { key: 'acadcoach', icon: '🎓', label: 'Academic coach', price: 1500, duration: 'semester', desc: 'A learning specialist for the rest of the semester: +1 Academics every three weeks, and on probation your study plan needs 25% of your week instead of 35%.' },
     { key: 'physio', icon: '💆', label: 'Physio and massage', price: 1200, duration: 8, mods: { inj: 0.8 }, weekly: { fatigue: -1 }, desc: 'Weekly sessions: 20% less injury risk and fresher legs for eight weeks.' },
     { key: 'nutrition', icon: '🥑', label: 'Nutrition plan', price: 900, duration: 'season', weekly: { fatigue: -0.7 }, desc: 'A sports dietitian and meal prep: recover a little better every week through nationals.' },
     { key: 'psych', icon: '🧠', label: 'Sports psychologist', price: 1000, duration: 'year', once: { confidence: 4, mentalToughness: 2 }, desc: 'A few sessions on race-day mindset: confidence and mental toughness up. Once a year.' },
     { key: 'altitude', icon: '🏔️', label: 'Summer altitude camp', price: 3000, duration: 'year', offseason: true, mods: { summer: 1.12 }, desc: 'Four weeks at elevation: 12% more summer development. Offseason only.' },
     { key: 'apartment', icon: '🏢', label: 'Upgrade your apartment', price: 4000, duration: 'year', weekly: { morale: 0.4, fatigue: -0.4 }, desc: 'Your own room and real sleep, until next season.' },
-    { key: 'laptop', icon: '💻', label: 'New laptop', price: 1300, duration: 'year', once: { academics: 2 }, desc: 'Schoolwork goes faster: +2 Academics. Once a year.' },
+    { key: 'laptop', icon: '💻', label: 'New laptop', price: 1300, duration: 'year', mods: { study: 5 }, once: { academics: 2 }, desc: 'Schoolwork goes faster: counts as 5% more study time all year without taking it from running or friends, plus +2 Academics.' },
     { key: 'car', icon: '🚙', label: 'A car', price: 9000, duration: 'forever', weekly: { morale: 0.3 }, desc: 'Freedom. A small morale lift every week from now on.' },
     { key: 'family', icon: '💌', label: 'Send money home', price: 1000, duration: 0, once: { morale: 4 }, desc: 'Help out your family. Feels good.' },
     { key: 'watch', icon: '⌚', label: 'Designer watch', price: 2500, duration: 0, once: { morale: 2, fame: 2 }, desc: 'A flex. Your followers notice.' },

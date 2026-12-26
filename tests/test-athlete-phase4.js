@@ -255,7 +255,8 @@ async function run() {
   ok(eng.partnerInText && eng.nextStage, 'the romance names a partner and schedules its next stage');
   ok(eng.romance.join() === 'start,date,official,conflict,future' && eng.romanceDone && eng.samePartner, 'the romance runs its course with the same partner: ' + eng.romance);
   ok(eng.storiesView && eng.storiesView.done && eng.storiesView.log.length === 5, 'the storyline log keeps each step');
-  ok(eng.perSeason >= 5 && eng.perSeason <= 14, 'about one decision every two to three weeks: ' + eng.perSeason);
+  // Phase 4B added four exam-week choices a year on top of these.
+  ok(eng.perSeason >= 5 && eng.perSeason <= 18, 'about one decision every two to three weeks: ' + eng.perSeason);
   ok(eng.inbox.length >= 2, 'decisions and suspensions reach the Inbox: ' + JSON.stringify(eng.inbox));
   ok(eng.roundTrip, 'life state survives a save round-trip');
 

@@ -247,7 +247,13 @@
     const canV = AR().canVisit(game, x.sid);
     return `${st.top5.includes(x.sid) ? '' : `<button class="btn small" data-t5-add="${x.sid}" title="Add to your Top 5" ${st.top5.length >= ACD().RECRUITING.TOP5_SIZE ? 'disabled' : ''}>+<span class="ac-btn-word"> Top</span> 5</button>`}
       ${canV.ok ? `<button class="btn small" data-visit="${x.sid}" title="Take an official visit">🛫<span class="ac-btn-word"> Visit</span></button>` : ''}
+      ${AR().canAsk(game, x.sid).ok ? `<button class="btn small" data-ask="${x.sid}" title="Ask them for more">💬<span class="ac-btn-word"> Ask</span></button>` : ''}
       ${x.s.offer && st.committedTo !== x.sid ? `<button class="btn small primary" data-commit="${x.sid}">Commit</button>` : ''}`;
+  }
+  // The Compare tick box (2-3 schools side by side).
+  function cmpBox(x) {
+    const on = (UI.state.athRecruitView.compare || []).includes(x.sid);
+    return `<label class="ac-cmp" title="Compare"><input type="checkbox" data-cmp="${x.sid}" ${on ? 'checked' : ''} aria-label="Compare ${esc(x.school.name)}"></label>`;
   }
 
   function programsCard(game, st, live) {
@@ -262,8 +268,98 @@
       <div class="card-title"><h2>🎓 Programs Recruiting You</h2>${divisionsChips(game, st, live)}</div>
       <div class="ac-note">Every school recruiting you. Click a school for the full pitch.${on.length < 3 ? ` ${divisionsNote(on, live)}` : ''}</div>
       <div class="chip-row ac-board-filters" role="tablist">${chips.map(([k, l]) => `<button class="soft-chip ac-filter ${view.filter === k ? 'on' : ''}" data-board-filter="${k}" aria-pressed="${view.filter === k}">${esc(l)}</button>`).join('')}</div>
+      <div class="ac-compare-bar"><button class="btn small" id="ac-compare" ${(view.compare || []).length >= 2 ? '' : 'disabled'}>⚖️ Compare${(view.compare || []).length ? ` (${view.compare.length})` : ''}</button><span class="ac-note">Tick 2 or 3 schools to see them side by side.</span></div>
       <div id="ac-programs"></div>
+      ${divisionsHelp()}
     </div>`;
+  }
+
+  // How the divisions differ, in four short lines each.
+  function divisionsHelp() {
+    const R = ACD().RECRUITING;
+    const rows = {
+      DI: ['Scholarships: partial to full rides, split across the roster.', 'NIL: yes, for 5★ and famous runners.', 'Walk-ons: preferred walk-on spots, no aid.', 'Academic aid: not part of the offer.'],
+      DII: ['Scholarships: partial, sometimes a full ride for a top-2 runner.', 'NIL: no.', 'Walk-ons: yes, a deep runner may walk on.', 'Academic aid: not part of the offer.'],
+      DIII: ['Scholarships: none. Athletic aid isn\'t allowed.', 'NIL: no.', 'Walk-ons: every spot is a roster spot.', `Academic aid: up to ${R.DIII_AID_MAX}%, set by your grades and re-checked when senior-fall grades post.`]
+    };
+    return `<details class="ac-div-help" id="ac-div-help"><summary>How divisions differ</summary>
+      <div class="grid cols-3">${ACD().DIVISIONS.map((d) => { const P = ACD().DIVISION_PITCH[d]; return `<div class="wizard-summary-box"><div class="wizard-summary-title">${P.icon} ${esc(P.label)}</div><div class="ac-note">${esc(P.line)}</div>${rows[d].map((l) => `<div>• ${esc(l)}</div>`).join('')}</div>`; }).join('')}</div>
+    </details>`;
+  }
+
+  /* ---------------- Ask for more ---------------- */
+  function confirmAsk(game, sid) {
+    const can = AR().canAsk(game, sid);
+    if (!can.ok) { UI.toast(can.why, 'error'); return; }
+    const school = game.getSchool(sid);
+    const odds = AR().askOdds(game, sid);
+    const t = AR().offerTier(game, sid);
+    const chance = odds.raise >= 0.6 ? 'Good odds' : odds.raise >= 0.4 ? 'A fair shot' : odds.raise >= 0.25 ? 'A long shot' : 'Unlikely';
+    const lev = odds.leverage;
+    UI.showModal(`
+      <h2>💬 Ask ${esc(school.name)} for more?</h2>
+      <div class="ac-offer-box"><div>Their offer: ${offerPill(t, true)}${t.nil ? ` · ${money(t.nil)} NIL a year` : ''}</div></div>
+      ${lev ? `<p id="ask-leverage">You'll mention your <b>${esc(lev.tier.label)}</b> offer from <b>${esc(lev.school.name)}</b>.</p>` : '<p class="ac-note">You have no better offer from a school in their league to point to.</p>'}
+      <p><b>${chance}.</b> <span class="ac-note">${[odds.factors.spot <= 3 ? 'They need you.' : '', odds.visit ? 'Your visit went well.' : '', odds.top5 ? 'They\'re on your Top 5.' : ''].filter(Boolean).join(' ')}</span></p>
+      <p class="ac-note">You can ask each school once this fall. Some staffs don't like being shopped: their interest can cool, and a school that's lukewarm on you may pull the offer.</p>
+      <div style="display:flex; gap:10px;"><button class="btn" data-modal-close>Cancel</button>
+      <button class="btn primary" id="ask-go" style="flex:1;">💬 Ask for more</button></div>`, (m) => {
+      m.querySelector('#ask-go').addEventListener('click', () => {
+        const r = AR().askForMore(game, sid);
+        UI.closeModal();
+        if (!r.ok) { UI.toast(r.why, 'error'); return; }
+        save(game); rerender();
+        AR().state(game).lastReactions.seen = true;
+        const head = { raise: ['📈', 'They found more'], hold: ['🤝', 'They held firm'], annoyed: ['😒', 'They didn\'t love it'], pull: ['🚫', 'They pulled the offer'] }[r.result] || ['💬', 'Their answer'];
+        reactionsModal(game, { icon: head[0], text: head[1] }, [r.row]);
+      });
+    });
+  }
+
+  /* ---------------- Compare ---------------- */
+  function openCompare(game, sids) {
+    const D = window.XCD.data;
+    const rec = AR().runner(game) || game.getPlayerAthlete();
+    const st = AR().state(game);
+    const cols = sids.map((sid) => {
+      const p = AR().pitch(game, sid);
+      const t = AR().offerTier(game, sid);
+      return { sid, p, t, school: p.school, s: st.schools[sid], row: UI.pollRow(game, sid, rec.gender) };
+    });
+    // Each row: a label, a cell per school, and a score to find the best
+    // (higher wins; null = no highlight).
+    const rows = [
+      ['Offer', (c) => boardPill(c.t), (c) => c.t.rank],
+      ['NIL', (c) => (c.t.nil ? money(c.t.nil) + ' / yr' : '—'), (c) => c.t.nil || null],
+      ['Depth chart', (c) => `#${c.p.spot} · ${esc(c.p.role.label)}`, (c) => -c.p.spot],
+      // Philosophy labels are stored as HTML (the pitch prints them as is).
+      ['Training', (c) => (c.p.tp ? `${c.p.tp.icon} ${c.p.tp.label}` : '—'), null],
+      ['Racing', (c) => (c.p.rp ? `${c.p.rp.icon} ${c.p.rp.label}` : '—'), null],
+      ['Team', (c) => `${UI.ratingBadge(c.school.prestige)}${c.row && c.row.rank ? ` <span class="ac-note">#${c.row.rank} in the poll</span>` : ''}`, (c) => c.school.prestige],
+      ['From home', (c) => `${c.p.distance.toLocaleString()} mi`, null],
+      ['Visit', (c) => (c.s && c.s.visit ? `<b>${esc(c.s.visit.grade)}</b>` : '—'), (c) => (c.s && c.s.visit ? c.s.visit.feel : null)],
+      ['Your fit', (c) => fitBadge(c.p.fit.score), (c) => c.p.fit.score]
+    ];
+    if (D.semesterBill) rows.splice(2, 0, ['School bill', (c) => billLine(game, c.school, c.t).replace(/<[^>]+>/g, '') || '—', null]);
+    const prefs = (game.athleteCareer.spec || {}).prefs || {};
+    ACD().RECRUITING_PREFS.slice().sort((a, b) => (prefs[b.key] ?? b.def) - (prefs[a.key] ?? a.def)).forEach((pr) => {
+      if (!cols.some((c) => c.p.fit.parts[pr.key])) return;
+      rows.push([`${pr.icon} ${pr.label}`, (c) => { const part = c.p.fit.parts[pr.key]; return !part ? '—' : part.hidden ? '<span title="Visit to find out">?</span>' : String(part.v); },
+        (c) => { const part = c.p.fit.parts[pr.key]; return part && !part.hidden ? part.v : null; }, true]);
+    });
+    const body = rows.map(([label, cell, score, sub]) => {
+      const vals = score ? cols.map((c) => score(c)) : [];
+      const known = vals.filter((v) => v != null);
+      const best = known.length >= 2 && new Set(known).size > 1 ? Math.max(...known) : null;
+      return `<tr class="${sub ? 'ac-cmp-sub' : ''}"><th>${esc(label)}</th>${cols.map((c, i) => `<td class="${best != null && vals[i] === best ? 'ac-best' : ''}">${cell(c)}</td>`).join('')}</tr>`;
+    }).join('');
+    UI.showModal(`
+      <button class="btn small modal-close" data-modal-close>✕ Close</button>
+      <h2>⚖️ Compare</h2>
+      <div class="table-wrap"><table class="data ac-compare" id="ac-compare-table">
+        <thead><tr><th></th>${cols.map((c) => `<th>${schoolCell(c.school)}<div class="ac-note">${divShort(c.school.division || 'DI')}</div></th>`).join('')}</tr></thead>
+        <tbody>${body}</tbody></table></div>
+      <p class="ac-note">Green marks the best in each row. Fit lines show "?" until you visit.</p>`, (m) => m.classList.add('ac-compare-modal'));
   }
 
   function boardRows(game, view) {
@@ -279,7 +375,7 @@
     const on = AR().targets(game);
     const empty = `No programs yet. Programs reach out first, then offer. Strong races, a Top 5 and official visits speed it up.${on.length < 3 ? ` Only ${on.map(divShort).join(' and ')} ${on.length === 1 ? 'is' : 'are'} open. Open more divisions to hear from more programs.` : ''}`;
     const cols = [
-      { key: 'school', label: 'School', grow: true, sortValue: (x) => x.school.name, render: (x) => `${schoolCell(x.school)}${schoolTags(st, x)}` },
+      { key: 'school', label: 'School', grow: true, sortValue: (x) => x.school.name, render: (x) => `<span class="ac-school-line">${cmpBox(x)}${schoolCell(x.school)}</span>${schoolTags(st, x)}` },
       { key: 'div', label: 'Div', sortValue: (x) => DIV_ORDER[x.school.division || 'DI'], render: (x) => divShort(x.school.division || 'DI') },
       { key: 'offer', label: 'Offer', numeric: true, align: 'left', sortValue: (x) => x.tier.rank * 1000 + x.fit, render: (x) => `<div class="ac-offer-cell">${offerCell(game, x)}</div>` },
       { key: 'interest', label: 'Interest', numeric: true, align: 'left', sortValue: (x) => x.s.want, render: (x) => { const i = AR().interestLabel(x.s.want); return `${i.icon} ${i.label}`; } },
@@ -293,7 +389,7 @@
     const card = (x) => {
       const i = AR().interestLabel(x.s.want);
       const sp = AR().projectedSpot(game, x.school, rec);
-      return `<div class="ac-bcard-head">${schoolCell(x.school)} <span class="ac-note">${divShort(x.school.division || 'DI')}</span>${schoolTags(st, x)}</div>
+      return `<div class="ac-bcard-head">${cmpBox(x)}${schoolCell(x.school)} <span class="ac-note">${divShort(x.school.division || 'DI')}</span>${schoolTags(st, x)}</div>
         <div class="ac-bcard-offer">${offerCell(game, x)}</div>
         <div class="ac-note">${i.icon} ${i.label} · #${sp} · fit ${fitBadge(x.fit)}</div>
         <div class="ac-row-ctl">${boardActions(game, st, x, live)}</div>`;
@@ -311,12 +407,30 @@
         if (btn.dataset.t5Add) { AR().setTop5(game, AR().state(game).top5.concat([btn.dataset.t5Add])); save(game); rerender(); }
         else if (btn.dataset.visit) UI.openOfficialVisit(game, btn.dataset.visit);
         else if (btn.dataset.commit) confirmCommit(game, btn.dataset.commit);
+        else if (btn.dataset.ask) confirmAsk(game, btn.dataset.ask);
         return;
       }
-      if (e.target.closest('input, select, a, th')) return;
+      const box = e.target.closest('[data-cmp]');
+      if (box) {
+        const list = (view.compare || []).filter((x) => x !== box.dataset.cmp);
+        if (box.checked) {
+          if (list.length >= 3) { box.checked = false; UI.toast('Compare up to 3 schools.', 'error'); return; }
+          list.push(box.dataset.cmp);
+        }
+        view.compare = list;
+        const b = container.querySelector('#ac-compare');
+        b.disabled = list.length < 2;
+        b.textContent = `⚖️ Compare${list.length ? ` (${list.length})` : ''}`;
+        return;
+      }
+      if (e.target.closest('input, select, a, th, label')) return;
       const row = e.target.closest('[data-row-id]');
       if (row) UI.openSchoolPitch(game, row.dataset.rowId);
     });
+    // Ticked schools that left the board (declined, dropped) fall off.
+    view.compare = (view.compare || []).filter((sid) => AR().state(game).schools[sid]);
+    const cmp = container.querySelector('#ac-compare');
+    if (cmp) cmp.addEventListener('click', () => { if ((view.compare || []).length >= 2) openCompare(game, view.compare); });
     container.querySelectorAll('[data-board-filter]').forEach((b) => b.addEventListener('click', () => {
       view.filter = b.dataset.boardFilter;
       container.querySelectorAll('[data-board-filter]').forEach((x) => { const onNow = x === b; x.classList.toggle('on', onNow); x.setAttribute('aria-pressed', String(onNow)); });
@@ -335,6 +449,8 @@
         commit: `🤝 Committed to ${name}`, decommit: `💔 Decommitted from ${name}`, top5: '📣 Announced your top 5', top10: '📣 Announced your top list',
         declined: `🙅 Declined ${name}'s offer`,
         preRead: `📨 ${name}: admissions pre-read, you're likely in`,
+        ask: `💬 Asked ${name} for more: ${{ raise: 'they raised it', hold: 'they held firm', annoyed: 'they were annoyed', pull: 'they pulled the offer' }[h.result] || 'answered'}`,
+        match: `📈 ${name} matched your offer from ${(h.rival && game.getSchool(h.rival) || {}).name ? esc(game.getSchool(h.rival).name) : 'a rival'}`,
         divisions: `🎯 ${[...(h.added || []).map((d) => `Opened ${divShort(d)}`), ...(h.removed || []).map((d) => `Dropped ${divShort(d)}`)].join(', ')}`
       }[h.type] || h.type;
     };
@@ -397,8 +513,8 @@
   }
 
   /* ---------------- recruiting battles ---------------- */
-  const RX_TONE = { raise: 'good', offer: 'good', push: 'good', fight: 'good', pursue: 'good', steady: '', hold: '', wait: 'warn', reduce: 'warn', pull: 'bad', withdraw: 'bad' };
-  const RX_LABEL = { raise: 'Raised offer', offer: 'New offer', push: 'Pushing hard', steady: 'Steady', fight: 'Fighting back', wait: 'Waiting', reduce: 'Cut offer', pull: 'Pulled out', withdraw: 'Withdrew', hold: 'Holding offer', pursue: 'Still recruiting' };
+  const RX_TONE = { annoyed: 'warn', raise: 'good', offer: 'good', push: 'good', fight: 'good', pursue: 'good', steady: '', hold: '', wait: 'warn', reduce: 'warn', pull: 'bad', withdraw: 'bad' };
+  const RX_LABEL = { annoyed: 'Annoyed', raise: 'Raised offer', offer: 'New offer', push: 'Pushing hard', steady: 'Steady', fight: 'Fighting back', wait: 'Waiting', reduce: 'Cut offer', pull: 'Pulled out', withdraw: 'Withdrew', hold: 'Holding offer', pursue: 'Still recruiting' };
   function reactionsModal(game, title, list) {
     if (!list || !list.length) return;
     const icon = AR().RX_ICON || {};
@@ -410,10 +526,11 @@
       <button class="btn primary" data-modal-close style="width:100%; margin-top:12px;">Continue</button>`);
   }
   UI.athleteReactionsModal = reactionsModal;
+  const RX_CTX = { commit: 'reacted to your commitment', top5: 'reacted to your Top 5', ask: 'answered when you asked for more', match: 'matched a rival\'s offer' };
   function rxTag(s) {
     const r = s && s.reaction;
     if (!r) return '';
-    return ` <span class="rx-tag t-${RX_TONE[r.type] || ''}" title="Week ${r.week}: reacted to your ${r.ctx === 'commit' ? 'commitment' : 'Top 5'}">${esc(RX_LABEL[r.type] || r.type)}</span>`;
+    return ` <span class="rx-tag t-${RX_TONE[r.type] || ''}" title="Week ${r.week}: ${esc(RX_CTX[r.ctx] || 'reacted to your Top 5')}">${esc(RX_LABEL[r.type] || r.type)}</span>`;
   }
 
   /* ---------------- commit / decommit ---------------- */
@@ -576,6 +693,7 @@
         ${live && st.top5.includes(sid) && st.committedTo !== sid ? '<button class="btn" id="p-t5rm">Remove from Top 5</button>' : ''}
         ${live && s ? (canV.ok ? '<button class="btn" id="p-visit">🛫 Official visit</button>' : `<span class="ac-note">${esc(canV.why)}</span>`) : ''}
         ${live && st.committedTo === sid ? '<button class="btn" id="p-decommit" style="border-color:var(--danger); color:var(--danger);">Decommit</button>' : ''}
+        ${live && AR().canAsk(game, sid).ok ? '<button class="btn" id="p-ask">💬 Ask for more</button>' : ''}
         ${live && cc.ok ? `<button class="btn primary" id="p-commit">🤝 Commit${st.committedTo ? ' (flip)' : ''}</button>` : ''}
       </div>`, (m) => {
       const on = (id, fn) => { const el = m.querySelector(id); if (el) el.addEventListener('click', fn); };
@@ -583,6 +701,7 @@
       on('#p-t5rm', () => { AR().setTop5(game, st.top5.filter((x) => x !== sid)); save(game); rerender(); });
       on('#p-visit', () => UI.openOfficialVisit(game, sid));
       on('#p-commit', () => confirmCommit(game, sid));
+      on('#p-ask', () => { UI.closeModal(); confirmAsk(game, sid); });
       on('#p-decommit', () => confirmDecommit(game));
     });
   };

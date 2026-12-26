@@ -253,7 +253,10 @@
     if (life && life.pending && life.pending.kind === 'coach') life.pending = null;
     // Storylines tied to the old school (its coach, teammates, boosters) end.
     if (window.XCD.engine.AthleteLife && window.XCD.engine.AthleteLife.onTransfer) window.XCD.engine.AthleteLife.onTransfer(gs);
+    const aidHistory = (ac.contract && ac.contract.aidHistory) || [];
     ac.contract = Object.assign({ schoolId: to.id, school: to.name, transfer: true }, st.committed);
+    // The aid history follows you; any bill still owed does too (Phase 5).
+    ac.contract.aidHistory = [{ year: gs.year, from: null, to: window.XCD.engine.AthleteMoney ? window.XCD.engine.AthleteMoney.aidPct(gs) : 0, why: `transferred to ${to.name}` }].concat(aidHistory).slice(0, 12);
     ac.stops.push({ schoolId: to.id, school: to.name, division: divOf(to), startYear: st.window === 'summer' ? gs.year : gs.year, transfer: true });
     ac.schoolId = to.id;
     ac.transfers = ac.transfers || [];

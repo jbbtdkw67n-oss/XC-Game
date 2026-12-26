@@ -14,6 +14,57 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.8 — Athlete Career: Pick Your Divisions, One Recruiting Board & Grades That Matter
+
+### Recruiting at every level
+- **Choose your divisions** in character creation (DI, DII, DIII, any mix),
+  and add or drop one mid-fall from the Recruitment screen. Only those
+  divisions recruit you.
+- **DII and DIII recruit for real:** prestige is measured within each
+  division, every division has its own contact budget, regional programs
+  favor nearby runners, DII offers partial scholarships and DIII offers a
+  roster spot with academic aid that depends on your grades.
+- **One board, Programs Recruiting You:** every interested school in one
+  sortable table with an **Offer** column (full, 60%, roster spot + aid,
+  preferred walk-on, no offer yet, pulled) and filters.
+- **Work your offers:** 💬 *Ask for more* (leverage from a comparable offer,
+  a good visit and a Top 5 spot help; push too hard and they may pull it),
+  rival programs matching a new offer, and ⚖️ *Compare* for two or three
+  schools side by side.
+
+### Grades that matter
+- Study time is about half of your grade. Each week is graded like a
+  transcript, so a strong student who studies can run a **4.0**, and a runner
+  who barely studies can **fail**.
+- **Exam weeks** (midterms and finals each semester, 25% of the grade) ask
+  one choice: take a real reward (an altitude weekend, extra shifts, a road
+  trip, hosting a recruit) or study. Each answer shows the semester GPA it
+  leads to.
+- **Probation before ineligibility:** your first college semester under 2.0
+  puts you on probation with a study plan (35% of your week on academics);
+  a second one benches you; a 2.3 clears it.
+- **Academic items** in Life & NIL: a tutor, a laptop, an exam prep course
+  and an academic coach. They rescue a sliding semester, but a broke runner
+  who studies still passes.
+
+### Scholarships are real money
+- Every school charges a **semester bill** ($1,500–4,000; more at strong
+  academic schools). Your scholarship, or a DIII spot's academic aid, covers
+  its share: a full ride pays it all, a walk-on pays it all themselves.
+- Can't pay? You go on a **campus job** ($200–280 a week) until the bill is
+  paid. It takes 20% of your week (less study, running and social time). You
+  can also take the job by choice for extra money.
+- **Summer plan** in the offseason: train full-time, work a summer job, or
+  coach youth camps. Work pays, but costs some summer development.
+- **Yearly aid review:** a strong season earns a raise, a walk-on who scores
+  goes on scholarship, and DIII academic aid follows your GPA. The School &
+  Work card on Life & NIL tracks your bills, the job and your aid history.
+
+### Fixes
+- A dynasty no longer fails to open with "Load failed … school.name": a
+  coaching save with a missing school or coach is repaired on load, and a
+  screen that can't be drawn shows what broke instead of blocking the game.
+
 ## Version 16.7 — Athlete Career: The Senior Season, Fame & Recruiting Battles
 
 ### Your high-school senior season is playable

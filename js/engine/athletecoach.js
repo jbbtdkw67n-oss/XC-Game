@@ -210,16 +210,33 @@
   function setScholarship(gs, pct, why) {
     const ac = gs.athleteCareer;
     ac.contract = ac.contract || { scholarship: null, nil: 0 };
+    // DIII has no athletic aid: never touch a roster spot's academic aid.
+    if (scholarshipModel(gs) === 'none') return 0;
     const old = scholarshipPct(gs);
     pct = Utils.clamp(Math.round(pct / 10) * 10, 0, scholarshipCap(gs));
     ac.contract.scholarship = pct > 0
       ? { type: 'scholarship', pct, label: pct >= 100 ? 'Full scholarship' : `${pct}% scholarship` }
       : { type: 'walkon', pct: 0, label: 'Walk-on (no athletic aid)' };
     if (pct !== old) {
-      Events().emit(gs, 'athlete:scholarship', { from: old, to: pct, label: ac.contract.scholarship.label, why });
+      // Aid is real money now (Phase 5): a raise lowers the next bill.
+      const Money = window.XCD.engine.AthleteMoney;
+      let billLine = '';
+      if (Money) {
+        Money.noteAid(gs, old, pct, why || '');
+        const b = Money.myBill(gs);
+        billLine = b.owed ? `Your bill ${pct > old ? 'drops' : 'rises'} to ${money(b.owed)} a semester.` : 'Your scholarship now covers the whole bill.';
+      }
+      Events().emit(gs, 'athlete:scholarship', { from: old, to: pct, label: ac.contract.scholarship.label, why, billLine });
       gs.logNews(`🎓 ${runner(gs).fullName}'s aid ${pct > old ? 'rises' : 'falls'} to: ${ac.contract.scholarship.label.toLowerCase()}.`);
     }
     return pct - old;
+  }
+  // What a raise does to the semester bill (Phase 5).
+  function billNote(gs) {
+    const Money = window.XCD.engine.AthleteMoney;
+    if (!Money) return null;
+    const b = Money.myBill(gs);
+    return b.owed ? `Bill now ${money(b.owed)} a semester` : 'Bill fully covered';
   }
 
   // In the transfer portal, or committed to a new school and not moved yet.
@@ -418,6 +435,7 @@
       case 'raise': {
         const d = setScholarship(gs, scholarshipPct(gs) + 20, 'raise');
         lines.push(d > 0 ? `Scholarship +${d}%` : 'Scholarship maxed');
+        if (d > 0) { const bn = billNote(gs); if (bn) lines.push(bn); }
         st.raiseYear = gs.year;
         return null;
       }
@@ -476,7 +494,7 @@
       const room = key === 'aid' ? scholarshipCap(gs) > scholarshipPct(gs) : nilNow(gs) < nilCap(gs);
       if (!room) { p.status = 'void'; p.note = 'You were already at the most they can give.'; return; }
       if (rng.bool(pers.keep)) {
-        if (key === 'aid') { const d = setScholarship(gs, scholarshipPct(gs) + 15, 'promise'); if (d > 0) lines.push(`Scholarship +${d}%`); }
+        if (key === 'aid') { const d = setScholarship(gs, scholarshipPct(gs) + 15, 'promise'); if (d > 0) { lines.push(`Scholarship +${d}%`); const bn = billNote(gs); if (bn) lines.push(bn); } }
         else { const d = raiseNil(gs); if (d > 0) lines.push(`NIL +${money(d)} a year`); }
         settlePromise(gs, p, 'kept', 'They kept their word.', lines);
         text = `${text ? text + ' ' : ''}And ${coachName(headCoach(gs))} kept their promise.`;
@@ -509,7 +527,7 @@
       a.confidence = Utils.clamp((a.confidence ?? 60) + tier, 10, 99); lines.push(`Confidence +${tier}`);
       text = `You hit your goal: ${g.label} (${g.progress}). ${coachName(headCoach(gs))} is proud of you.`;
       if (tier >= 3) {
-        if (scholarshipCap(gs) > scholarshipPct(gs)) { const d = setScholarship(gs, scholarshipPct(gs) + 10, 'goal'); if (d > 0) { lines.push(`Scholarship +${d}%`); text += ' A goal that big earned you more scholarship money.'; } }
+        if (scholarshipCap(gs) > scholarshipPct(gs)) { const d = setScholarship(gs, scholarshipPct(gs) + 10, 'goal'); if (d > 0) { lines.push(`Scholarship +${d}%`); const bn = billNote(gs); if (bn) lines.push(bn); text += ' A goal that big earned you more scholarship money.'; } }
         else if (nilPool(gs) && nilNow(gs) < nilCap(gs)) { const d = raiseNil(gs); if (d > 0) { lines.push(`NIL +${money(d)} a year`); text += ' A goal that big earned you more NIL money.'; } }
       }
     } else {
@@ -566,7 +584,7 @@
     }
     const o = n.offer || {};
     P.withdraw(gs, { kept: true });
-    if (o.aid) { const d = setScholarship(gs, o.aid, 'kept'); if (d > 0) lines.push(`Scholarship +${d}% (now ${scholarshipPct(gs)}%)`); }
+    if (o.aid) { const d = setScholarship(gs, o.aid, 'kept'); if (d > 0) { lines.push(`Scholarship +${d}% (now ${scholarshipPct(gs)}%)`); const bn = billNote(gs); if (bn) lines.push(bn); } }
     if (o.nil) { gs.athleteCareer.contract.nil = Math.max(nilNow(gs), o.nil); lines.push(`NIL now ${money(nilNow(gs))} a year`); }
     if (o.role) { st.standing = Utils.clamp(st.standing + 8, -AC().COACH.STANDING_MAX, AC().COACH.STANDING_MAX); lines.push('Standing with the coach +8'); }
     setRel(gs, rel(gs) + 10); lines.push('Coach relationship +10');

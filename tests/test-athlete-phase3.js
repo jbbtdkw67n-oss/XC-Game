@@ -118,9 +118,14 @@ async function run() {
     while (g.athleteCareer.phase !== 'college') g.advanceWeek();
     out.hsGpa = L.hsGpa;
     out.freshEligible = !L.academics.ineligible;
-    // College: neglect the books in Engineering and fail the fall.
+    // College: neglect the books in Engineering and fail the fall. (Since
+    // Phase 4B a first failed semester is probation; this runner is already
+    // on it, so the fall makes them ineligible. Probation's study plan holds
+    // academics at 35%, so a run of bad choices sinks the grades.)
     const a = g.getPlayerAthlete();
     a.academics = 30;
+    L.academics.probation = { since: { y: g.year - 1, w: 21, term: 'spring' }, gpa: 1.9, fails: 1 };
+    X.engine.AthleteLife.state(g).mods.push({ kind: 'gpa', value: -1.6, until: 1e9, src: 'test' });
     AW.setBudget(g, { academics: 5, running: 65, social: 30 });
     AW.setTraining(g, 'follow');
     const buy0 = L.buyIn;
@@ -134,6 +139,7 @@ async function run() {
     while (g.week <= CAL.NATIONAL_WEEK) g.advanceWeek();
     out.champRaces = (a.raceLog || []).filter((r) => r.y === g.year && r.w >= CAL.CONFERENCE_WEEK && r.w <= CAL.NATIONAL_WEEK).length;
     // A passing spring restores eligibility at the rollover.
+    X.engine.AthleteLife.state(g).mods = [];
     a.academics = 80;
     AW.applyPreset(g, 'student');
     while (g.week !== 1) g.advanceWeek();

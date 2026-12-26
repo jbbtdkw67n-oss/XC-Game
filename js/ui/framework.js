@@ -918,7 +918,7 @@
     const runnerSchool = athleteMode ? game.focusSchool() : null;
     const tagLine = athleteMode
       ? `${Utils.escapeHtml(runner ? runner.fullName : 'Your runner')} • ${runnerSchool ? Utils.escapeHtml(runnerSchool.name) : (runner && runner.isRecruit ? `Class of ${runner.gradYear} recruit` : 'Alumni')}`
-      : `${Utils.escapeHtml(school.name)} • ${Utils.escapeHtml(school.conference)}`;
+      : school ? `${Utils.escapeHtml(school.name)} • ${Utils.escapeHtml(school.conference)}` : 'Between jobs';
     const mobile = UI.isMobile();
     const primaryNav = navItems.filter((n) => n.mobile);
     const moreNav = navItems.filter((n) => !n.mobile);
@@ -1124,7 +1124,19 @@
     const wrapper = document.createElement('div');
     wrapper.className = 'screen';
     container.appendChild(wrapper);
-    screen.render(wrapper);
+    // A screen that fails to draw never locks you out of the dynasty: it shows
+    // what broke (so it can be reported and fixed) and every other screen,
+    // Save / Load included, still works.
+    try {
+      screen.render(wrapper);
+    } catch (err) {
+      console.error(err);
+      const where = String((err && err.stack) || '').split('\n').slice(0, 4).map((l) => l.trim()).join('\n');
+      wrapper.innerHTML = `${UI.screenTitle ? UI.screenTitle('Something went wrong') : '<h1>Something went wrong</h1>'}
+        <div class="card ac-hold screen-error"><div class="card-title"><h2>⚠️ This screen couldn't be drawn</h2></div>
+          <div>Your dynasty is safe. Use the menu to open any other screen. Please send a screenshot of this card so it can be fixed.</div>
+          <pre class="screen-error-detail">${Utils.escapeHtml((err && err.message) || String(err))}\n${Utils.escapeHtml(where)}</pre></div>`;
+    }
     if (keepScroll && (keepScroll.el || keepScroll.win)) {
       const restore = () => {
         if (keepScroll.el && container.scrollTop !== keepScroll.el) container.scrollTop = keepScroll.el;

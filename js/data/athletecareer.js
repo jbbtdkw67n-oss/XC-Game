@@ -434,6 +434,18 @@
     LEFT_OUT_SHARE: 0.6,
     QUOTA_CAP_MULT: 3,
     LOWER_DIV_START_WEEK: 2,    // DII/DIII start calling in week 2 and keep a steady pace
+    // Ask for more: once per school per fall, two asks a week.
+    ASK_PER_WEEK: 2,
+    ASK_BASE: 0.12,             // + need, money, relationship and staff craft (see askOdds)
+    ASK_LEVERAGE_MAX: 0.25,     // a better offer from a comparable school (prestige within 8)
+    ASK_LEVERAGE_PRESTIGE: 8,
+    ASK_VISIT_BONUS: 0.1,       // a visit graded B+ or better
+    ASK_TOP5_BONUS: 0.1,
+    ASK_PULL_WANT: 40,          // annoyed below this interest: a chance they pull the offer
+    ASK_PULL_P: 0.25,
+    // Rival matching: a Top 5 school outbid by a new offer may match it the
+    // next week (20-35%, by how much they need you and their money).
+    MATCH_P: [0.2, 0.35],
     // DIII academic aid: offer bands by score (standing × 0.5 + school
     // academics × 0.3 + want × 0.2), in steps of 10%, at most 60%.
     DIII_AID_BANDS: [[83, 60], [76, 50], [69, 40], [62, 30], [55, 20], [45, 10]],
@@ -546,9 +558,74 @@
     ELIGIBLE_GPA: 2.0,        // each semester, or you sit
     QUALIFIER_GPA: 2.3,       // high-school GPA a freshman needs to race right away
     MIDTERM_WEEK: 6,          // fall progress report (end of week)
+    SPRING_MIDTERM_WEEK: 17,  // spring progress report
     FALL_POST_WEEK: 12,       // fall grades post before conference week
-    CREDITS: 15
+    CREDITS: 15,
+    // The weekly grade (Phase 4B): study time is about half of it. Each week
+    // is graded like a transcript (A 4.0, A− 3.7, ...), so a strong student
+    // who studies can run a 4.0.
+    GRADE_BASE: 0.3,
+    GRADE_ABILITY: 1.7,       // × (Academics − 30) / 70
+    GRADE_EFFORT: 3.1,        // × (1 − e^(−study% / 30))
+    EFFORT_SCALE: 30,
+    GRADE_DIFFICULTY: 0.17,   // per step of major difficulty over 2
+    GRADE_CAP: 4.3,           // the expected grade's ceiling (before noise)
+    WEEK_NOISE: 0.2,
+    TERM_SPREAD: 0.15,        // an easy or a hard semester of classes
+    // Exams: midterms and finals each term, 25% of the semester grade. A
+    // choice pop-up in each exam week.
+    EXAM_WEEKS: { 6: 'midterms', 11: 'finals', 17: 'midterms', 20: 'finals' },
+    EXAM_WEIGHT: 0.25,
+    // Random dilemmas' small grade effects count double (±0.1-0.3 → ±0.2-0.6).
+    DILEMMA_GPA_MULT: 2,
+    // Probation: the first semester under 2.0. A study plan holds your
+    // academics share at 35% (25% with an academic coach) until a 2.3.
+    PROBATION_FLOOR: 35,
+    PROBATION_FLOOR_COACHED: 25,
+    PROBATION_CLEAR: 2.3
   };
+  /*
+   * Money in college (Phase 5): what a semester costs, the part-time job and
+   * the summer plan. Sized to the small athlete economy (a $400 start, shop
+   * items from a few hundred dollars).
+   */
+  AC.MONEY = {
+    BILL_MIN: 1500, BILL_MAX: 4000,
+    FALL_BILL_WEEK: 1, SPRING_BILL_WEEK: 16,
+    JOB_SHARE: 20,            // % of the week a job takes, from all three shares
+    JOB_PAY: [200, 280],      // a week, set by the town
+    JOB_FATIGUE: 1,
+    SUMMER_PLANS: [
+      { key: 'train', icon: '🏃', label: 'Train full-time', pay: [0, 0], dev: 1, desc: 'All summer on the roads. Normal summer development, no pay.' },
+      { key: 'job', icon: '🧰', label: 'Summer job', pay: [2000, 2800], dev: 0.85, desc: 'Full-time work and runs before or after. About $2,000-2,800, but 15% less summer development.' },
+      { key: 'camps', icon: '👟', label: 'Coach youth camps', pay: [1200, 1800], dev: 0.94, leadership: 1, fame: 3, desc: 'Counsel at running camps. About $1,200-1,800, 6% less summer development, +1 Leadership and a little fame.' }
+    ],
+    // The yearly aid review after the spring.
+    REVIEW_RAISE: [10, 30],
+    REVIEW_CUT: [10, 20],
+    WALKON_AWARD: [20, 50],
+    DIII_AID_STEP: 10, DIII_AID_MAX: 60
+  };
+  // A small stable hash for a school id (bills and job pay need no saving).
+  const hashId = (id) => { let h = 2166136261; String(id).split('').forEach((c) => { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }); return ((h >>> 0) % 1000) / 1000; };
+  // A semester's bill before aid, $1,500-4,000: higher academics and prestige
+  // cost more.
+  window.XCD.data.semesterBill = function (school) {
+    if (!school) return 0;
+    const M = AC.MONEY;
+    const acad = Math.min(1, Math.max(0, ((school.academics || 60) - 40) / 55));
+    const prest = Math.min(1, Math.max(0, (school.prestige || 50) / 100));
+    const t = Math.min(1, Math.max(0, 0.5 * acad + 0.3 * prest + 0.2 * hashId(school.id)));
+    return Math.round((M.BILL_MIN + (M.BILL_MAX - M.BILL_MIN) * t) / 10) * 10;
+  };
+  window.XCD.data.jobPay = function (school) {
+    const [lo, hi] = AC.MONEY.JOB_PAY;
+    return Math.round((lo + (hi - lo) * hashId('job' + (school ? school.id : 'x'))) / 5) * 5;
+  };
+
+  // A week's work as transcript grade points.
+  AC.gradePoints = (g) => (g >= 3.85 ? 4 : g >= 3.5 ? 3.7 : g >= 3.15 ? 3.3 : g >= 2.85 ? 3 : g >= 2.5 ? 2.7 : g >= 2.15 ? 2.3
+    : g >= 1.85 ? 2 : g >= 1.5 ? 1.7 : g >= 1.15 ? 1.3 : g >= 0.85 ? 1 : 0);
   AC.gpaLetter = (g) => g >= 3.85 ? 'A' : g >= 3.5 ? 'A−' : g >= 3.15 ? 'B+' : g >= 2.85 ? 'B' : g >= 2.5 ? 'B−'
     : g >= 2.15 ? 'C+' : g >= 1.85 ? 'C' : g >= 1.5 ? 'C−' : g >= 1.0 ? 'D' : 'F';
 

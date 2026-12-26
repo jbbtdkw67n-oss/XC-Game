@@ -167,6 +167,15 @@
     });
   }
 
+  // The bill after aid at a portal school (Phase 5).
+  function billFact(o, fact) {
+    const Money = window.XCD.engine.AthleteMoney;
+    const sch = Money && UI.state.game.getSchool(o.schoolId);
+    if (!sch) return '';
+    const b = Money.billFor(sch, Money.aidOf(o.scholarship));
+    return fact('Bill', b.owed ? money(b.owed) : 'Covered', b.owed ? 'a semester after aid' : 'full scholarship');
+  }
+
   function portalCard(game) {
     const v = Portal().view(game);
     if (!v) return '';
@@ -189,6 +198,7 @@
         <div class="ac-po-facts">
           ${fact('Spot', `#${o.spot}`, esc(AC_.depthRole(o.spot).label))}
           ${fact('Aid', esc(aidLabel(o)))}
+          ${billFact(o, fact)}
           ${fact('NIL', o.nil ? `${money(o.nil)}` : 'None', o.nil ? 'a year' : '')}
           ${fact('Coach', esc(o.coachName))}
         </div>

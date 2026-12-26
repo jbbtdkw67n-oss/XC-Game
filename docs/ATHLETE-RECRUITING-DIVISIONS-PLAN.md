@@ -1,6 +1,6 @@
 # Athlete Career recruiting: divisions, one recruiting board, and offers that matter
 
-Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phase 1 done** (division picker, strict targeting, DI-only prompt, mid-fall Divisions bar; `tests/test-athlete-recruit-divisions.js`); **Phase 2 done** (per-division prestige and contact quotas, regional distance, DII partials, DIII academic aid with a grade re-check and pre-reads, shared portal aid; `tests/test-athlete-recruit-balance.js`); **Phase 3 done** (one Programs board with an Offer column, `offerTier`/`programs`, offer history, the pitch's Offer block; `tests/test-athlete-recruit-board.js`); **Phases 4–5 not started.** This is the implementation prompt for the next Athlete
+Status: **Phase 0 done** (same-name highlight fix, `tests/test-me-highlight.js`); **Phase 1 done** (division picker, strict targeting, DI-only prompt, mid-fall Divisions bar; `tests/test-athlete-recruit-divisions.js`); **Phase 2 done** (per-division prestige and contact quotas, regional distance, DII partials, DIII academic aid with a grade re-check and pre-reads, shared portal aid; `tests/test-athlete-recruit-balance.js`); **Phase 3 done** (one Programs board with an Offer column, `offerTier`/`programs`, offer history, the pitch's Offer block; `tests/test-athlete-recruit-board.js`); **Phase 4 done** (Ask for more, rival matching, Compare, the divisions note; `tests/test-athlete-recruit-work.js`); **Phase 4B done** (exam weeks, probation, academic items, the retuned weekly grade; `tests/test-athlete-grades.js`); **Phase 5 done** (semester bills, the campus job, the summer plan, the yearly aid review; `js/engine/athletemoney.js`, `tests/test-athlete-money.js`). This is the implementation prompt for the next Athlete
 Career recruiting update. Work through it phase by phase. Each phase should
 ship on its own, with its tests passing, before the next one starts.
 
@@ -563,6 +563,29 @@ Add a collapsible "How divisions differ" note under the board, built from
 `AC.DIVISION_PITCH`, with one line each on scholarships, NIL, walk-ons and
 academic aid.
 
+### As built
+- Ask odds: `0.12 + 0.25·need + 0.15·money + 0.15·rel + 0.1·craft` plus
+  leverage, visit and Top 5, clamped to 5–85% (`askOdds`). For DIII, "money"
+  is a flat 0.5: aid comes from admissions, not the athletic budget.
+  Leverage is 0.125–0.25, scaled by how far the better offer beats this one.
+  Of the rest, 20–55% of answers are "annoyed" (more when the relationship
+  is weak); the others are "That's our best offer."
+- "Can't be asked": a full ride with no NIL, or NIL at the program's ceiling
+  (its NIL pool × the top of the runner's NIL share); a DIII roster spot at
+  60% aid.
+- The confirm shows the odds in words (Good odds, A fair shot, A long shot,
+  Unlikely) rather than a percentage, plus the leverage line.
+- `bumpOffer` now moves DIII academic aid ±10–20% (capped at 60%), so Top 5
+  "raise" reactions mean something for DIII schools too.
+- Rival matching runs at the start of the next week's tick, over the offers
+  made the week before (`st.newOffers`). A Top 5 school bumps its offer up
+  to three steps until it matches or beats the rival's tier. It's logged as a
+  `match` reaction (board tag, timeline), with no inbox message.
+- The Compare tick box sits at the start of the School cell (the table has no
+  room for another column); Ask is an icon button (💬) in the table and
+  "💬 Ask" on phone cards. The Compare modal is wider (980 px).
+- The School bill row in Compare appears once Phase 5 adds `D.semesterBill`.
+
 ---
 
 ## Phase 4B: Grades that matter (build before Phase 5)
@@ -731,6 +754,57 @@ already feed `gradeMod` through `activeMods(gs, 'gpa')`.
 - Save round-trip keeps probation, exam grades, the term state and active
   academic items.
 
+### As built
+- **Weekly grade** (`AthleteWeek.expectedGrade`, constants in
+  `AC.ACADEMICS`): `0.3 + 1.7·ability + 3.1·(1 − e^(−study/30)) −
+  0.17·(difficulty − 2)`, plus tendencies, fatigue, `gpa` mods and burnout,
+  capped at 4.3 before noise. Each semester draws an offset N(0, 0.15) and
+  each week adds N(0, 0.2). **Change from the plan:** each week is graded as
+  a transcript letter (`AC.gradePoints`: ≥3.85 is a 4.0, ≥3.5 a 3.7 …), which
+  is what makes a 4.0 reachable without making every strong student perfect.
+  A laptop is a `study` mod (+5 points of study time) read by
+  `AthleteLife.studyMod`.
+- **Exams:** `EXAM_WEEKS {6, 11, 17, 20}`, 25% of the semester
+  (`termGpa`). `AC.EXAM_DILEMMAS` holds 16 scenarios (4 each: training,
+  money, morale, coach). Every one has reward / middle / study answers with
+  `fx.exam` ranges `[-2.4,-1.6]`, `[-0.9,-0.5]`, `[0.2,0.4]`. **Change from
+  the plan:** the reward drop is bigger than the 0.8–1.5 first sketched, so
+  taking it on both exams costs about 0.6 on the semester against studying
+  (one exam about 0.3); the smaller drop barely registered. The pop-up is
+  presented during the week before the exam (it takes priority over meetings,
+  stories and dilemmas) and answered in exam week; `AthleteLife.resolve`
+  records it with `AthleteWeek.recordExam`. An unanswered exam settles to the
+  middle answer at the start of `AthleteWeek.processWeek`, so the midterm
+  report and the fall posting include it. Money scenarios weigh double under
+  $500; training ones weigh double around the championships; the NIL one
+  needs NIL eligibility.
+- **Pop-up projections:** `pendingView` adds `projected` (the semester GPA if
+  this exam goes that way: weeks so far, the rest at the expected grade) and
+  `warn` (probation, ineligibility on probation, the HS 2.3 qualifier, not
+  clearing probation, a DIII academic-aid risk) to each choice, and
+  `exam.hint` naming a tutor or exam prep when grades are shaky.
+- **Dilemma grade effects:** `fx.gpa` values up to ±0.3 count double
+  (`DILEMMA_GPA_MULT`).
+- **Probation:** `AthleteWeek.judgeTerm` handles each posted college
+  semester. The first under 2.0 sets `academics.probation` (news, inbox, a −4
+  coach relationship hit), and the study plan holds the academics share at
+  35% (25% with an academic coach) in `setShare`/`setBudget`/each week. A
+  second fail while on probation makes the runner ineligible with the
+  existing rules; a 2.3 clears it. The time budget card locks presets under
+  the floor; the Academics card shows probation, exam grades and the next
+  exam; spring now has a midterm report (Week 17) too.
+- **Shop:** tutor $600 (+0.35 a week for 8 weeks, +0.2 on exams), laptop
+  $1,300 (+5 study, +2 Academics), exam prep $400 (+0.6 on the next exam, used
+  up; duration `untilUsed`), academic coach $1,500 (rest of the semester; +1
+  Academics every third week; the 25% floor). The budget card hints at a
+  tutor or an academic coach when the semester projects under 2.3 or you're
+  on probation.
+- **Measured (300 semesters a row, Academics 62 unless noted):** 10% study
+  1.96 (59% fail); 35% 3.20; 70% 3.84; a Scholar (76) at 70% runs a 4.0 in
+  56% of semesters; 20% + reward answers 49% fail, 0.7% with a tutor and exam
+  prep; a broke runner at 35% who studies never fails (3.29); reward vs study
+  at 35% is 0.6 apart.
+
 ---
 
 ## Phase 5: Scholarships that cost or save real money
@@ -837,6 +911,52 @@ show the bill after aid at the new school. The portal list shows the same Offer
 pill. Respect `targetDivisions` there too, with the same "open more divisions"
 control. After a transfer, bills use the new school's `semesterBill`. Any
 `billOwed` carries over.
+
+### As built
+- **Module:** `js/engine/athletemoney.js` (`AthleteMoney`), state in
+  `athleteCareer.money = { billOwed, job: { on, forced, since, weeks }, summer,
+  bills, explained, reviewed }`. Constants in `AC.MONEY`.
+- **Bill:** `data.semesterBill(school)` hashes the school id with academics
+  (50%) and prestige (30%) into $1,500–4,000; `data.jobPay(school)` is
+  $200–280 a week. Aid comes from `contract.scholarship` itself
+  (`AthleteMoney.aidOf`: full 100, a %, a DIII roster spot's `aidPct`, a
+  walk-on 0), so there's no separate `contract.aidPct` to keep in step. The
+  fall bill posts in Week 1 and the spring bill in Week 16 (college only),
+  from `AthleteLife.processWeek`; a heads-up goes to the news the week before.
+  Bill, job and aid pop-ups reuse the coach-notice pop-up
+  (`AthleteCoach.notice`).
+- **Job:** `AthleteWeek.work(gs, budget)` scales all three shares by 0.8
+  wherever their effects are computed (grades, development, morale, summer
+  running, the budget card), so the job costs study, running and social time
+  through the existing systems. Burnout still reads the shares you chose.
+  **Change from the plan:** pay is $200–280 (not $150–250), because a
+  21-week year leaves only 6 weeks after the spring bill; at the lower pay a
+  walk-on with no summer job fell further behind every year.
+- **Summer plan:** picked in the offseason; the effect applies through
+  `Life.summerMod` at the rollover, and **the pay arrives in one go at the
+  rollover** (not in instalments: the summer has no weeks of its own), before
+  the fall bill, paying anything owed first. Camps add +1 Leadership and a
+  little fame. A summer job and the altitude camp block each other.
+- **Aid review** (`AthleteMoney.aidReview`, at the rollover after summer
+  pay): DIII aid ±10 on the year's GPA (3.5+ / under 2.5, cap 60); DI/DII:
+  a walk-on who scored for the team (top 5 on the team at conference,
+  regionals or nationals) goes to 20–50% and loses `isWalkOn`; a strong
+  season (scorer, All-Conference/Region/American, GPA 3.5+ tilt) with buy-in
+  55+ and relationship 45+ raises 10–30 up to the cap; a GPA under 2.5 blocks
+  a raise; DII can cut 10–20 after a quiet season with buy-in under 40.
+  `contract.aidHistory` logs every change, including the coach's existing
+  raises (`setScholarship` notes them and their inbox message names the new
+  bill) and transfers.
+- **Fix found on the way:** `setScholarship` used to overwrite a DIII roster
+  spot with a walk-on (wiping its academic aid) whenever an athletic raise or
+  cut fired; DIII now ignores athletic-scholarship calls.
+- **Portal:** offer cards show the bill after aid at that school; the aid
+  history and anything owed follow a transfer. Strict `targetDivisions` in the
+  portal was left out: the portal's division chips already filter offers.
+- **Measured** (a $2,600 school, a neutral player, the second college year):
+  see the `forced-job weeks` line `tests/test-athlete-money.js` prints. A
+  full ride never works; a 60% scholarship works a few weeks; a walk-on works
+  most of the year; a summer job cuts both.
 
 ### Not doing
 No weekly scholarship stipend, no student debt, no account holds, no family
