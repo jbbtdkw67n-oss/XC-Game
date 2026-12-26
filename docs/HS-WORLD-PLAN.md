@@ -1,6 +1,6 @@
 # High School World: implementation plan
 
-Status: **plan only, nothing built yet.** This document covers a persistent
+Status: **Phase 0A in progress (save pacing and gzip built); the high school phases are not started.** This document covers a persistent
 high school cross country world: real schools and runners that last from year
 to year, team scores at every meet, rankings, titles and history. It also adds
 a High School tab that both college coaches and athletes can use.
@@ -74,43 +74,74 @@ timing script described below.
 | The save compressed with gzip | 54 MB → **8.3 MB** (0.8 s, runs without freezing the screen) |
 | Memory in use | about 230–410 MB |
 
-### Work, in order of payoff
+### Work and results
 
-1. **Save less often.** `js/ui/framework.js` autosaves the whole world after
-   every sim week. Instead, do a full save every few weeks, after race weeks,
-   at season rollover, and whenever the app goes to the background
-   (`visibilitychange` / `pagehide`, or Capacitor App `pause`). Keep the
-   Save button a full save that happens right away.
-2. **Trim race logs.** Keep the full `raceLog` for the player's runner and the
-   player's school. CPU athletes keep this season and last season, and older
-   seasons fold into `careerStats`, which they already carry.
-3. **Pack athletes and recruits.** Extend `SaveCodec` (`js/engine/gamestate.js`)
-   so it stores athletes and recruits the way it already stores history: each
-   field name once in a shared table, then plain values per runner, with
-   repeated strings stored once. Old saves still load.
-4. **Compress saves** with `CompressionStream('gzip')` before the IndexedDB
-   write, and `DecompressionStream` on load. Safari 16.4+ supports both. Keep
-   loading plain saves for old data, and keep export/import working.
-5. **Drop CPU meet detail.** After a college meet runs, drop its splits and
-   events unless the player's runner or school raced. The high school season
-   already does this.
-6. **Memory follows from 1–5:** smaller live data, and smaller spikes while
-   saving.
+Status: items 1 and 4 are built. Items 2, 3 and 5 were measured first and
+dropped, because they cost more than they save.
+
+1. **Save less often. Built.** `SaveManager.autoSave` (`js/engine/savemanager.js`)
+   now marks the game unsaved and writes only when a save is due: every 3 sim
+   weeks, after 2 minutes of play, at a new season, on the first save of a
+   session, or with `{ force: true }`. Leaving the app (`visibilitychange` →
+   hidden, or `pagehide`) writes whatever is waiting, as does quitting to the
+   menu (forced) and loading a save (`flush` first). Writes run one at a time,
+   in order, so an older snapshot never overwrites a newer one. The Save
+   button still writes right away.
+2. **Trim race logs. Dropped.** `raceLog` is already capped at 8 races per
+   athlete (`js/engine/races.js`). Its 8 MB is mostly repeated meet names, and
+   gzip removes most of that repetition.
+3. **Pack athletes and recruits. Dropped for now.** Packing took the save from
+   54 to 33 MB, but it adds about 0.3 s to every save. With gzip on top, the
+   stored save is 6.0 MB packed versus 8.3 MB unpacked, so packing saves about
+   2 MB for a longer freeze. Worth revisiting only if memory, not storage,
+   becomes the limit.
+4. **Compress saves. Built.** Saves are stored as `{ enc: 'gzip-json',
+   dataGz: ArrayBuffer }`, gzipped with `CompressionStream` in 256 KB pieces
+   with a yield between each. The longest freeze while gzipping is about 15 ms,
+   compared with about 600 ms for gzipping in one piece. Pieces never split an
+   emoji. Once the page is hidden, the rest goes in one piece, because
+   background timers are slowed. Plain saves from older builds still load.
+   Browsers without `CompressionStream` (before Safari 16.4) store plain data
+   as before. Export and import are unchanged (plain JSON).
+5. **Drop CPU meet detail. Dropped.** CPU college meets already keep only the
+   top 15 finishers (top 60 at regionals) with no splits. Splits and events
+   are 0.16 MB in total, and the rest is the results lists the screens show.
+6. **Memory.** After clearing garbage, live memory is about the same (252 MB
+   before, 225 MB after).
 7. **Later, only if still needed:** move the simulation into a Web Worker.
+
+Measured with `node scripts/bench.js` (one Athlete Career season, Chromium on
+a cloud machine):
+
+| | Before | After |
+|---|---|---|
+| Autosaves written per season | 21 of 21 weeks | 8 of 21 weeks |
+| Longest freeze per save | ~0.93–0.97 s | ~0.67–0.68 s |
+| Total screen freeze from saving, per season | ~19 s | ~5 s |
+| Stored save | 51 MB | 7.4 MB |
+| Load | 0.69 s | 1.06 s (unzipping) |
+
+**What's left in the freeze:** about 0.4 s of `toJSON()` (the people
+compaction) and about 0.3 s of `JSON.stringify`, both on the main thread. Next
+candidates: make `compactPeople` cheaper, or snapshot a season's unchanged
+data once.
 
 ### Measuring
 
-- Keep the timing script (Chromium + Playwright: time per week, race counts,
-  save size per section, gzip size, memory) as `scripts/bench.js`. Run it
-  before and after each item above.
+- `scripts/bench.js` (Chromium + Playwright) reports time per week, high
+  school race counts, the real autosave (freeze, total time, stored size),
+  save size by section, and memory after garbage collection. Run it before
+  and after each change; `--seasons N` measures save growth.
 - Confirm on a real older iPhone (iPhone 11 or SE) with Safari Web Inspector.
 - Targets on that phone: a week sims in ≲ 1 s with no visible freeze from
   saving; the stored save stays ≲ 10–15 MB compressed after 20 seasons; a new
   world loads in ≲ 10 s with a progress bar.
 
-**Tests:** `test-save-compaction` (exact round-trip, and old saves still
-load), `test-20seasons`, `test-100seasons` (save size and integrity), and every
-test that reads `raceLog`: the athlete career, coach and points screens.
+**Tests:** the new `tests/test-save-pacing.js` covers pacing, `force`, the
+exact gzip round trip with emoji, responsiveness while gzipping, write order,
+saving on leaving the page, quitting to the menu, old plain saves, and
+renaming. Also `test-save-compaction`, `test-groundwork` (save index, rename,
+delete), `test-20seasons` and `test-100seasons`.
 
 **Done when:** the targets are met on the device and the existing suite passes.
 
