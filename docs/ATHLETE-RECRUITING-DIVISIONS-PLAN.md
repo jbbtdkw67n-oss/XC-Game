@@ -668,6 +668,14 @@ already feed `gradeMod` through `activeMods(gs, 'gpa')`.
   in at least 25% of semesters.
 - **A walk-on paying bills** can afford a tutor about once a year from job and
   summer money, but not every item. That's the trade-off.
+- **No money, still passable:** items make school easier, but they're never
+  the only way to pass. A runner who buys nothing, studies at Balanced (35%) or
+  more and picks "study" at every exam stays at 2.0 or above in at least 97% of
+  semesters (Academics 62, Undecided major). Being broke is harder because
+  that runner pays in running and social time instead of money, not because
+  passing is out of reach.
+- **Probation without money:** the 35% study floor alone must be enough to
+  clear probation (2.3+) in at least 80% of semesters for that same runner.
 
 ### 4B.6 Tests (add to the new test file)
 - The 4B.1 bands hold over at least 300 semesters per row, and a 4.0 happens
@@ -681,6 +689,9 @@ already feed `gradeMod` through `activeMods(gs, 'gpa')`.
 - The 4B.5 balance targets hold over at least 300 semesters each: failing is
   common without academic items, rare with them, and a 4.0 is possible for a
   strong student.
+- **No-money path:** a runner with $0 who studies at 35%+ and picks "study"
+  at every exam stays at 2.0 or above in at least 97% of semesters, and clears
+  probation at the 35% floor in at least 80%.
 - The exam prep course is used up at the next exam. The laptop's study bonus
   shows in the projected GPA.
 - Save round-trip keeps probation, exam grades, the term state and active
