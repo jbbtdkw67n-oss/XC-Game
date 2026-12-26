@@ -261,8 +261,17 @@ transfer portal.
     week's race a little faster.
   - Say thank you.
 - **11 meetings the coach calls**, which arrive as decisions like Phase 4's:
-  - **Preseason goal-setting:** All-American, make the Top 7, develop, or
-    grades.
+  - **Preseason goal-setting.** The goals on offer fit where you stand:
+    a team leader picks from All-American, Lead the team (#1 on the season
+    board), Win a race, Race at nationals or Grades first; a Top 7
+    contender from Make the Top 7, All-Conference (top 14), All-Region (top
+    25), Develop or Grades first; a runner working up from Make the Top 7,
+    Develop, Stay healthy or Grades first.
+  - **The Week 17 season review** opens as a pop-up. A goal met earns
+    coach trust (more for a harder goal), standing, morale and confidence;
+    the hardest goals also earn more scholarship money (or NIL money if
+    your aid is maxed). A goal missed costs trust (more for an easy one),
+    buy-in and morale. A coach you're leaving in the portal skips it.
   - **Midseason review.**
   - **After a bad race**, and **after a great one.**
   - **Mentor a freshman.**

@@ -30,11 +30,19 @@
     TALKS_PER_WEEK: 1
   };
 
+  // tier: how hard the goal is (1-3). The Week 17 review pays more for a
+  // hard goal met, and costs more for an easy goal missed.
   AC.COACH_GOALS = [
-    { key: 'allamerican', icon: '🏅', label: 'All-American', desc: 'Finish top 40 at the NCAA Championships.' },
-    { key: 'top7', icon: '7️⃣', label: 'Make the Top 7', desc: 'Race in the championship Top 7.' },
-    { key: 'develop', icon: '📈', label: 'Develop', desc: 'Raise your overall by 3 or more this year.' },
-    { key: 'grades', icon: '📚', label: 'Grades first', desc: 'Post a 3.0 or better in the fall.' }
+    { key: 'allamerican', icon: '🏅', label: 'All-American', tier: 3, desc: 'Finish top 40 at the NCAA Championships.', pc: ['Big payoff if you hit it', 'Hardest to reach'] },
+    { key: 'teamlead', icon: '👑', label: 'Lead the team', tier: 3, desc: "Finish the season #1 on your team's season board.", pc: ['Big payoff if you hit it', 'Beat every teammate'] },
+    { key: 'winrace', icon: '🥇', label: 'Win a race', tier: 2, desc: 'Win any race this season.', pc: ['One great day does it', 'Needs a win'] },
+    { key: 'nationals', icon: '🏟️', label: 'Race at nationals', tier: 2, desc: 'Run at the NCAA Championships, with the team or on your own.', pc: ['A season-long target', 'Needs a strong postseason'] },
+    { key: 'allconf', icon: '🏆', label: 'All-Conference', tier: 2, desc: 'Finish top 14 at the conference championship.', pc: ['A clear championship target', 'One race decides it'] },
+    { key: 'allregion', icon: '🗺️', label: 'All-Region', tier: 2, desc: 'Finish top 25 at the regional championship.', pc: ['A clear championship target', 'One race decides it'] },
+    { key: 'top7', icon: '7️⃣', label: 'Make the Top 7', tier: 1, desc: 'Race in the championship Top 7.', pc: ['A clear, reachable target', 'Must beat teammates for it'] },
+    { key: 'develop', icon: '📈', label: 'Develop', tier: 1, desc: 'Raise your overall by 3 or more this year.', pc: ['Rewards steady work', 'Needs real progress'] },
+    { key: 'healthy', icon: '🩺', label: 'Stay healthy', tier: 1, desc: 'Get through the season without an injury.', pc: ['Rewards smart training', 'One injury ends it'] },
+    { key: 'grades', icon: '📚', label: 'Grades first', tier: 1, desc: 'Post a 3.0 or better in the fall.', pc: ['Takes pressure off racing', 'Coach expects the grades'] }
   ];
 
   /* ================= 10 talks you start ================= */
@@ -116,14 +124,30 @@
 
   /* ================= 10 meetings your coach calls ================= */
   AC.COACH_MEETINGS = [
+    // The goals offered fit where you stand: a team leader, a contender for
+    // the Top 7, or a runner working their way up. Judged in Week 17.
     { key: 'preseason', icon: '🎯', title: 'Season goals', ignore: 1,
-      text: '{coach} wants to set a goal for your season. They will hold you to it at the end of the year.',
-      choices: [
-        { label: 'All-American', hint: 'Top 40 at the NCAA Championships', fx: { coach: 'goal:allamerican', rel: 1, confidence: 2, text: 'Big goal. {coach} likes the ambition.' } },
-        { label: 'Make the Top 7', hint: 'Race the championships', fx: { coach: 'goal:top7', rel: 1, text: 'A clear target. {coach} wrote it on the whiteboard.' } },
-        { label: 'Develop', hint: '+3 overall this year', fx: { coach: 'goal:develop', rel: 1, text: '{coach} nodded. "Get better every week."' } },
-        { label: 'Grades first', hint: '3.0+ this fall', fx: { coach: 'goal:grades', rel: 1, text: '{coach} respects that you have your priorities straight.' } }
-      ] },
+      text: '{coach} wants to set a goal for your season. They will review it with you in Week 17: hit it and they reward you, miss it and it costs you their trust.',
+      variants: {
+        elite: [
+          { label: 'All-American', hint: 'Top 40 at the NCAA Championships', fx: { coach: 'goal:allamerican', rel: 1, confidence: 2, text: 'Big goal. {coach} likes the ambition.' } },
+          { label: 'Lead the team', hint: '#1 on the season board', fx: { coach: 'goal:teamlead', rel: 1, confidence: 1, text: '"Then lead," {coach} said.' } },
+          { label: 'Win a race', hint: 'Any race this season', fx: { coach: 'goal:winrace', rel: 1, text: '{coach} circled a few meets on the schedule.' } },
+          { label: 'Race at nationals', hint: 'The NCAA Championships', fx: { coach: 'goal:nationals', rel: 1, text: 'A season pointed at November.' } },
+          { label: 'Grades first', hint: '3.0+ this fall', fx: { coach: 'goal:grades', rel: 1, text: '{coach} respects that you have your priorities straight.' } }],
+        contender: [
+          { label: 'Make the Top 7', hint: 'Race the championships', fx: { coach: 'goal:top7', rel: 1, text: 'A clear target. {coach} wrote it on the whiteboard.' } },
+          { label: 'All-Conference', hint: 'Top 14 at conference', fx: { coach: 'goal:allconf', rel: 1, confidence: 1, text: '{coach} likes it: "Be a scorer when it counts."' } },
+          { label: 'All-Region', hint: 'Top 25 at regionals', fx: { coach: 'goal:allregion', rel: 1, text: '"Regionals is where seasons are made," {coach} said.' } },
+          { label: 'Develop', hint: '+3 overall this year', fx: { coach: 'goal:develop', rel: 1, text: '{coach} nodded. "Get better every week."' } },
+          { label: 'Grades first', hint: '3.0+ this fall', fx: { coach: 'goal:grades', rel: 1, text: '{coach} respects that you have your priorities straight.' } }],
+        depth: [
+          { label: 'Make the Top 7', hint: 'Race the championships', fx: { coach: 'goal:top7', rel: 1, confidence: 1, text: 'Ambitious. {coach} likes it.' } },
+          { label: 'Develop', hint: '+3 overall this year', fx: { coach: 'goal:develop', rel: 1, text: '{coach} nodded. "Get better every week."' } },
+          { label: 'Stay healthy', hint: 'No injuries all season', fx: { coach: 'goal:healthy', rel: 1, text: '"Consistency first," {coach} said.' } },
+          { label: 'Grades first', hint: '3.0+ this fall', fx: { coach: 'goal:grades', rel: 1, text: '{coach} respects that you have your priorities straight.' } }]
+      },
+      choices: [] },
     { key: 'midseason', icon: '📋', title: 'Midseason review', ignore: 0,
       text: '{coach} sits you down halfway through the season. {note}',
       choices: [

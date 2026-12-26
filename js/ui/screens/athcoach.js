@@ -81,11 +81,25 @@
     return true;
   };
 
+  // A notice from the coach (the Week 17 review, a raise): shown once.
+  UI.athleteCoachNotice = function (game) {
+    const n = Coach() && Coach().pendingNotice(game);
+    if (!n) return false;
+    Coach().markNotice(game, n.id);
+    save(game);
+    resultModal(n.icon || '🧢', n.title, n.text, n.lines, () => {
+      UI.closeModal();
+      setTimeout(() => { if (!document.getElementById('active-modal') && UI.athletePopups) UI.athletePopups(game); }, 150);
+    });
+    return true;
+  };
+
   const basePopups = UI.athletePopups;
   UI.athletePopups = function (game) {
-    if (game && game.athleteCareer && game.athleteCareer.coach) {
+    if (game && game.athleteCareer && game.athleteCareer.coach && UI.state.currentScreen !== 'racecenter') {
       const ch = game.athleteCareer.coach.change;
-      if (ch && !ch.decided && !ch.shown && UI.state.currentScreen !== 'racecenter') return UI.athleteCoachChange(game);
+      if (ch && !ch.decided && !ch.shown) return UI.athleteCoachChange(game);
+      if (Coach() && Coach().pendingNotice(game)) return UI.athleteCoachNotice(game);
     }
     return basePopups ? basePopups(game) : false;
   };

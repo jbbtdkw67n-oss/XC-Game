@@ -433,12 +433,7 @@
   }
 
   // Season goals: the payoff and the catch.
-  const GOAL_PC = {
-    allamerican: ['Big payoff if you hit it', 'Hardest to reach'],
-    top7: ['A clear, reachable target', 'Must beat teammates for it'],
-    develop: ['Rewards steady work', 'Needs real progress'],
-    grades: ['Takes pressure off racing', 'Coach expects the grades']
-  };
+  function goalPc(key) { const g = (AC().COACH_GOALS || []).find((x) => x.key === key); return g ? g.pc : null; }
 
   function choiceDims(c) {
     const sure = fxDims(c.fx, c.cost);
@@ -452,7 +447,7 @@
     const pros = [], cons = [];
     const seen = {};
     const add = (list, text) => { if (text && !seen[text] && list.length < 3) { seen[text] = 1; list.push(text); } };
-    const goal = def.choices[idx].fx && typeof def.choices[idx].fx.coach === 'string' && def.choices[idx].fx.coach.startsWith('goal:') ? GOAL_PC[def.choices[idx].fx.coach.slice(5)] : null;
+    const goal = def.choices[idx].fx && typeof def.choices[idx].fx.coach === 'string' && def.choices[idx].fx.coach.startsWith('goal:') ? goalPc(def.choices[idx].fx.coach.slice(5)) : null;
     if (goal) { add(pros, goal[0]); add(cons, goal[1]); }
     // A choice whose effect is a coach's call names its own pros and cons.
     const own = def.choices[idx].pc;

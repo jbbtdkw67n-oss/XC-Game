@@ -52,10 +52,11 @@
       ac.coach = {
         coachId: null, standing: 0, caseYear: null, blessUntil: -1, excuseWeek: -1, restoreChoice: null,
         skipNext: false, talkWeek: -1, cool: {}, met: {}, goal: null, goalLog: [], log: [], change: null, seq: 0,
-        promises: []
+        promises: [], notices: []
       };
     }
     if (!ac.coach.promises) ac.coach.promises = [];
+    if (!ac.coach.notices) ac.coach.notices = [];
     return ac.coach;
   }
 
@@ -270,11 +271,35 @@
       progress = nat ? `${ordinal(nat.p)} at the NCAA Championships` : gs.week > CAL().NATIONAL_WEEK ? 'You did not race at the NCAA Championships' : 'NCAA Championships still to come';
     } else if (g.key === 'top7') {
       met = log.some((r) => { const m = bigMeet(gs, r); return m && window.XCD.engine.Races.isTopSevenMeet(m); });
-      progress = met ? 'You raced a championship' : 'No championship race yet';
+      progress = met ? 'You raced a championship' : gs.week > CAL().NATIONAL_WEEK ? 'You did not race a championship' : 'No championship race yet';
     } else if (g.key === 'develop') {
       const d = Math.round(a.currentOverall - g.startOvr);
       met = d >= 3;
       progress = `${d >= 0 ? '+' : ''}${d} overall since the goal was set`;
+    } else if (g.key === 'nationals') {
+      const nat = log.find((r) => { const m = bigMeet(gs, r); return m && m.type === 'national'; });
+      met = !!nat;
+      progress = nat ? `${ordinal(nat.p)} at the NCAA Championships` : gs.week > CAL().NATIONAL_WEEK ? 'You did not race at the NCAA Championships' : 'NCAA Championships still to come';
+    } else if (g.key === 'allconf' || g.key === 'allregion') {
+      const type = g.key === 'allconf' ? 'conference' : 'regional';
+      const cut = g.key === 'allconf' ? 14 : 25;
+      const r = log.find((x) => { const m = bigMeet(gs, x); return m && m.type === type; });
+      met = !!(r && r.p <= cut);
+      const name = type === 'conference' ? 'the conference championship' : 'regionals';
+      const wkDone = type === 'conference' ? CAL().CONFERENCE_WEEK : CAL().REGIONAL_WEEK;
+      progress = r ? `${ordinal(r.p)} at ${name}` : gs.week > wkDone ? `You did not race at ${name}` : `${name.replace(/^./, (c) => c.toUpperCase())} still to come`;
+    } else if (g.key === 'winrace') {
+      const w = log.find((r) => r.p === 1);
+      met = !!w;
+      const best = log.reduce((m, r) => Math.min(m, r.p || 999), 999);
+      progress = w ? `Won ${w.m}` : best < 999 ? `Best finish: ${ordinal(best)}` : 'No races yet';
+    } else if (g.key === 'teamlead') {
+      const spot = AW().teamSpot(gs);
+      met = !!(spot && spot.rank === 1 && log.length);
+      progress = spot ? `#${spot.rank} on the team's season board` : 'No board yet';
+    } else if (g.key === 'healthy') {
+      met = !g.hurt && log.length > 0;
+      progress = g.hurt ? 'An injury ended it' : log.length ? 'Healthy so far' : 'No races yet';
     } else if (g.key === 'grades') {
       const fall = AW().state(gs).academics.history.find((h) => h.y === gs.year && h.term === 'fall' && h.level === 'college');
       const cur = AW().academicsSummary(gs).current;
@@ -384,11 +409,10 @@
     st.exitDone = gs.year;
     const g = goalStatus(gs);
     let text = null;
-    if (g) {
-      st.goalLog.unshift({ year: gs.year, key: g.key, label: g.label, met: g.met, progress: g.progress });
-      if (g.met) { setRel(gs, rel(gs) + 4); st.standing = Utils.clamp(st.standing + 3, -20, 20); lines.push('Goal met: relationship +4'); text = `You hit your goal (${g.label}).`; }
-      else { setRel(gs, rel(gs) - 2); lines.push('Goal missed: relationship -2'); text = `You came up short of your goal (${g.label}).`; }
-    }
+    // The goal itself was judged at the Week 17 review (or is judged now, if
+    // that review never ran).
+    if (g && st.reviewYear !== gs.year) text = goalReview(gs, lines).text;
+    else if (g) text = g.met ? `You hit your goal (${g.label}).` : `You came up short of your goal (${g.label}).`;
     let raised = 0;
     if (rel(gs) >= 75 && g && g.met && scholarshipCap(gs) > scholarshipPct(gs)) {
       raised = setScholarship(gs, scholarshipPct(gs) + 10, 'exit');
@@ -416,6 +440,55 @@
     });
     return text;
   }
+
+  /* ---------------- the Week 17 review ---------------- */
+  // Your season goal, judged: a reward for a goal met (more for a hard
+  // one), lost trust for a goal missed (more for an easy one).
+  function goalReview(gs, lines) {
+    const st = state(gs);
+    const g = goalStatus(gs);
+    if (!g || st.reviewYear === gs.year) return { text: null };
+    st.reviewYear = gs.year;
+    const def = AC().COACH_GOALS.find((x) => x.key === g.key) || { tier: 1 };
+    const tier = def.tier || 1;
+    const a = runner(gs);
+    st.goalLog.unshift({ year: gs.year, key: g.key, label: g.label, met: g.met, progress: g.progress });
+    let text;
+    if (g.met) {
+      const up = [3, 5, 8][tier - 1];
+      setRel(gs, rel(gs) + up); lines.push(`Coach relationship +${up}`);
+      st.standing = Utils.clamp(st.standing + tier * 2, -AC().COACH.STANDING_MAX, AC().COACH.STANDING_MAX);
+      a.morale = Utils.clamp((a.morale ?? 70) + 4, 0, 100); lines.push('Morale +4');
+      a.confidence = Utils.clamp((a.confidence ?? 60) + tier, 10, 99); lines.push(`Confidence +${tier}`);
+      text = `You hit your goal: ${g.label} (${g.progress}). ${coachName(headCoach(gs))} is proud of you.`;
+      if (tier >= 3) {
+        if (scholarshipCap(gs) > scholarshipPct(gs)) { const d = setScholarship(gs, scholarshipPct(gs) + 10, 'goal'); if (d > 0) { lines.push(`Scholarship +${d}%`); text += ' A goal that big earned you more scholarship money.'; } }
+        else if (nilPool(gs) && nilNow(gs) < nilCap(gs)) { const d = raiseNil(gs); if (d > 0) { lines.push(`NIL +${money(d)} a year`); text += ' A goal that big earned you more NIL money.'; } }
+      }
+    } else {
+      const down = [6, 4, 3][tier - 1];
+      setRel(gs, rel(gs) - down); lines.push(`Coach relationship -${down}`);
+      const L = AW().state(gs);
+      if (L) { L.buyIn = Utils.clamp(L.buyIn - 3, 0, 100); lines.push('Coach buy-in -3'); }
+      a.morale = Utils.clamp((a.morale ?? 70) - 4, 0, 100); lines.push('Morale -4');
+      text = `You came up short of your goal: ${g.label} (${g.progress}). ${tier === 1 ? `${coachName(headCoach(gs))} expected you to get there.` : `${coachName(headCoach(gs))} is disappointed.`}`;
+    }
+    return { text, met: g.met, label: g.label };
+  }
+
+  // A pop-up from the coach (the review, a raise): shown once.
+  function notice(gs, n) {
+    const st = state(gs);
+    st.seq += 1;
+    st.notices.unshift(Object.assign({ id: st.seq, y: gs.year, w: gs.week, shown: false }, n));
+    if (st.notices.length > 12) st.notices.length = 12;
+  }
+  function pendingNotice(gs) {
+    const st = gs && gs.athleteCareer && gs.athleteCareer.coach;
+    if (!st || !st.notices) return null;
+    return st.notices.find((n) => !n.shown && n.y === gs.year) || null;
+  }
+  function markNotice(gs, id) { const n = state(gs).notices.find((x) => x.id === id); if (n) n.shown = true; }
 
   /* ---------------- talks ---------------- */
   function talkDef(key) { return AC().COACH_TALKS.find((t) => t.key === key) || null; }
@@ -635,7 +708,11 @@
       return { key: 'exit', variant: cut ? 'cut' : 'ok', vars: { note } };
     }
     // 5) Preseason goals.
-    if (wk >= 1 && wk <= 3 && !once('preseason')) { st.met.preseason = y; return { key: 'preseason' }; }
+    if (wk >= 1 && wk <= 3 && !once('preseason')) {
+      st.met.preseason = y;
+      const variant = spot && spot.rank <= 2 ? 'elite' : spot && spot.rank <= 10 ? 'contender' : 'depth';
+      return { key: 'preseason', variant };
+    }
     // 6) Midseason review.
     if ((wk === 8 || wk === 9) && !once('midseason')) { st.met.midseason = y; return { key: 'midseason', vars: { note: buyInNote(gs) } }; }
     // 7) After a race: a bad one, or a great one.
@@ -750,6 +827,15 @@
     }
     const c = headCoach(gs);
     if (c) st.lastCoachName = c.fullName;
+    // A "stay healthy" goal ends with the first injury of the season.
+    if (st.goal && st.goal.year === gs.year && st.goal.key === 'healthy' && runner(gs).injury && gs.week <= CAL().NATIONAL_WEEK) st.goal.hurt = true;
+    // Week 17: the season goal is reviewed (the pop-up opens as Week 17
+    // begins). Not by a coach you are leaving.
+    if (gs.week === CAL().AWARDS_WEEK && st.goal && st.goal.year === gs.year && st.reviewYear !== gs.year && !leaving(gs)) {
+      const lines = [];
+      const r = goalReview(gs, lines);
+      if (r.text) notice(gs, { kind: 'review', icon: r.met ? '🎯' : '📉', title: r.met ? 'Season review: goal met' : 'Season review: goal missed', text: r.text, lines });
+    }
     checkCoachChange(gs);
     if (Portal()) Portal().processWeek(gs);
   }
@@ -796,6 +882,6 @@
     talkStatus, talkOdds, talk, dueMeeting, meetingDef, coachFx, action, goalStatus,
     checkCoachChange, decideChange, blockingDecision, markChangeShown,
     processWeek, afterRollover, scholarshipPct, scholarshipCap, setScholarship, headCoach, coachName,
-    personality, personalityOf
+    personality, personalityOf, goalReview, pendingNotice, markNotice, notice
   };
 })();

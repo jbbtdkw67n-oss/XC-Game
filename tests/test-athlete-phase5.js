@@ -92,7 +92,7 @@ async function run() {
     ok(nil.raised && nil.onceAYear, 'a case that lands raises your NIL, once a year: ' + JSON.stringify(nil));
   }
   ok(nil.noNilBelowDI, 'no NIL case outside Division I: ' + JSON.stringify(nil));
-  ok(content.goals >= 4, 'season goals to set');
+  ok(content.goals === 10, '10 season goals to set: ' + content.goals);
   ok(!content.bad.length, 'coach content is consistent: ' + content.bad.slice(0, 5).join(' | '));
 
   // ---- 2) Engine ----
