@@ -22,7 +22,7 @@ a High School tab that both college coaches and athletes can use.
 | Starting history | A new world simulates 10 past seasons, so schools start with title histories and records. |
 | Genders | Boys and girls both run every season. |
 | History storage | Full results are kept for state, NXR and NXN. Every other meet is compacted into a year-by-year summary for each school. |
-| iPhone | The sim runs in small batches, high school data gets its own save record, the game saves when the app goes to the background, and there's a setting for Full or Championships-only detail. |
+| iPhone | First a phone performance pass on the current game (Phase 0A): save less often, trim race logs, pack and compress saves. Then the high school sim runs in small batches, high school data gets its own save record, the game saves when the app goes to the background, and there's a setting for Full or Championships-only detail. |
 
 ## How it works today (what this builds on)
 
@@ -47,27 +47,86 @@ a High School tab that both college coaches and athletes can use.
 
 ---
 
-## Phase 0: Groundwork and performance baseline
+## Phase 0A: Phone performance pass (before any high school work)
 
-**Goal:** decide where the data lives and measure the current game before
-anything is added.
+**Goal:** make the current game run well on an iPhone, so the high school
+world is built on a lighter base. This pays off even without the high school
+world.
+
+### Baseline (measured 2026-12, current game)
+
+These were measured in headless Chromium on a cloud machine, not an iPhone, so
+a phone may be slower. The setup was an Athlete Career, one season, using the
+timing script described below.
+
+| Measure | Result |
+|---|---|
+| New world | 0.6 s |
+| A normal sim week | 0.2–0.6 s |
+| State meet week (100 full high school races) | 1.0 s total; the high school races take 0.13 s |
+| One full high school race | about 1–4 ms |
+| A quick-sim meet (120 runners plus team scoring) | about 0.07 ms |
+| Save size at the start → after one fall | 25 MB → **54 MB** (the current high school season is 0.7 MB of that) |
+| College athletes in a save (20,600 of them) | 15 MB → **35 MB** after one fall |
+| Biggest athlete field: `raceLog` | **8 MB** after one fall, and growing |
+| This season's college meets (`season.meets`) | 4.4 MB |
+| Turning the save into text (`JSON.stringify`) | 0.64 s, on **every weekly autosave** |
+| The save compressed with gzip | 54 MB → **8.3 MB** (0.8 s, runs without freezing the screen) |
+| Memory in use | about 230–410 MB |
+
+### Work, in order of payoff
+
+1. **Save less often.** `js/ui/framework.js` autosaves the whole world after
+   every sim week. Instead, do a full save every few weeks, after race weeks,
+   at season rollover, and whenever the app goes to the background
+   (`visibilitychange` / `pagehide`, or Capacitor App `pause`). Keep the
+   Save button a full save that happens right away.
+2. **Trim race logs.** Keep the full `raceLog` for the player's runner and the
+   player's school. CPU athletes keep this season and last season, and older
+   seasons fold into `careerStats`, which they already carry.
+3. **Pack athletes and recruits.** Extend `SaveCodec` (`js/engine/gamestate.js`)
+   so it stores athletes and recruits the way it already stores history: each
+   field name once in a shared table, then plain values per runner, with
+   repeated strings stored once. Old saves still load.
+4. **Compress saves** with `CompressionStream('gzip')` before the IndexedDB
+   write, and `DecompressionStream` on load. Safari 16.4+ supports both. Keep
+   loading plain saves for old data, and keep export/import working.
+5. **Drop CPU meet detail.** After a college meet runs, drop its splits and
+   events unless the player's runner or school raced. The high school season
+   already does this.
+6. **Memory follows from 1–5:** smaller live data, and smaller spikes while
+   saving.
+7. **Later, only if still needed:** move the simulation into a Web Worker.
+
+### Measuring
+
+- Keep the timing script (Chromium + Playwright: time per week, race counts,
+  save size per section, gzip size, memory) as `scripts/bench.js`. Run it
+  before and after each item above.
+- Confirm on a real older iPhone (iPhone 11 or SE) with Safari Web Inspector.
+- Targets on that phone: a week sims in ≲ 1 s with no visible freeze from
+  saving; the stored save stays ≲ 10–15 MB compressed after 20 seasons; a new
+  world loads in ≲ 10 s with a progress bar.
+
+**Tests:** `test-save-compaction` (exact round-trip, and old saves still
+load), `test-20seasons`, `test-100seasons` (save size and integrity), and every
+test that reads `raceLog`: the athlete career, coach and points screens.
+
+**Done when:** the targets are met on the device and the existing suite passes.
+
+## Phase 0B: High school groundwork
+
+**Goal:** decide where the high school data lives.
 
 - Move high school state from `gs.athleteCareer.hs` to a top-level `gs.hs`
   that exists in every save. Athlete-only data (rest weeks, the player's log)
   stays under `athleteCareer`.
 - Add the setting **High School world: Full / Championships only**
   (`js/engine/settings.js`).
-- Write down baseline numbers from the existing soak and speed tests
-  (`test-20seasons`, `test-100seasons`, `test-racecenter-speed`,
-  `test-save-compaction`): time per simmed week, save size after 20 and 100
-  seasons, and time to create a world. Every later phase is checked against
-  these.
-- Set performance targets for the oldest iPhone to support (iPhone 11 or SE):
-  a week sims in ≲ 1 s, a save stays ≲ a few tens of MB after 20 seasons, and
-  a new world loads in ≲ 10 s with a progress bar.
+- From here on, every phase reruns `scripts/bench.js` and is checked against
+  the Phase 0A targets.
 
-**Done when:** `gs.hs` exists, old saves load unchanged, and the baseline
-numbers are written down in this doc.
+**Done when:** `gs.hs` exists and old saves load unchanged.
 
 ## Phase 1: Permanent schools
 
@@ -272,9 +331,9 @@ out college news.
 
 - **A separate save record:** high school history and the pipeline get their
   own IndexedDB record, written only when they change (mostly once a season).
-  Weekly autosaves stay about as fast as today.
-- **Save on leaving the app:** save on `visibilitychange` / `pagehide`, or with
-  the Capacitor App plugin's `pause` event in the native app.
+  Weekly saves stay as fast as Phase 0A made them.
+- **Save on leaving the app:** added in Phase 0A. Check that it also covers
+  the high school save record.
 - **Optional:** store saves with the Capacitor Filesystem plugin so iOS treats
   them as app data and doesn't clear them when the phone runs low on storage.
   Keep export and import as the manual backup.
@@ -293,15 +352,16 @@ out college news.
 ## Order and dependencies
 
 ```
-0 Groundwork
-└─ 1 Permanent schools
-   └─ 2 Underclassmen pipeline
-      └─ 3 Season everywhere + team scores
-         ├─ 4 Rankings
-         ├─ 5 Titles, honors, history
-         │  └─ 6 Starting history + backstory
-         └─ 7 High School tab (can start once 3 is in; fills out as 4–5 land)
-            └─ 8 National news
+0A Phone performance pass
+└─ 0B High school groundwork
+   └─ 1 Permanent schools
+      └─ 2 Underclassmen pipeline
+         └─ 3 Season everywhere + team scores
+            ├─ 4 Rankings
+            ├─ 5 Titles, honors, history
+            │  └─ 6 Starting history + backstory
+            └─ 7 High School tab (can start once 3 is in; fills out as 4–5 land)
+               └─ 8 National news
 9 iPhone hardening (checks run in every phase; the final pass happens last)
 ```
 
@@ -309,6 +369,10 @@ Each phase should ship working on its own, with the existing test suite
 passing, so the game is never left half-built between phases.
 
 ## Main risks
+
+0. **The current game is already heavy on phones (Phase 0A).** A 54 MB save
+   is written after every week. Mitigation: Phase 0A comes first, and it is
+   measured on a real device.
 
 1. **Recruiting balance (Phase 2).** Classes now come from runners who grew up
    in the world instead of being rolled fresh. Mitigation: assign stars by
