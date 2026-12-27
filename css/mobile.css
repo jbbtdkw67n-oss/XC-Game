@@ -417,6 +417,28 @@
   .runner-tiles > .stat-tile:first-child { grid-column: 1 / -1; }
   .runner-tiles > .stat-tile:first-child .value { font-size: 17px; }
 
+  /* ================= Life & NIL: the NIL shop as compact rows ================= */
+  .ac-shop-sum { margin: 0 2px 8px; }
+  .ac-shop { grid-template-columns: 1fr; gap: 8px; }
+  .ac-shop-item {
+    display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 1px;
+    align-items: center; padding: 10px 12px; border-radius: 14px; background: var(--bg-raised);
+  }
+  .ac-shop-head, .ac-shop-foot { display: contents; }
+  .ac-shop-icon {
+    grid-column: 1; grid-row: 1 / span 3; align-self: center;
+    width: 46px; height: 46px; border-radius: 12px; font-size: 24px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--bg-card); border: 1px solid var(--border);
+  }
+  .ac-shop-head > b { grid-column: 2; grid-row: 1; font-size: 14.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ac-shop-head > .ac-cost { grid-column: 3; grid-row: 1; margin: 0; justify-self: end; font-size: 13px; font-weight: 800; color: var(--m-gold); }
+  .ac-shop-item > .ac-note { grid-column: 2; grid-row: 2; font-size: 12px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ac-shop-foot > .ac-note { grid-column: 2; grid-row: 3; font-size: 11.5px; color: var(--text-faint); }
+  .ac-shop-foot > .btn, .ac-shop-foot > .soft-chip { grid-column: 3; grid-row: 2 / span 2; justify-self: end; align-self: center; }
+  .ac-shop-foot > .soft-chip { max-width: 96px; white-space: normal; text-align: center; font-size: 11px; line-height: 1.25; }
+  .ac-shop-item.owned { border-color: rgba(63, 207, 142, 0.6); }
+
   /* ================= Pop-up cards ================= */
   /* Profiles and dialogs float over the screen as a card (not a full page):
      the list behind stays put, the card scrolls on its own, and it always

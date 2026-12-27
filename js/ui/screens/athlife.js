@@ -230,6 +230,8 @@
       </div>`).join('')}</div>`;
   }
 
+  let ltab = 'life'; // phone tabs: life | shop | money
+
   function render(container) {
     const game = UI.state.game;
     if (!Life().active(game)) {
@@ -237,8 +239,25 @@
       return;
     }
     const m = Life().summary(game);
+    // iPhone (approved mockup): the page splits into Life / NIL Shop / Money
+    // tabs so the shop isn't buried under the rest. Desktop keeps one page.
+    const phone = UI.isMobile();
+    const affordable = phone ? AC().NIL_SHOP.filter((it) => Life().shopStatus(game, it.key).ok).length : 0;
+    const body = !phone
+      ? `<div class="grid cols-2">
+        <div>${schoolCard(game)}${shopCard(game)}${perksCard(m)}</div>
+        <div>${socialCard(game, m)}${moneyCard(game, m)}${storiesCard(game)}</div>
+      </div>`
+      : ltab === 'shop' ? `<div class="ac-shop-sum ac-note">${affordable} you can afford · ${m.perks.length} active</div>${shopCard(game)}${perksCard(m)}`
+        : ltab === 'money' ? `${moneyCard(game, m)}${schoolCard(game)}`
+          : `${schoolCard(game)}${perksCard(m)}${socialCard(game, m)}${storiesCard(game)}`;
     container.innerHTML = `
-      <div class="screen-header">${UI.screenTitle('Life & NIL', window.XCD.core.Utils.formatDate(game.week, game.year))}</div>
+      <div class="screen-header">${UI.screenTitle('Life & NIL', window.XCD.core.Utils.formatDate(game.week, game.year))}
+        ${phone ? `<div class="actions"><div class="pill-tabs ac-life-tabs">
+          <button data-ltab="life" class="${ltab === 'life' ? 'active' : ''}">Life</button>
+          <button data-ltab="shop" class="${ltab === 'shop' ? 'active' : ''}">NIL Shop</button>
+          <button data-ltab="money" class="${ltab === 'money' ? 'active' : ''}">Money</button>
+        </div></div>` : ''}</div>
       ${m.suspension ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ ${m.suspension.clean ? 'Ineligible pending review' : 'Suspended'}</h2></div><div>You can't race for ${m.suspension.weeks} more week${m.suspension.weeks === 1 ? '' : 's'}: ${esc(m.suspension.reason)}.${m.suspension.clean ? ' You did nothing wrong: your coach and your development don\'t count it against you.' : ''}</div></div>` : ''}
       ${UI.athleteDecisionCard(game)}
       <div class="grid cols-4" style="margin-bottom:14px;">
@@ -247,10 +266,8 @@
         ${tile('Followers', compact(m.followers), m.weekGain ? `${m.weekGain > 0 ? '+' : '−'}${compact(Math.abs(m.weekGain))} this week` : 'grows with results')}
         ${tile('NIL a week', money(m.weeklyContract + m.brandWeekly), m.contractNil ? `${money(m.contractNil)} a year contract` : 'no contract NIL')}
       </div>
-      <div class="grid cols-2">
-        <div>${schoolCard(game)}${shopCard(game)}${perksCard(m)}</div>
-        <div>${socialCard(game, m)}${moneyCard(game, m)}${storiesCard(game)}</div>
-      </div>`;
+      ${body}`;
+    container.querySelectorAll('[data-ltab]').forEach((b) => b.addEventListener('click', () => { ltab = b.dataset.ltab; render(container); }));
     container.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
       const r = Life().buy(game, b.dataset.buy);
       UI.toast(r.ok ? `${r.message}${r.lines && r.lines.length ? ` ${r.lines.join(', ')}` : ''}` : r.message, r.ok ? 'success' : 'error');
@@ -274,5 +291,9 @@
     UI.athleteDecisionCatchUp(game);
   }
 
-  UI.screens.athlife = { render };
+  UI.screens.athlife = {
+    render,
+    reset() { ltab = 'life'; },
+    openTab(t) { if (['life', 'shop', 'money'].includes(t)) ltab = t; }
+  };
 })();
