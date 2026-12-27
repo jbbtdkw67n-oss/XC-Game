@@ -5,7 +5,7 @@
  * always correct; bump CACHE_VERSION whenever shipped files change to make
  * installed players pick up a new build.
  */
-const CACHE_VERSION = 'xcd-v69';
+const CACHE_VERSION = 'xcd-v70';
 
 const ASSETS = [
   './',
@@ -79,6 +79,7 @@ const ASSETS = [
   './js/ui/icons.js',
   './js/ui/framework.js',
   './js/ui/mshell.js',
+  './js/ui/motion.js',
   './js/ui/avatar.js',
   './js/ui/coachwizard.js',
   './js/ui/athletewizard.js',
