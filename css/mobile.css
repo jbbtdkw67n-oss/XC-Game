@@ -867,3 +867,10 @@
   .pres-num b { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; }
   .pres-num span { font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--text-faint); text-transform: uppercase; margin-top: 3px; }
 }
+/* Tiles with a meter (Training's Squad Status): pin the bar to the top so
+   every bar and number lines up, even when a label wraps to two lines. */
+@media (max-width: 760px) {
+  .grid:has(> .stat-tile > .meter) > .stat-tile { justify-content: flex-start; }
+  .grid:has(> .stat-tile > .meter) > .stat-tile > .meter { order: 0; margin: 0 0 6px; flex: none; }
+  .grid:has(> .stat-tile > .meter) > .stat-tile:not(:has(> .meter))::before { content: ''; order: 0; display: block; height: 7px; margin-bottom: 6px; flex: none; }
+}
