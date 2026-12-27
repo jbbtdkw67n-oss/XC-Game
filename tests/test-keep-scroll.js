@@ -101,6 +101,8 @@ async function shopCheck(page, ok, label) {
     const X = window.XCD, g = X.ui.state.game;
     X.engine.AthleteLife.state(g).wallet.balance = 99999;
     X.ui.state.currentScreen = 'athlife'; X.ui.renderShell();
+    // Phones split Life & NIL into tabs: the shop is on its own tab.
+    const t = document.querySelector('[data-ltab="shop"]'); if (t) t.click();
   });
   await page.waitForTimeout(300);
   await closePopups(page);

@@ -5,13 +5,14 @@
  * always correct; bump CACHE_VERSION whenever shipped files change to make
  * installed players pick up a new build.
  */
-const CACHE_VERSION = 'xcd-v59';
+const CACHE_VERSION = 'xcd-v75';
 
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/main.css',
+  './css/mobile.css',
   './assets/icon.svg',
   './assets/icon-180.png',
   './assets/icon-192.png',
@@ -77,6 +78,8 @@ const ASSETS = [
   './js/engine/athletegrad.js',
   './js/ui/icons.js',
   './js/ui/framework.js',
+  './js/ui/mshell.js',
+  './js/ui/motion.js',
   './js/ui/avatar.js',
   './js/ui/coachwizard.js',
   './js/ui/athletewizard.js',

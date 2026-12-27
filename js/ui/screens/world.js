@@ -94,13 +94,9 @@
           ${UI.kitSwatch(r.school, 26)}
           <div class="m-title">${Utils.escapeHtml(r.name)}${r.school.id === UI.homeId(game) ? ' <span style="color:var(--accent);">★</span>' : ''}
             <div class="m-sub">${r.division} • ${Utils.escapeHtml(r.conference)} • ${r.state}</div>
+            <div class="m-sub">Coach ${Utils.escapeHtml(r.coachName)}</div>
           </div>
-          <div class="m-badge">${UI.ratingBadge(r.prestige)}<div class="m-sub">Prestige</div></div>
-        </div>
-        <div class="m-stats">
-          <div class="m-stat"><div class="k">Men</div><div class="v">${UI.rankChip(r.rankM)} ${UI.ratingBadge(r.strengthM)}</div></div>
-          <div class="m-stat"><div class="k">Women</div><div class="v">${UI.rankChip(r.rankW)} ${UI.ratingBadge(r.strengthW)}</div></div>
-          <div class="m-stat"><div class="k">Coach</div><div class="v" style="font-size:12px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${Utils.escapeHtml(r.coachName)}</div></div>
+          <div class="m-badge">${UI.prestigeNum(r.prestige)}</div>
         </div>`,
       columns: [
         // Div sorts by division, then the men's poll, then the women's.
@@ -158,13 +154,13 @@
       mobileCard: (r) => `
         <div class="m-head">
           ${UI.avatar(r.a, { size: 42 })}
-          <div class="m-title">${r.a.generational ? '⭐ ' : ''}${Utils.escapeHtml(r.fullName)}
+          <div class="m-title">${r.a.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${Utils.escapeHtml(r.fullName)}
             <div class="m-sub">${UI.kitSwatch(r.school, 13)} ${Utils.escapeHtml(r.schoolName)} • ${r.gender === 'M' ? 'Men' : 'Women'} • ${r.classYear}</div>
           </div>
-          <div class="m-badge">${UI.ratingBadge(r.currentOverall)}<div class="m-sub">OVR</div></div>
+          <div class="m-badge">${UI.ovrRing(r.currentOverall)}</div>
         </div>`,
       columns: [
-        { key: 'fullName', label: 'Athlete', grow: true, sortValue: (r) => `${r.a.lastName} ${r.a.firstName}`, render: (r) => `<span class="name-cell">${UI.avatar(r.a, { size: 24 })} ${r.a.generational ? '<span title="Generational talent">⭐</span> ' : ''}<strong>${Utils.escapeHtml(r.fullName)}</strong></span>` },
+        { key: 'fullName', label: 'Athlete', grow: true, sortValue: (r) => `${r.a.lastName} ${r.a.firstName}`, render: (r) => `<span class="name-cell">${UI.avatar(r.a, { size: 24 })} ${r.a.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}<strong>${Utils.escapeHtml(r.fullName)}</strong></span>` },
         { key: 'schoolName', label: 'School', render: (r) => schoolCell(r.school, game) },
         { key: 'division', label: 'Div', sortValue: (r) => divIdx(r.division), render: (r) => `<span class="div-chip">${r.division}</span>` },
         { key: 'gender', label: 'Squad', render: (r) => (r.gender === 'M' ? 'Men' : 'Women') },
@@ -239,7 +235,7 @@
             <div class="m-sub">${r.school ? `${UI.kitSwatch(r.school, 13)} ${Utils.escapeHtml(r.schoolName)} • ` : ''}${r.role} • ${Utils.escapeHtml(r.archetype)}</div>
             <div class="m-sub">Age ${r.age}${r.school ? ` • year ${r.tenure}` : ''} • reputation ${r.reputation}${r.seat && r.seat.key !== 'stable' ? ` • ${r.seat.label}` : ''}</div>
           </div>
-          <div class="m-badge">${UI.ratingBadge(r.overall)}<div class="m-sub">OVR</div></div>
+          <div class="m-badge">${UI.ovrRing(r.overall)}</div>
         </div>`,
       columns: [
         { key: 'fullName', label: 'Coach', grow: true, sortValue: (r) => `${r.c.lastName} ${r.c.firstName}`, render: (r) => `<span class="name-cell">${UI.avatar(r.c, { size: 24, outfit: 'suit' })} <strong>${Utils.escapeHtml(r.fullName)}</strong>${r.c.isPlayer ? ' <span style="color:var(--accent);">(You)</span>' : ''}</span>` },
@@ -271,7 +267,7 @@
         <div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div>
       </div>`;
     return `
-      <div class="grid cols-4" style="margin-bottom:16px;">
+      <div class="grid cols-4 desktop-only" style="margin-bottom:16px;">
         ${tile('Schools', schools.length, `${divs.DI} D1 • ${divs.DII} D2 • ${divs.DIII} D3`, 'schools')}
         ${tile('Athletes', athletes.toLocaleString(), 'on rosters this season', 'athletes')}
         ${tile('New Head Coaches', fresh, `in their first season • ${freeAgents} free agent${freeAgents === 1 ? '' : 's'}`, 'coaches')}

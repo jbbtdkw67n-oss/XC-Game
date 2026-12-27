@@ -34,6 +34,40 @@
     root.querySelector('#btn-new-athlete').addEventListener('click', () => renderNewAthlete(root));
     root.querySelector('#btn-load').addEventListener('click', () => renderLoadMenu(root));
     root.querySelector('#btn-custom').addEventListener('click', () => renderCustomLeague(root));
+    if (UI.isMobile()) addContinueCard(root);
+  }
+
+  // iPhone title screen: a Continue card for the dynasty saved most recently
+  // (the same load as Load Dynasty, one tap from the title).
+  async function addContinueCard(root) {
+    let slots = [];
+    try { slots = await window.XCD.engine.SaveManager.listSlots(); } catch (err) { return; }
+    const hero = root.querySelector('.menu-home .menu-hero');
+    if (!hero || !slots.length) return;
+    const s = slots.slice().sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt))[0];
+    const card = document.createElement('button');
+    card.className = 'menu-continue';
+    card.id = 'btn-continue';
+    card.innerHTML = `<span class="mc-text"><span class="mc-k">Continue</span>
+      <span class="mc-name">${Utils.escapeHtml(s.dynastyName)}${s.schoolName ? ` · ${Utils.escapeHtml(s.schoolName)}` : ''}</span>
+      <span class="mc-sub">Week ${s.week}, ${s.year}${s.isAuto ? ' · autosaved' : ''}</span></span>
+      ${UI.lineIcon ? UI.lineIcon('chev', 20) : '›'}`;
+    const foot = hero.querySelector('.hero-footer');
+    hero.insertBefore(card, foot);
+    card.addEventListener('click', () => loadDynasty(s.dynastyId));
+  }
+
+  async function loadDynasty(id) {
+    try {
+      const game = await window.XCD.engine.SaveManager.load(id);
+      if (!game) { UI.toast('That dynasty could not be loaded.', 'error'); return; }
+      UI.state.game = game;
+      UI.state.currentScreen = 'dashboard';
+      UI.renderShell();
+      UI.toast('Dynasty loaded.', 'success');
+    } catch (err) {
+      UI.toast('Load failed: ' + err.message, 'error');
+    }
   }
 
   /*
@@ -382,18 +416,7 @@
     root.querySelector('#btn-back').addEventListener('click', () => renderMainMenu(root));
 
     root.querySelectorAll('[data-load]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        try {
-          const game = await window.XCD.engine.SaveManager.load(btn.dataset.load);
-          if (!game) { UI.toast('That dynasty could not be loaded.', 'error'); return; }
-          UI.state.game = game;
-          UI.state.currentScreen = 'dashboard';
-          UI.renderShell();
-          UI.toast('Dynasty loaded.', 'success');
-        } catch (err) {
-          UI.toast('Load failed: ' + err.message, 'error');
-        }
-      });
+      btn.addEventListener('click', () => loadDynasty(btn.dataset.load));
     });
 
     root.querySelectorAll('[data-rename]').forEach((btn) => {

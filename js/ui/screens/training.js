@@ -161,7 +161,7 @@
       <div class="card" style="border-left:3px solid var(--accent);">
         <h3>📋 Head Coach Controls Training</h3>
         <p style="color:var(--text-dim);">You are the <strong>recruiting coordinator</strong> at ${Utils.escapeHtml(school.name)}. Weekly training, workouts, mileage, race scheduling, and race strategy are set by head coach
-        <strong>${head ? Utils.escapeHtml(head.fullName) : 'the staff'}</strong>${philo.label ? ` (${philo.icon || ''} ${Utils.escapeHtml(philo.label)} philosophy)` : ''}.
+        <strong>${head ? Utils.escapeHtml(head.fullName) : 'the staff'}</strong>${philo.label ? ` (<span data-keep-emoji>${philo.icon || ''}</span> ${Utils.escapeHtml(philo.label)} philosophy)` : ''}.
         Your job is to build the best recruiting classes in the country — do that well and you'll earn head-coaching offers of your own.</p>
         ${philo.label ? UI.philosophyTradeoffs(philo, { compact: true }) : ''}
       </div>
@@ -300,10 +300,10 @@
             <div class="m-card">
               <div class="m-head clickable" data-ath="${a.id}">
                 ${UI.avatar(a, { size: 40 })}
-                <div class="m-title">${Utils.escapeHtml(a.fullName)}${a.isWalkOn ? ' <span style="color:var(--text-faint); font-size:10px;">WO</span>' : ''}${a.generational ? ' ⭐' : ''}
+                <div class="m-title">${Utils.escapeHtml(a.fullName)}${a.isWalkOn ? ' <span style="color:var(--text-faint); font-size:10px;">WO</span>' : ''}${a.generational ? ' <span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span>' : ''}
                   <div class="m-sub">${a.classYear} • Ready ${ready} • ${status}</div>
                 </div>
-                <div class="m-badge">${UI.ratingBadge(a.currentOverall)}
+                <div class="m-badge">${UI.ovrRing(a.currentOverall, "")}
                   <div class="m-sub" style="color:${(a.seasonDev || 0) > 0 ? 'var(--success)' : 'var(--text-faint)'};">${(a.seasonDev || 0) > 0 ? '+' + a.seasonDev : 'Δ —'}</div>
                 </div>
               </div>
@@ -342,7 +342,7 @@
               const overVolume = miles > safe;
               return `
               <tr>
-                <td class="clickable col-grow" data-ath="${a.id}" style="cursor:pointer;">${UI.avatar(a, { size: 22 })} <strong>${Utils.escapeHtml(a.fullName)}</strong>${a.isWalkOn ? ' <span style="color:var(--text-faint); font-size:10px;">WO</span>' : ''}${a.generational ? ' <span title="Generational Recruit">⭐</span>' : ''}</td>
+                <td class="clickable col-grow" data-ath="${a.id}" style="cursor:pointer;">${UI.avatar(a, { size: 22 })} <strong>${Utils.escapeHtml(a.fullName)}</strong>${a.isWalkOn ? ' <span style="color:var(--text-faint); font-size:10px;">WO</span>' : ''}${a.generational ? ' <span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span>' : ''}</td>
                 <td>${a.classYear}</td>
                 <td class="num">${UI.ratingBadge(a.currentOverall)}</td>
                 <td class="num" style="color:${(a.seasonDev || 0) > 0 ? 'var(--success)' : 'var(--text-faint)'};">${(a.seasonDev || 0) > 0 ? '+' + a.seasonDev : a.seasonDev || '—'}</td>
