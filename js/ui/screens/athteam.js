@@ -574,7 +574,7 @@
         <div class="sac-id"><div class="sac-name">${esc(a.fullName)}</div>
           <div class="sac-sub">${school ? `${UI.kitSwatch(school, 12)} ${esc(school.shortName || school.name)}` : 'Unattached'}</div></div>
         <div class="sac-ovr">${UI.ratingBadge(a.currentOverall)}</div></div>
-      <div class="sac-meta">${a.isRecruit ? `${stars(a.starRating)} · Class of ${a.gradYear}` : `${esc(a.classYear)}`}${fol != null ? ` · ${fol >= 1000 ? `${(fol / 1000).toFixed(fol >= 10000 ? 0 : 1)}K` : fol} followers` : ''}</div>
+      <div class="sac-meta">${a.isRecruit ? `${stars(a.starRating)} · Class of ${a.gradYear}` : `${esc(a.classYear)}`}${fol != null ? ` · <span class="c-fol">${fol >= 1000 ? `${(fol / 1000).toFixed(fol >= 10000 ? 0 : 1)}K` : fol}</span> followers` : ''}</div>
       ${last ? `<div class="sac-last">Last: ${last.dnf ? 'DNF' : `<strong>${Utils.ordinal(last.place)}</strong>${last.field ? `/${last.field}` : ''} · ${esc(last.timeText)}`} <span>${esc(last.name)}</span></div>` : ''}
     </button>`;
   };

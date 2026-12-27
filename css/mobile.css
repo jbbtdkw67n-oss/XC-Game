@@ -942,10 +942,6 @@
   .ac-h-ico.c-green  { color: #34c98e; background: rgba(52, 201, 142, 0.15); }
   .ac-h-ico.c-blue   { color: #5b9dff; background: rgba(91, 157, 255, 0.15); }
   .ac-h-ico.c-purple { color: #a78bfa; background: rgba(167, 139, 250, 0.16); }
-  .ac-life-tiles > .stat-tile:nth-child(1) .value { color: #34c98e; }
-  .ac-life-tiles > .stat-tile:nth-child(2) .value { color: var(--m-gold); }
-  .ac-life-tiles > .stat-tile:nth-child(3) .value { color: #f472b6; }
-  .ac-life-tiles > .stat-tile:nth-child(4) .value { color: #5b9dff; }
 }
 @media (max-width: 760px) {
   .ac-shop-item { background: linear-gradient(90deg, var(--cat-bg) 0, transparent 38%), var(--bg-raised) !important; }
