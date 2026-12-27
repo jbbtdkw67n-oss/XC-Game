@@ -949,6 +949,10 @@
     const oldScroller = document.getElementById('screen-container');
     const keepScroll = nextScreen === renderedScreen && !UI.state.pendingTab
       ? { el: oldScroller ? oldScroller.scrollTop : 0, win: window.scrollY || 0 } : null;
+    // The sidebar is rebuilt too: carry its scroll across every redraw, so
+    // picking an item low in the menu never snaps the menu back to the top.
+    const oldSidebar = document.getElementById('sidebar');
+    const sidebarScroll = oldSidebar ? oldSidebar.scrollTop : 0;
     root.innerHTML = `
       <div id="app">
         <nav id="sidebar">
@@ -1013,6 +1017,11 @@
           <div id="screen-container"></div>
         </div>
       </div>`;
+
+    if (sidebarScroll) {
+      const sb = document.getElementById('sidebar');
+      if (sb) sb.scrollTop = sidebarScroll;
+    }
 
     root.querySelectorAll('[data-nav]').forEach((btn) => {
       btn.addEventListener('click', () => UI.navigate(btn.dataset.nav));
