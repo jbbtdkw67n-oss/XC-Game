@@ -22,6 +22,20 @@ const { newDynasty, walkCoachWizard, skipTutorial, settlePopups, wireErrors, lau
 
 const INDEX = 'file://' + path.resolve(__dirname, '../index.html');
 
+// Opens the League Editor the way a player would — the League card at the
+// top of Settings — and reports where the game landed.
+async function openEditor(page) {
+  await page.evaluate(() => window.XCD.ui.navigate('settings'));
+  await page.waitForSelector('#set-league-editor');
+  await page.click('#set-league-editor');
+  await page.waitForTimeout(250);
+  return page.evaluate(() => ({
+    screen: window.XCD.ui.state.currentScreen,
+    open: !!document.querySelector('#screen-container .le-screen'),
+    title: (document.getElementById('m-title') || {}).textContent || ''
+  }));
+}
+
 async function run() {
   const browser = await chromium.launch(launchOpts());
   const fails = [];
@@ -192,6 +206,15 @@ async function run() {
   ok(!/\bNCAA\b/.test(sched), 'schedule screen should not show "NCAA" after the rename');
 
   // ---- 4) iPhone UI: Settings → League Editor ----
+  // The side menu is unchanged (League Editor lives in Settings).
+  ok(!(await page.$('#sidebar [data-nav="leagueEditor"]')), 'League Editor is not in the side menu');
+  ok(await page.$('#sidebar [data-nav="rankings"]') && await page.$('#sidebar [data-nav="history"]'), 'the side menu keeps Rankings and History');
+  await page.evaluate(() => window.XCD.ui.navigate('settings'));
+  await page.waitForSelector('#set-league');
+  ok(await page.evaluate(() => {
+    const first = document.querySelector('#screen-container .ms-card');
+    return first && first.id === 'set-league';
+  }), 'League is the first card in Settings on the phone');
   await page.evaluate(() => window.XCD.ui.navigate('settings'));
   await page.waitForSelector('#set-league-editor');
   const card = await page.textContent('#set-league');
@@ -386,6 +409,23 @@ async function run() {
     return { id: g.leagueId, oregon: Object.values(g.world.schools).some((s) => s.name === 'Oregon'), athlete: g.isAthlete && g.isAthlete() };
   });
   ok(ath.athlete && ath.id === 'standard' && ath.oregon, 'athlete career starts with the league picked on Review: ' + JSON.stringify(ath));
+  // The Athlete Career walkthrough offer: skip it, as athlete tests do.
+  const atut = await page.waitForSelector('#atut-skip', { timeout: 8000 }).catch(() => null);
+  if (atut) { await atut.click(); await page.waitForTimeout(80); }
+  await settlePopups(page);
+  const athCard = await openEditor(page);
+  ok(athCard.screen === 'leagueEditor' && athCard.open && athCard.title === 'League Editor', 'athlete (phone): the Settings card opens the League Editor, not home: ' + JSON.stringify(athCard));
+  // Edits work there too, and Advance/redraw keeps you on the editor.
+  await page.click('[data-tab="teams"]');
+  await page.fill('#le-tsearch', 'Duke');
+  await page.waitForTimeout(80);
+  await page.click('[data-team="Duke"]');
+  await page.fill('.le-field[data-field="team:mascot"] .le-input', 'Blue Owls');
+  await page.click('#le-team-done');
+  await page.waitForTimeout(150);
+  await page.evaluate(() => window.XCD.ui.renderShell());
+  await page.waitForTimeout(150);
+  ok(await page.evaluate(() => window.XCD.ui.state.currentScreen === 'leagueEditor' && !!document.querySelector('.le-screen')), 'athlete: a redraw keeps the League Editor open');
 
   // ---- 8) Desktop layout: the editor and its sheet render without errors ----
   const desk = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -393,6 +433,7 @@ async function run() {
   wireErrors(dp, errors);
   await newDynasty(dp, { seed: 9 });
   await settlePopups(dp);
+  ok(!(await dp.$('#sidebar [data-nav="leagueEditor"]')), 'desktop sidebar has no League Editor item');
   await dp.evaluate(() => window.XCD.ui.navigate('settings'));
   await dp.click('#set-league-editor');
   await dp.click('[data-tab="teams"]');

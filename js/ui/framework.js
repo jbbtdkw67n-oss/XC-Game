@@ -825,6 +825,9 @@
   UI.NAV_GROUPS = NAV_GROUPS;
   UI.NAV_ITEMS = NAV_ITEMS;
   UI.ATHLETE_NAV_ITEMS = ATHLETE_NAV_ITEMS;
+  // Screens a runner may open that aren't in the menu: the League Editor
+  // lives at the top of Settings.
+  UI.ATHLETE_EXTRA_SCREENS = ['leagueEditor'];
   UI.navItemsFor = (game) => {
     if (!(game && game.isAthlete && game.isAthlete())) return NAV_ITEMS;
     // Recruitment is a senior-fall screen: gone once the runner enrolls.

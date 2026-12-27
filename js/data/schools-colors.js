@@ -66,7 +66,7 @@
     'New Mexico State': ['#8c0b42', '#ffffff'], 'Sam Houston': ['#f47321', '#ffffff'], 'UTEP': ['#ff8200', '#041e42'],
     'Western Kentucky': ['#c60c30', '#ffffff'],
     // Horizon
-    'Cleveland State': ['#006a4d', '#ffffff'], 'Green Bay': ['#006f3b', '#ffffff'], 'IU Indianapolis': ['#990000', '#ffd100'],
+    'Cleveland State': ['#006a4d', '#ffffff'], 'Green Bay': ['#115740', '#ffffff'], 'IU Indianapolis': ['#990000', '#ffd100'],
     'Milwaukee': ['#000000', '#ffbd00'], 'Northern Kentucky': ['#000000', '#ffc72c'], 'Oakland': ['#000000', '#b59a57'],
     'Purdue Fort Wayne': ['#000000', '#cfb991'], 'Robert Morris': ['#14234b', '#a6192e'], 'Wright State': ['#046a38', '#cba052'],
     'Youngstown State': ['#c8102e', '#ffffff'],
@@ -145,13 +145,13 @@
     // CIAA
     'Bowie State': ['#000000', '#ffc72c'], 'Claflin': ['#f58025', '#7a1f2b'], 'Elizabeth City State': ['#0033a0', '#ffffff'],
     'Fayetteville State': ['#003da5', '#ffffff'], 'Johnson C. Smith': ['#002855', '#ffc72c'], 'Lincoln (PA)': ['#f47920', '#002855'],
-    'Livingstone': ['#003da5', '#000000'], 'Shaw': ['#862633', '#ffffff'], 'Virginia State': ['#f47920', '#003da5'],
+    'Livingstone': ['#8db9ca', '#000000'], 'Shaw': ['#862633', '#ffffff'], 'Virginia State': ['#f47920', '#003da5'],
     'Virginia Union': ['#7a1f2b', '#8d9093'], 'Winston-Salem State': ['#c8102e', '#ffffff'],
     // Conference Carolinas
     'Barton': ['#003da5', '#ffffff'], 'Belmont Abbey': ['#c8102e', '#ffffff'], 'Chowan': ['#002855', '#ffffff'],
-    'Converse': ['#4b2e83', '#ffffff'], 'Emmanuel (GA)': ['#c8102e', '#003da5'], 'Erskine': ['#862633', '#ffc72c'],
+    'Converse': ['#4b2e83', '#ffffff'], 'Emmanuel (GA)': ['#003764', '#fdb913'], 'Erskine': ['#862633', '#ffc72c'],
     'Francis Marion': ['#c8102e', '#002855'], 'King': ['#002855', '#c8102e'], 'Lees-McRae': ['#00573f', '#ffcd00'],
-    'Mount Olive': ['#006747', '#ffffff'], 'North Greenville': ['#c8102e', '#000000'], 'Southern Wesleyan': ['#ffc72c', '#000000'],
+    'Mount Olive': ['#006747', '#ffffff'], 'North Greenville': ['#c8102e', '#000000'], 'Southern Wesleyan': ['#003da5', '#ffffff'],
     // GAC
     'Arkansas Tech': ['#006747', '#ffc72c'], 'Arkansas-Monticello': ['#006747', '#ffffff'], 'East Central': ['#f47920', '#000000'],
     'Harding': ['#000000', '#ffc72c'], 'Henderson State': ['#c8102e', '#a2aaad'], 'Oklahoma Baptist': ['#006747', '#ffc72c'],
@@ -166,7 +166,7 @@
     'Ashland': ['#4d2c80', '#f1b434'], 'Cedarville': ['#002d72', '#ffc72c'], 'Findlay': ['#f47920', '#000000'],
     'Hillsdale': ['#003da5', '#ffffff'], 'Kentucky Wesleyan': ['#4f2d7f', '#ffffff'], 'Lake Erie': ['#006747', '#ffffff'],
     'Malone': ['#c8102e', '#002855'], 'Ohio Dominican': ['#000000', '#ffc72c'], 'Thomas More': ['#003da5', '#ffffff'],
-    'Tiffin': ['#006747', '#ffc72c'], 'Trevecca Nazarene': ['#4f2d7f', '#ffffff'], 'Walsh': ['#4f2d7f', '#ffc72c'],
+    'Tiffin': ['#006747', '#ffc72c'], 'Trevecca Nazarene': ['#4f2d7f', '#ffffff'], 'Walsh': ['#6f263d', '#c5a253'],
     // Great Northwest
     'Alaska Anchorage': ['#00583d', '#ffc425'], 'Alaska Fairbanks': ['#003366', '#ffcc00'], 'Central Washington': ['#a10022', '#000000'],
     'MSU Billings': ['#003da5', '#ffc72c'], 'Northwest Nazarene': ['#c8102e', '#000000'], "Saint Martin's": ['#c8102e', '#ffffff'],
@@ -184,22 +184,22 @@
     'Washburn': ['#003da5', '#ffffff'],
     // NE10
     'Adelphi': ['#4e2a1e', '#ffc72c'], 'American International': ['#ffc72c', '#000000'], 'Assumption': ['#003da5', '#ffffff'],
-    'Bentley': ['#002855', '#b9975b'], 'Franklin Pierce': ['#c8102e', '#000000'], 'Le Moyne': ['#006747', '#ffc72c'],
+    'Bentley': ['#002855', '#b9975b'], 'Franklin Pierce': ['#a91938', '#6d6e71'], 'Le Moyne': ['#006747', '#ffc72c'],
     'New Haven': ['#002855', '#ffc72c'], 'Pace': ['#002855', '#ffc72c'], 'Saint Anselm': ['#003da5', '#ffffff'],
     "Saint Michael's": ['#4f2d7f', '#ffc72c'], 'Southern Connecticut': ['#003da5', '#ffffff'], 'Southern New Hampshire': ['#002855', '#ffc72c'],
     // NSIC
     'Augustana (SD)': ['#002855', '#ffc72c'], 'Bemidji State': ['#006747', '#ffffff'], 'Concordia St. Paul': ['#002855', '#ffc72c'],
     'Minnesota Duluth': ['#7a0019', '#ffcc33'], 'Minnesota State': ['#4f2d7f', '#ffc72c'], 'Minot State': ['#c8102e', '#006747'],
-    'MSU Moorhead': ['#c8102e', '#ffffff'], 'Northern State': ['#7a1f2b', '#ffc72c'], 'Sioux Falls': ['#4f2d7f', '#ffc72c'],
-    'Southwest Minnesota State': ['#862633', '#ffc72c'], 'St. Cloud State': ['#c8102e', '#000000'], 'U-Mary': ['#002855', '#ffc72c'],
+    'MSU Moorhead': ['#c8102e', '#ffffff'], 'Northern State': ['#7a1f2b', '#ffc72c'], 'Sioux Falls': ['#473192', '#b1b1b1'],
+    'Southwest Minnesota State': ['#862633', '#ffc72c'], 'St. Cloud State': ['#c8102e', '#000000'], 'U-Mary': ['#172e56', '#f25c19'],
     'Wayne State (NE)': ['#000000', '#ffc72c'], 'Winona State': ['#4f2d7f', '#ffffff'],
     // PacWest
     'Academy of Art': ['#c8102e', '#000000'], 'Azusa Pacific': ['#000000', '#8c1d18'], 'Biola': ['#c8102e', '#ffffff'],
-    'Chaminade': ['#003da5', '#ffffff'], 'Concordia Irvine': ['#002855', '#ffc72c'], 'Dominican (CA)': ['#000000', '#ffffff'],
-    'Fresno Pacific': ['#003da5', '#ffffff'], 'Hawaii Hilo': ['#c8102e', '#000000'], 'Hawaii Pacific': ['#006747', '#ffffff'],
+    'Chaminade': ['#003da5', '#ffffff'], 'Concordia Irvine': ['#002855', '#ffc72c'], 'Dominican (CA)': ['#000000', '#ffb81d'],
+    'Fresno Pacific': ['#001f55', '#fc5d00'], 'Hawaii Hilo': ['#da291c', '#000000'], 'Hawaii Pacific': ['#006747', '#ffffff'],
     'Point Loma Nazarene': ['#006747', '#ffc72c'],
     // PBC
-    'Clayton State': ['#003da5', '#f47920'], 'Columbus State': ['#c8102e', '#002855'], 'Flagler': ['#c8102e', '#ffffff'],
+    'Clayton State': ['#003da5', '#f47920'], 'Columbus State': ['#c8102e', '#002855'], 'Flagler': ['#b4131d', '#fab41d'],
     'Georgia College': ['#002855', '#006747'], 'Georgia Southwestern': ['#003da5', '#ffc72c'], 'Lander': ['#003da5', '#ffc72c'],
     'UNC Pembroke': ['#000000', '#ffc72c'], 'USC Aiken': ['#002855', '#ffc72c'], 'USC Beaufort': ['#003da5', '#ffc72c'],
     'Young Harris': ['#4f2d7f', '#ffffff'],
@@ -210,11 +210,11 @@
     'Seton Hill': ['#9d2235', '#ffc72c'], 'Shepherd': ['#003da5', '#ffc72c'], 'Shippensburg': ['#c8102e', '#002855'],
     'Slippery Rock': ['#006747', '#ffffff'], 'West Chester': ['#4f2d7f', '#ffc72c'],
     // RMAC
-    'Black Hills State': ['#006747', '#ffc72c'], 'Chadron State': ['#c8102e', '#ffffff'], 'Colorado Christian': ['#002855', '#ffc72c'],
+    'Black Hills State': ['#006747', '#ffc72c'], 'Chadron State': ['#c8102e', '#ffffff'], 'Colorado Christian': ['#00416b', '#fed925'],
     'CSU Pueblo': ['#c8102e', '#002855'], 'Fort Lewis': ['#003da5', '#ffc72c'], 'MSU Denver': ['#002855', '#c8102e'],
     'New Mexico Highlands': ['#4f2d7f', '#ffffff'], 'South Dakota Mines': ['#003da5', '#ffc72c'], 'UC Colorado Springs': ['#000000', '#cfb87c'],
     // SAC
-    'Anderson (SC)': ['#000000', '#ffc72c'], 'Carson-Newman': ['#f47920', '#002855'], 'Catawba': ['#003da5', '#ffffff'],
+    'Anderson (SC)': ['#000000', '#ffc72c'], 'Carson-Newman': ['#f47920', '#002855'], 'Catawba': ['#13294e', '#989aa5'],
     'Coker': ['#002855', '#ffc72c'], 'Emory & Henry': ['#002855', '#ffc72c'], 'Lenoir-Rhyne': ['#c8102e', '#000000'],
     'Limestone': ['#003da5', '#ffc72c'], 'Lincoln Memorial': ['#002855', '#a2aaad'], 'Mars Hill': ['#002855', '#ffc72c'],
     'Newberry': ['#c8102e', '#a2aaad'], 'Tusculum': ['#f47920', '#000000'], 'UVA Wise': ['#c8102e', '#a2aaad'],
@@ -256,13 +256,13 @@
     'Goucher': ['#002855', '#ffc72c'], 'Juniata': ['#002855', '#ffc72c'], 'Moravian': ['#002855', '#a2aaad'],
     'Scranton': ['#4f2d7f', '#ffffff'], 'Susquehanna': ['#f47920', '#862633'],
     // Liberty League
-    'Bard': ['#c8102e', '#ffffff'], 'Clarkson': ['#006747', '#ffc72c'], 'Hobart & William Smith': ['#4f2d7f', '#f47920'],
+    'Bard': ['#000000', '#bf0d3e'], 'Clarkson': ['#006747', '#ffc72c'], 'Hobart & William Smith': ['#4f2d7f', '#f47920'],
     'Ithaca': ['#003da5', '#ffc72c'], 'RIT': ['#f76902', '#000000'], 'RPI': ['#d6001c', '#ffffff'],
     'Skidmore': ['#006747', '#ffc72c'], 'St. Lawrence': ['#9d2235', '#4e3629'], 'Union': ['#7a1f2b', '#a2aaad'],
     'Vassar': ['#6f263d', '#a2aaad'],
     // Little East
     'Castleton': ['#006747', '#ffffff'], 'Eastern Connecticut': ['#002855', '#ffffff'], 'Keene State': ['#c8102e', '#ffffff'],
-    'Plymouth State': ['#006747', '#ffffff'], 'Rhode Island College': ['#ffc72c', '#000000'], 'Southern Maine': ['#003da5', '#ffc72c'],
+    'Plymouth State': ['#006747', '#ffffff'], 'Rhode Island College': ['#862633', '#ffc72c'], 'Southern Maine': ['#003a70', '#ffb81c'],
     'UMass Boston': ['#005a8b', '#ffffff'], 'UMass Dartmouth': ['#002855', '#ffc72c'], 'Western Connecticut': ['#003da5', '#ffffff'],
     // MIAA (DIII)
     'Adrian': ['#ffc72c', '#000000'], 'Albion': ['#4f2d7f', '#ffc72c'], 'Alma': ['#862633', '#e8e3d3'],
@@ -301,7 +301,7 @@
     'Texas Lutheran': ['#000000', '#ffc72c'], 'Trinity (TX)': ['#862633', '#ffffff'],
     // Skyline
     'Farmingdale State': ['#006747', '#ffffff'], 'Mount Saint Mary (NY)': ['#002855', '#ffffff'], 'Old Westbury': ['#006747', '#ffffff'],
-    'Purchase': ['#003da5', '#ffffff'], 'Sarah Lawrence': ['#006747', '#ffffff'], "St. Joseph's (LI)": ['#003da5', '#ffc72c'],
+    'Purchase': ['#0033a0', '#ff6a13'], 'Sarah Lawrence': ['#006747', '#b5985a'], "St. Joseph's (LI)": ['#003da5', '#ffc72c'],
     'Yeshiva': ['#003da5', '#ffffff'],
     // SUNYAC
     'Brockport': ['#006747', '#ffc72c'], 'Buffalo State': ['#f47920', '#000000'], 'Cortland': ['#c8102e', '#ffffff'],

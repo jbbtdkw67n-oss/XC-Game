@@ -158,6 +158,11 @@ async function run() {
   ok(eng.round, 'money, the job and the aid history survive a save');
 
   // ---- Balance: forced-job weeks over a year at a $2,600 school ----
+  // Measures the bill against the job, so outside money is kept out: no NIL
+  // contract, and pop-ups can cost money but their cash (NIL deals sized by
+  // fame, booster money) doesn't count. Otherwise a runner a little more
+  // famous coming out of high school lands one more NIL pop-up, and a
+  // walk-on's year swings by six weeks on luck rather than balance.
   const bal = await page.evaluate(() => {
     const X = window.XCD, D = X.data, L = X.engine.AthleteLife, Mo = X.engine.AthleteMoney;
     const base = window.__g;
@@ -176,7 +181,13 @@ async function run() {
       const y0 = g.year;
       for (let i = 0; i < 21 * 2; i++) {
         // A middle-of-the-road player: the middle answer (or the only one).
-        for (let j = 0; j < 4; j++) { const v = L.pendingView(g); if (v) L.resolve(g, v.choices.length > 1 && v.choices[1].affordable ? 1 : 0); }
+        for (let j = 0; j < 4; j++) {
+          const v = L.pendingView(g);
+          if (!v) continue;
+          const w = L.state(g).wallet, before = w.balance;
+          L.resolve(g, v.choices.length > 1 && v.choices[1].affordable ? 1 : 0);
+          if (w.balance > before) w.balance = before;
+        }
         if (sj && g.week === 17) Mo.setSummerPlan(g, 'job');
         g.advanceWeek();
       }
