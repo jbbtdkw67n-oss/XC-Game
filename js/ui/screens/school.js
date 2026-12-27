@@ -914,7 +914,7 @@
         <div class="m-title">${UI.avatar(row.coach, { size: 26, outfit: 'suit' })} ${Utils.escapeHtml(row.coach.fullName)}
           <div class="m-sub">${nowLine(row)} · age ${row.coach.age} · rep ${Math.round(row.coach.reputation || 0)}</div>
         </div>
-        <div class="m-badge">${UI.ratingBadge(row.coach.overallRating)}</div>
+        <div class="m-badge">${UI.ovrRing(row.coach.overallRating)}</div>
       </div>
       ${`<div class="craft-row">${STAFF_CRAFTS.map(([k, short, tip]) => `<span class="craft" title="${tip}"><span class="k">${short}</span>${UI.ratingBadge(row.coach[k] ?? 55)}</span>`).join('')}</div>`}
       <div class="m-actions">${interestChip(row)}<span style="flex:1;"></span>${offerBtn(row)}<button class="btn small" data-view-cand="${row.key}">Profile</button></div>`;

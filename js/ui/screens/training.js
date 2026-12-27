@@ -303,7 +303,7 @@
                 <div class="m-title">${Utils.escapeHtml(a.fullName)}${a.isWalkOn ? ' <span style="color:var(--text-faint); font-size:10px;">WO</span>' : ''}${a.generational ? ' <span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span>' : ''}
                   <div class="m-sub">${a.classYear} • Ready ${ready} • ${status}</div>
                 </div>
-                <div class="m-badge">${UI.ratingBadge(a.currentOverall)}
+                <div class="m-badge">${UI.ovrRing(a.currentOverall, "")}
                   <div class="m-sub" style="color:${(a.seasonDev || 0) > 0 ? 'var(--success)' : 'var(--text-faint)'};">${(a.seasonDev || 0) > 0 ? '+' + a.seasonDev : 'Δ —'}</div>
                 </div>
               </div>

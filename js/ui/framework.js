@@ -310,6 +310,30 @@
     else if (v >= 50) cls = 'r-avg';
     return `<span class="rating ${cls}">${v}</span>`;
   };
+  UI.ratingClass = function (value) {
+    const v = Math.round(value || 0);
+    return v >= 85 ? 'r-elite' : v >= 75 ? 'r-great' : v >= 62 ? 'r-good' : v >= 50 ? 'r-avg' : 'r-poor';
+  };
+
+  /*
+   * Phone list badges (the big lists only; player and recruit cards keep the
+   * pill). Overall: a thin gold ring that fills to the rating, the number in
+   * its grade colour. Prestige: a plain bold number in its grade colour with
+   * a small label. Desktop keeps the pill.
+   */
+  UI.ovrRing = function (value, label = 'OVR') {
+    if (!UI.isMobile()) return UI.ratingBadge(value);
+    const v = Math.round(value || 0);
+    const r = 17, c = 2 * Math.PI * r, f = Math.max(0, Math.min(100, v)) / 100;
+    return `<span class="ovr-ring ${UI.ratingClass(v)}" title="${label} ${v}">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="${r}" class="t"/><circle cx="20" cy="20" r="${r}" class="a" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}"/></svg>
+      <b>${v}</b></span>${label ? `<span class="ovr-ring-l">${label}</span>` : ''}`;
+  };
+  UI.prestigeNum = function (value, label = 'Prestige') {
+    if (!UI.isMobile()) return UI.ratingBadge(value);
+    const v = Math.round(value || 0);
+    return `<span class="pres-num ${UI.ratingClass(v)}"><b>${v}</b>${label ? `<span>${label}</span>` : ''}</span>`;
+  };
 
   /*
    * Poll rank chip: a program's place in its division's current poll — gold

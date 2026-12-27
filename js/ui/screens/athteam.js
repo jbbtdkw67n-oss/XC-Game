@@ -346,7 +346,7 @@
         rows, defaultSort: 'currentOverall', defaultDir: 'desc', cardsOnDesktop: false,
         rowClass: (r) => (r.id === game.playerAthleteId ? 'me-row' : ''),
         onRowClick: (r) => UI.openAthlete(game, r.id),
-        mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${esc(r.fullName)}${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}<div class="m-sub">${r.filler ? esc(r.classYear) : 'Senior'}${r.starRating ? ` · ${stars(r.starRating)}` : ''}${typeof r.hsPB === 'number' ? ` · PB ${ft(r.hsPB)}` : ''}</div></div><div class="m-badge">${UI.ratingBadge(r.currentOverall)}</div></div>`,
+        mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${esc(r.fullName)}${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}<div class="m-sub">${r.filler ? esc(r.classYear) : 'Senior'}${r.starRating ? ` · ${stars(r.starRating)}` : ''}${typeof r.hsPB === 'number' ? ` · PB ${ft(r.hsPB)}` : ''}</div></div><div class="m-badge">${UI.ovrRing(r.currentOverall)}</div></div>`,
         columns: [
           { key: 'lastName', label: 'Name', grow: true, render: (r) => `<span class="name-cell">${UI.avatar(r, { size: 24 })} <strong>${esc(r.fullName)}</strong>${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}</span>` },
           { key: 'classYear', label: 'Class', render: (r) => (r.filler ? esc(r.classYear) : 'Senior') },
@@ -386,7 +386,7 @@
         searchKeys: ['firstName', 'lastName', 'classYear', 'hometownState'],
         rowClass: (r) => (r.id === a.id ? 'me-row' : ''),
         onRowClick: (r) => UI.showPlayerCard(r, game),
-        mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${esc(r.fullName)}${r.id === a.id ? ' <span class="me-chip">YOU</span>' : ''}<div class="m-sub">${r.classYear} · ${esc(r.hometownCity)}, ${r.hometownState}${seven.includes(r.id) ? ' · Top 7' : ''}${r.injury ? ` · <span style="color:var(--danger);">🩼 ${esc(r.injury.type)}</span>` : ''}</div></div><div class="m-badge">${UI.ratingBadge(r.currentOverall)}</div></div>`,
+        mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${esc(r.fullName)}${r.id === a.id ? ' <span class="me-chip">YOU</span>' : ''}<div class="m-sub">${r.classYear} · ${esc(r.hometownCity)}, ${r.hometownState}${seven.includes(r.id) ? ' · Top 7' : ''}${r.injury ? ` · <span style="color:var(--danger);">🩼 ${esc(r.injury.type)}</span>` : ''}</div></div><div class="m-badge">${UI.ovrRing(r.currentOverall)}</div></div>`,
         columns: [
           { key: 'lastName', label: 'Name', grow: true, render: (r) => `<span class="name-cell">${UI.avatar(r, { size: 24 })} <strong>${esc(r.fullName)}</strong>${r.id === a.id ? ' <span class="me-chip">YOU</span>' : ''}${r.isWalkOn ? ' <span style="color:var(--text-faint); font-size:10px;" title="Walk-on">WO</span>' : ''}</span>` },
           { key: 'classYear', label: 'Class', sortValue: (r) => window.XCD.data.CLASS_YEARS.indexOf(r.classYear) },
@@ -472,7 +472,7 @@
       mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${esc(r.fullName)}${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}
           <div class="m-sub">${stars(r.starRating)} · Natl #${r.nationalRank} · ${r.hometownState === 'INT' ? esc(r.country || 'INT') : `${esc(r.hometownCity)}, ${r.hometownState}`}</div>
           <div class="m-sub">${typeof r.hsPB === 'number' ? `PB ${ft(r.hsPB)} · ` : ''}${statusOf(r)}</div></div>
-          <div class="m-badge">${UI.ratingBadge(r.currentOverall)}</div></div>`,
+          <div class="m-badge">${UI.ovrRing(r.currentOverall)}</div></div>`,
       columns: [
         { key: 'nationalRank', label: 'Natl', numeric: true, align: 'left', render: (r) => `#${r.nationalRank}` },
         { key: 'starRating', label: 'Stars', numeric: true, align: 'left', render: (r) => `<span style="color:var(--gold);">${stars(r.starRating)}</span>` },

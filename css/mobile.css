@@ -846,3 +846,24 @@
   .m-job .btn.small { min-height: 36px; }
   .m-job-gone { font-size: 11px; color: var(--text-faint); width: 64px; text-align: right; }
 }
+/* Big-list rating badges on phones: overall = thin gold ring filled to the
+   rating with the number in its grade colour; prestige = plain bold number. */
+@media (max-width: 760px) {
+  .m-card .m-badge:has(.ovr-ring), .m-card .m-badge:has(.pres-num) { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; min-width: 46px; }
+  .ovr-ring { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; }
+  .ovr-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ovr-ring circle { fill: none; stroke-width: 3; }
+  .ovr-ring circle.t { stroke: rgba(242, 184, 75, 0.16); }
+  .ovr-ring circle.a { stroke: var(--m-gold); stroke-linecap: round; }
+  .ovr-ring b { position: relative; font-size: 14.5px; font-weight: 800; letter-spacing: -0.02em; }
+  .ovr-ring.r-elite b, .pres-num.r-elite b { color: #f0c34e; }
+  .ovr-ring.r-great b, .pres-num.r-great b { color: var(--success); }
+  .ovr-ring.r-good b, .pres-num.r-good b { color: var(--accent-hover); }
+  .ovr-ring.r-avg b, .pres-num.r-avg b { color: var(--warning); }
+  .ovr-ring.r-poor b, .pres-num.r-poor b { color: var(--danger); }
+  .ovr-ring-l { font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--text-faint); text-transform: uppercase; }
+  .m-badge .ovr-ring + .m-sub, .m-badge .ovr-ring-l + .m-sub { font-size: 10px; margin-top: 0; }
+  .pres-num { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; }
+  .pres-num b { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; }
+  .pres-num span { font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--text-faint); text-transform: uppercase; margin-top: 3px; }
+}

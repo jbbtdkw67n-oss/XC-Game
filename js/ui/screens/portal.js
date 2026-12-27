@@ -377,7 +377,7 @@
               <div class="m-sub">${r.classYear} • ${r.eligLeft > 0 ? r.eligLeft + ' yr' + (r.eligLeft === 1 ? '' : 's') + ' left' : 'final year'} • from ${Utils.escapeHtml(r.from)}</div>
               <div class="m-sub">${Utils.escapeHtml(r.reason)} • ${r.offers} school${r.offers === 1 ? '' : 's'} pursuing</div>
             </div>
-            <div class="m-badge">${UI.ratingBadge(r.overall)}
+            <div class="m-badge">${UI.ovrRing(r.overall, "")}
               <div class="m-sub">POT ${Math.round(r.potential)}</div>
             </div>
           </div>
