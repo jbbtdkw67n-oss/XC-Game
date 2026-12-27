@@ -138,18 +138,34 @@
     return `<div class="stat-tile"><div class="label">${label}</div><div class="value ac-tile-val">${value}</div><div class="sub">${sub}</div></div>`;
   }
 
+  // Phone colour: each product sits in a category (race, school, recovery,
+  // mind, life) with its own tint, a matching line icon, and a coloured tag.
+  const SHOP_CAT = {
+    spikes: 'race', gpswatch: 'race', tent: 'race', altitude: 'race',
+    tutor: 'school', examprep: 'school', acadcoach: 'school', laptop: 'school',
+    physio: 'recovery', nutrition: 'recovery', coldplunge: 'recovery', supps: 'recovery',
+    psych: 'mind',
+    apartment: 'life', car: 'life', family: 'life', watch: 'life', donate: 'life', dog: 'life', designer: 'life'
+  };
+  const CAT_LABEL = { race: 'Race day', school: 'School', recovery: 'Recovery', mind: 'Mindset', life: 'Lifestyle' };
+  const phone = () => UI.isMobile() && UI.lineIcon;
+  const head = (icon, text, cls) => (phone()
+    ? `<span class="ac-h-ico ${cls}" data-keep-emoji>${icon}</span>${text}`
+    : text);
+
   function shopCard(game) {
     const items = AC().NIL_SHOP.map((it) => {
       const st = Life().shopStatus(game, it.key);
       const dur = it.duration === 'forever' ? 'Yours to keep' : it.duration === 'season' ? 'Through nationals' : it.duration === 'year' ? 'Until next season' : it.duration === 'semester' ? 'This semester' : it.duration === 'untilUsed' ? 'Your next exam' : it.duration ? `${it.duration} weeks` : 'One time';
-      return `<div class="ac-shop-item${st.owned ? ' owned' : ''}">
-        <div class="ac-shop-head"><span class="ac-shop-icon">${it.icon}</span><b>${esc(it.label)}</b><span class="ac-cost">${money(it.price)}</span></div>
+      const cat = SHOP_CAT[it.key] || 'life';
+      return `<div class="ac-shop-item${st.owned ? ' owned' : ''}" data-cat="${cat}">
+        <div class="ac-shop-head"><span class="ac-shop-icon" data-keep-emoji>${it.icon}</span><b>${esc(it.label)}</b><span class="ac-cost">${money(it.price)}</span></div>
         <div class="ac-note">${esc(it.desc)}</div>
-        <div class="ac-shop-foot"><span class="ac-note">${dur}</span>
+        <div class="ac-shop-foot"><span class="ac-note">${phone() ? `<span class="ac-cat">${CAT_LABEL[cat]}</span> · ` : ''}${dur}</span>
           ${st.ok ? `<button class="btn small primary" data-buy="${it.key}">Buy</button>` : `<span class="soft-chip">${esc(st.reason)}</span>`}</div>
       </div>`;
     }).join('');
-    return `<div class="card"><div class="card-title"><h2>🛍️ Spend It</h2></div>
+    return `<div class="card"><div class="card-title"><h2>${phone() ? head('🛍️', 'Spend It', 'c-gold') : '🛍️ Spend It'}</h2></div>
       <div class="ac-note" style="margin-bottom:8px;">NIL money is yours. Spend it on things that help you run, study or feel better, or save it.</div>
       <div class="ac-shop">${items}</div></div>`;
   }
@@ -165,7 +181,7 @@
       m.nilEligible ? '💼 Brands can sign you (NIL)' : `💼 NIL deals open up at ${g.stars >= 4 ? 30 : 42} fame${g.stars >= 5 ? '' : ' (or a 5-star rating)'}`
     ].filter(Boolean);
     const feed = (m.feed || []).map((f) => `<div class="ac-feed-row"><span class="ac-feed-ico">${f.icon}</span><span class="ac-feed-txt">${esc(f.text)}<span class="ac-note"> · ${f.y} Wk ${f.w}</span></span>${f.delta > 0 ? `<span class="ac-trend up">+${compact(f.delta)}</span>` : ''}</div>`).join('');
-    return `<div class="card"><div class="card-title"><h2>📱 Social</h2><span class="soft-chip">${esc(moTxt)}</span></div>
+    return `<div class="card"><div class="card-title"><h2>${phone() ? head('📱', 'Social', 'c-pink') : '📱 Social'}</h2><span class="soft-chip">${esc(moTxt)}</span></div>
       <div class="ac-note">${why.map((w) => (w.startsWith('⭐') ? `<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span>${esc(w.slice(1))}` : esc(w))).join(' · ')}. Injuries, bad races and weeks without racing slow your growth; a quiet name slowly loses followers.</div>
       <div class="ac-note" style="margin-top:4px;">Peak: ${compact(m.peakFollowers || m.followers)} followers</div>
       <div class="ac-feed">${feed || '<div class="ac-note">Race well and people will start to notice.</div>'}</div></div>`;
@@ -175,7 +191,7 @@
     const rec = Object.entries(m.recurring || {}).map(([k, v]) => `<tr><td>${esc(k)} <span class="ac-note">this season</span></td><td class="num">${signed(v)}</td></tr>`).join('');
     const rows = m.tx.map((t) => `<tr><td><span class="ac-note">${t.y} · Wk ${t.w}</span> ${esc(t.label)}</td><td class="num ${t.amount < 0 ? 'neg' : 'pos'}">${signed(t.amount)}</td></tr>`).join('');
     const last = m.lastYear && m.lastYear.year && (m.lastYear.earned || m.lastYear.spent) ? `<div class="ac-note" style="margin-top:6px;">Last season (${m.lastYear.year}): earned ${money(m.lastYear.earned)}, spent ${money(m.lastYear.spent)}.</div>` : '';
-    return `<div class="card"><div class="card-title"><h2>💵 Money</h2><span class="soft-chip">${money(m.balance)}</span></div>
+    return `<div class="card"><div class="card-title"><h2>${phone() ? head('💵', 'Money', 'c-green') : '💵 Money'}</h2><span class="soft-chip">${money(m.balance)}</span></div>
       <div class="ac-note">${m.contractNil ? `Your contract pays ${money(m.contractNil)} a year in NIL, about ${money(m.contractNil / 21)} a week while you're on campus.` : 'No NIL in your contract. Deals and brand money still come your way as your fame grows.'}
       ${m.brandWeekly ? ` Brand deals add ${money(m.brandWeekly)} a week.` : m.nilEligible ? ' Brand deals start paying weekly at 35 fame.' : ' Brands sign only the elite: five-stars, generational talents, and runners whose results have made them famous.'}</div>
       <table class="data ac-ledger" style="margin-top:8px;"><tbody>${rec}${rows || '<tr><td class="ac-note">Nothing yet.</td><td></td></tr>'}</tbody></table>
@@ -210,21 +226,21 @@
       <div class="ac-note">Summer pay arrives before the fall bill and pays anything still owed first.</div>` : '';
     const bills = v.bills.length ? `<div class="ac-sub-title">Bills</div>${v.bills.map((b) => `<div class="attr-row"><span class="attr-name">${b.y} ${b.term === 'fall' ? 'Fall' : 'Spring'} · ${esc(b.school)}</span><span>${b.owed ? money(b.owed) : 'Covered'}${b.short ? ` <span class="ac-bad">(${money(b.short)} short)</span>` : ''}</span></div>`).join('')}` : '';
     const aid = v.aidHistory.length ? `<div class="ac-sub-title">Your aid</div>${v.aidHistory.map((h) => `<div class="attr-row"><span class="attr-name">${h.year}${h.why ? ` · ${esc(h.why)}` : ''}</span><span>${h.from == null ? '' : `${h.from}% → `}${h.to}%</span></div>`).join('')}` : '';
-    return `<div class="card" id="ac-school"><div class="card-title"><h2>🎓 School &amp; Work</h2>${v.inCollege ? `<span class="soft-chip">${v.aid >= 100 ? 'Full ride' : v.aid ? `${v.aid}% aid` : 'No aid'}</span>` : ''}</div>
+    return `<div class="card" id="ac-school"><div class="card-title"><h2>${phone() ? head('🎓', 'School &amp; Work', 'c-blue') : '🎓 School &amp; Work'}</h2>${v.inCollege ? `<span class="soft-chip">${v.aid >= 100 ? 'Full ride' : v.aid ? `${v.aid}% aid` : 'No aid'}</span>` : ''}</div>
       <div class="grid cols-2" style="margin-bottom:8px;">${billTile}${owedTile}</div>
       ${job}${summer}${bills}${aid}</div>`;
   }
 
   function perksCard(m) {
     if (!m.perks.length) return '';
-    return `<div class="card"><div class="card-title"><h2>✨ Active</h2></div>
+    return `<div class="card"><div class="card-title"><h2>${phone() ? head('✨', 'Active', 'c-gold') : '✨ Active'}</h2></div>
       ${m.perks.map((p) => `<div class="ac-perk"><span>${p.item ? p.item.icon : '✨'} ${esc(p.item ? p.item.label : p.key)}</span><span class="ac-note">${p.weeksLeft == null ? 'owned' : `${p.weeksLeft} wk left`}</span></div>`).join('')}</div>`;
   }
 
   function storiesCard(game) {
     const st = Life().storiesView(game);
     if (!st.length) return '';
-    return `<div class="card"><div class="card-title"><h2>📖 Storylines</h2></div>
+    return `<div class="card"><div class="card-title"><h2>${phone() ? head('📖', 'Storylines', 'c-purple') : '📖 Storylines'}</h2></div>
       ${st.map((s) => `<div class="ac-story">
         <div class="ac-story-head"><b>${s.icon} ${esc(s.title)}</b><span class="soft-chip">${s.done ? 'Finished' : s.weeksToNext ? `Next in ${s.weeksToNext} wk` : 'Now'}</span></div>
         ${s.log.map((l) => `<div class="ac-note">• ${esc(l.text)}</div>`).join('')}
@@ -261,7 +277,7 @@
         </div></div>` : ''}</div>
       ${m.suspension ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ ${m.suspension.clean ? 'Ineligible pending review' : 'Suspended'}</h2></div><div>You can't race for ${m.suspension.weeks} more week${m.suspension.weeks === 1 ? '' : 's'}: ${esc(m.suspension.reason)}.${m.suspension.clean ? ' You did nothing wrong: your coach and your development don\'t count it against you.' : ''}</div></div>` : ''}
       ${UI.athleteDecisionCard(game)}
-      <div class="grid cols-4" style="margin-bottom:14px;">
+      <div class="grid cols-4 ac-life-tiles" style="margin-bottom:14px;">
         ${tile('Bank', money(m.balance), `earned ${money(m.earnedYear)} · spent ${money(m.spentYear)} this season`)}
         ${tile('Fame', `⭐ ${m.fame}`, `deals pay ${m.dealMult.toFixed(1)}× base`)}
         ${tile('Followers', compact(m.followers), m.weekGain ? `${m.weekGain > 0 ? '+' : '−'}${compact(Math.abs(m.weekGain))} this week` : 'grows with results')}

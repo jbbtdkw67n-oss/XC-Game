@@ -5,7 +5,7 @@
  * always correct; bump CACHE_VERSION whenever shipped files change to make
  * installed players pick up a new build.
  */
-const CACHE_VERSION = 'xcd-v66';
+const CACHE_VERSION = 'xcd-v67';
 
 const ASSETS = [
   './',

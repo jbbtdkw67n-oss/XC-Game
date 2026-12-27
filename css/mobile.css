@@ -919,3 +919,38 @@
   table.data:has(.kolas-pts) th:nth-child(4), table.data:has(.kolas-pts) td:nth-child(4) { width: 34px; }
   table.data:has(.kolas-pts) td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
 }
+/* Life & NIL colour on phones: products tinted by category (race amber,
+   school blue, recovery green, mindset purple, lifestyle pink); card titles
+   carry a matching coloured icon; the money and fame tiles take colour. */
+@media (max-width: 760px) {
+  .ac-shop-item { --cat: var(--m-gold); --cat-bg: rgba(242, 184, 75, 0.14); }
+  .ac-shop-item[data-cat="race"]     { --cat: #f59e42; --cat-bg: rgba(245, 158, 66, 0.24); }
+  .ac-shop-item[data-cat="school"]   { --cat: #5b9dff; --cat-bg: rgba(91, 157, 255, 0.24); }
+  .ac-shop-item[data-cat="recovery"] { --cat: #34c98e; --cat-bg: rgba(52, 201, 142, 0.24); }
+  .ac-shop-item[data-cat="mind"]     { --cat: #a78bfa; --cat-bg: rgba(167, 139, 250, 0.26); }
+  .ac-shop-item[data-cat="life"]     { --cat: #f472b6; --cat-bg: rgba(244, 114, 182, 0.24); }
+  .ac-shop-item .ac-shop-icon, .ac-shop-item .ac-shop-icon.li-slot {
+    background: var(--cat-bg) !important; border-color: transparent !important; color: var(--cat) !important;
+  }
+  .ac-shop-item .ac-shop-icon svg { width: 22px; height: 22px; }
+  .ac-shop-item { border-left: 3px solid var(--cat); }
+  .ac-shop-item .ac-cat { color: var(--cat); font-weight: 700; }
+  .ac-h-ico { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px; margin-right: 8px; vertical-align: -6px; }
+  .ac-h-ico svg { width: 16px; height: 16px; }
+  .ac-h-ico.c-gold   { color: var(--m-gold); background: rgba(242, 184, 75, 0.15); }
+  .ac-h-ico.c-pink   { color: #f472b6; background: rgba(244, 114, 182, 0.15); }
+  .ac-h-ico.c-green  { color: #34c98e; background: rgba(52, 201, 142, 0.15); }
+  .ac-h-ico.c-blue   { color: #5b9dff; background: rgba(91, 157, 255, 0.15); }
+  .ac-h-ico.c-purple { color: #a78bfa; background: rgba(167, 139, 250, 0.16); }
+  .ac-life-tiles > .stat-tile:nth-child(1) .value { color: #34c98e; }
+  .ac-life-tiles > .stat-tile:nth-child(2) .value { color: var(--m-gold); }
+  .ac-life-tiles > .stat-tile:nth-child(3) .value { color: #f472b6; }
+  .ac-life-tiles > .stat-tile:nth-child(4) .value { color: #5b9dff; }
+}
+@media (max-width: 760px) {
+  .ac-shop-item { background: linear-gradient(90deg, var(--cat-bg) 0, transparent 38%), var(--bg-raised) !important; }
+}
+@media (max-width: 760px) {
+  .ac-shop-item .ac-shop-icon svg.gi { width: 26px; height: 26px; }
+  .ac-h-ico svg.gi { width: 17px; height: 17px; }
+}
