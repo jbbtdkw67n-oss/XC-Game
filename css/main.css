@@ -3224,3 +3224,5 @@ tr.me-row > td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 /* Recruiting: a coach's name opens their profile. */
 .ac-coach-link { background: none; border: 0; padding: 0; margin: 0; font: inherit; font-weight: 600; color: var(--accent-hover); cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 2px; }
 .ac-coach-link:hover { text-decoration-style: solid; }
+
+.acw-t-icon svg.gi { width: 30px; height: 30px; }

@@ -243,7 +243,7 @@
       <div style="color:var(--text-faint); font-size:11px; margin-bottom:8px;">Leader's bar shows true course progress · gaps behind the leader are magnified so the spread is visible</div>
       <div class="race-lanes" style="height:${shown.length * LANE_H}px;">` + shown.map((r, i) => `
       <div class="race-lane" id="lane-${i}" style="height:${LANE_H - 5}px; transform:translateY(${i * LANE_H}px);">
-        <div class="race-runner-name${r.me ? ' me-name' : ''}" style="width:150px; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; ${r.mine ? 'color:var(--accent-hover); font-weight:700;' : 'color:var(--text-dim);'}">
+        <div class="race-runner-name${r.me ? ' me-name' : r.mine && VIEW.me ? ' rc-mate' : ''}" style="width:150px; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; ${r.mine ? 'color:var(--accent-hover); font-weight:700;' : 'color:var(--text-dim);'}">
           ${r.me ? '⭐ ' : ''}${Utils.escapeHtml(r.name)}
         </div>
         <div class="meter" style="flex:1; height:9px;"><span id="bar-${i}" style="width:0%; ${r.me ? 'background:var(--gold, #d4af37);' : r.mine ? '' : 'background:#5a6b85;'}"></span></div>
@@ -330,7 +330,7 @@
         }
         return `
         <div class="attr-row" style="padding:2.5px 0;">
-          <span class="${s.r.me ? 'me-name' : ''}" style="${s.r.mine ? 'color:var(--accent-hover); font-weight:700;' : ''}">${pos + 1}. ${move}${Utils.escapeHtml(s.r.name)}${meTag(s.r.athleteId)}</span>
+          <span class="${s.r.me ? 'me-name' : s.r.mine && VIEW.me ? 'rc-mate' : ''}" style="${s.r.mine ? 'color:var(--accent-hover); font-weight:700;' : ''}">${pos + 1}. ${move}${Utils.escapeHtml(s.r.name)}${meTag(s.r.athleteId)}</span>
           <span style="color:var(--text-faint); font-size:11.5px;">${Utils.escapeHtml(UI.state.game.getSchool(s.r.schoolId)?.name || '')}</span>
         </div>`;
       }).join('');
@@ -551,13 +551,13 @@
       ${nrBanner}
       ${crBanner}
       ${honor ? `<div style="margin:0 0 10px; padding:8px 12px; border:1px solid var(--border); border-radius:8px; color:var(--text-dim); font-size:12.5px;">
-        ${honor.icon} Championship race — the top ${honor.count} finishers earn <strong>${honor.label}</strong> honors, marked ${honor.icon} below.
+        <span data-keep-emoji>${honor.icon}</span> Championship race — the top ${honor.count} finishers earn <strong>${honor.label}</strong> honors, marked <span data-keep-emoji>${honor.icon}</span> below.
       </div>` : ''}
       <h3 style="margin-bottom:6px;">Full Results — ${res.finishers.length} finishers${res.dnfs && res.dnfs.length ? ` • ${res.dnfs.length} DNF` : ''}</h3>
       ${(res.finishers.some((f) => f.cr) || res.finishers.some((f) => f.nr)) ? `<div style="color:var(--text-faint); font-size:11.5px; margin-bottom:6px;">${res.finishers.some((f) => f.cr) ? '<span class="cr-badge">CR</span> Course Record' : ''}${res.finishers.some((f) => f.nr) ? `${res.finishers.some((f) => f.cr) ? ' · ' : ''}<span class="cr-badge nr">NR</span> National Record` : ''}</div>` : ''}
       <div class="table-wrap" style="max-height:420px; overflow-y:auto;">
         <table class="data">
-          <thead><tr><th class="col-rank">Pl</th><th class="col-grow">Runner</th><th>School</th><th class="num">Time</th></tr></thead>
+          <thead><tr><th class="col-rank">Pl</th><th class="col-grow">Runner</th><th class="hide-mobile">School</th><th class="num">Time</th></tr></thead>
           <tbody>
             ${res.finishers.map((f) => {
               const honored = honor && f.place <= honor.count;
@@ -565,8 +565,8 @@
               return `
               <tr class="${isMe(f.athleteId) ? 'me-row' : ''}" ${mine || isMe(f.athleteId) ? 'style="background:var(--accent-soft);"' : ''}>
                 <td>${f.place}</td>
-                <td class="clickable${isMe(f.athleteId) ? ' me-name' : ''}" data-ath="${f.athleteId}" style="cursor:pointer; color:var(--accent-hover);">${UI.avatar(game.getAthlete(f.athleteId) || (game.world.recruits || {})[f.athleteId] || { name: f.name, gender: activeGender }, { size: 20 })} ${Utils.escapeHtml(f.name)}${meTag(f.athleteId)}${honored ? ` <span title="${honor.label}">${honor.icon}</span>` : ''}${indivQualBadge(f)}${f.pb && isMe(f.athleteId) ? ' <span class="pb-chip" title="Personal best">PB</span>' : ''}</td>
-                <td class="clickable" data-school="${f.schoolId}" style="font-size:12px; cursor:pointer;">${Utils.escapeHtml(game.getSchool(f.schoolId)?.name || '?')}</td>
+                <td class="clickable${isMe(f.athleteId) ? ' me-name' : mine && VIEW.me ? ' rc-mate' : ''}" data-ath="${f.athleteId}" style="cursor:pointer; color:var(--accent-hover);">${UI.avatar(game.getAthlete(f.athleteId) || (game.world.recruits || {})[f.athleteId] || { name: f.name, gender: activeGender }, { size: 20 })} ${Utils.escapeHtml(f.name)}${meTag(f.athleteId)}${honored ? ` <span data-keep-emoji class="honor-mark" title="${honor.label}">${honor.icon}</span>` : ''}${indivQualBadge(f)}${f.pb && isMe(f.athleteId) ? ' <span class="pb-chip" title="Personal best">PB</span>' : ''}<div class="cell-sub mobile-only rk-ind-sub">${Utils.escapeHtml(game.getSchool(f.schoolId)?.name || '?')}</div></td>
+                <td class="clickable hide-mobile" data-school="${f.schoolId}" style="font-size:12px; cursor:pointer;">${Utils.escapeHtml(game.getSchool(f.schoolId)?.name || '?')}</td>
                 <td class="num">${ft(f.time)}${UI.crTag ? UI.crTag(f) : ''}${UI.nrTag ? UI.nrTag(f) : ''}</td>
               </tr>`;
             }).join('')}
@@ -575,8 +575,8 @@
               return `
               <tr ${mine ? 'style="background:var(--accent-soft); color:var(--text-faint);"' : 'style="color:var(--text-faint);"'}>
                 <td title="Did Not Finish">DNF</td>
-                <td class="clickable" data-ath="${d.athleteId}" style="cursor:pointer;">${UI.avatar(game.getAthlete(d.athleteId) || { name: d.name, gender: activeGender }, { size: 20 })} ${Utils.escapeHtml(d.name)}</td>
-                <td class="clickable" data-school="${d.schoolId}" style="font-size:12px; cursor:pointer;">${Utils.escapeHtml(game.getSchool(d.schoolId)?.name || '?')}</td>
+                <td class="clickable" data-ath="${d.athleteId}" style="cursor:pointer;">${UI.avatar(game.getAthlete(d.athleteId) || { name: d.name, gender: activeGender }, { size: 20 })} ${Utils.escapeHtml(d.name)}<div class="cell-sub mobile-only rk-ind-sub">${Utils.escapeHtml(game.getSchool(d.schoolId)?.name || '?')}</div></td>
+                <td class="clickable hide-mobile" data-school="${d.schoolId}" style="font-size:12px; cursor:pointer;">${Utils.escapeHtml(game.getSchool(d.schoolId)?.name || '?')}</td>
                 <td class="num" title="${d.reason === 'bonk' ? 'Ran out of energy' : 'Injury or mishap'}">DNF</td>
               </tr>`;
             }).join('')}

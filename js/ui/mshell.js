@@ -183,7 +183,8 @@
     },
     phoneMode(el) {
       if (!UI.isMobile || !UI.isMobile()) return false;
-      return !el.closest('.hero-crest, svg.avatar, [data-keep-emoji]');
+      // Pop-ups and the intro story cards keep their emoji on phones too.
+      return !el.closest('.hero-crest, svg.avatar, [data-keep-emoji], #tutorial-overlay, .modal');
     }
   });
   // The week box is narrow: short names for the season phases.
