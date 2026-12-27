@@ -393,7 +393,7 @@
         </select>`;
       const meta = d ? `
         <div class="sb-meta">
-          <span class="sb-tier t-${cur.tier}">${d.tierIcon ? d.tierIcon + ' ' : ''}${d.tierLabel}</span>
+          <span class="sb-tier t-${cur.tier}">${d.tierIcon ? `<span data-keep-emoji>${d.tierIcon}</span> ` : ''}${d.tierLabel}</span>
           <span>${travelText(d.cost)}</span>
           ${UI.meetSpeedTag(cur)}
           <span>📍 ${Utils.escapeHtml(d.course.location || '')}</span>
@@ -470,7 +470,7 @@
         <div class="sb-meet ${d.mine ? 'mine' : ''}">
           <div class="sb-meet-head">
             <div class="sb-meet-main">
-              <div class="sb-meet-name">${d.tierIcon ? d.tierIcon + ' ' : ''}${Utils.escapeHtml(m.name)}</div>
+              <div class="sb-meet-name">${d.tierIcon ? `<span data-keep-emoji>${d.tierIcon}</span> ` : ''}${Utils.escapeHtml(m.name)}</div>
               <div class="sb-meet-sub">${Utils.escapeHtml(d.course.location || '')} · ${tripShort(d.cost)} · ${UI.meetSpeedTag(m)} · ${d.field}/${d.cap} teams</div>
             </div>
             <div class="sb-meet-act">${action}</div>
@@ -608,7 +608,7 @@
       ...season.raceWeeks.map((w) => {
         const meet = season.playerMeetByWeek[w] && season.meets[season.playerMeetByWeek[w]];
         const label = meet
-          ? (meet.preNationals ? '🏆 Pre-Nationals' : meet.elite ? '⭐ Elite Invitational' : typeLabel[meet.type] || 'Invitational')
+          ? (meet.preNationals ? '<span data-keep-emoji>🏆</span> Pre-Nationals' : meet.elite ? '<span data-keep-emoji>⭐</span> Elite Invitational' : typeLabel[meet.type] || 'Invitational')
           : (season.calendarVersion ? 'Off week' : 'Invitational');
         return { week: w, label };
       }),
@@ -776,7 +776,7 @@
                       ${o.eligible ? '' : 'disabled'}
                       title="${o.eligible ? Utils.escapeHtml([o.host ? 'Host: ' + o.host + ' · ' + o.field + ' teams' : '', courseTip(o.course)].filter(Boolean).join(' · ')) : 'Requires prestige ' + o.prestigeReq + '+ (or a top-25 ranking)'}"
                       style="${o.selected ? '' : o.eligible ? '' : 'opacity:0.55;'}">
-                      ${o.tier === 'Elite' ? '⭐ ' : o.tier === 'Premier' ? '◆ ' : o.tier === 'Rest' ? '😴 ' : ''}${Utils.escapeHtml(o.label)}${!o.eligible ? ` 🔒${o.prestigeReq}` : ''}
+                      ${o.tier === 'Elite' ? '<span data-keep-emoji>⭐</span> ' : o.tier === 'Premier' ? '◆ ' : o.tier === 'Rest' ? '😴 ' : ''}${Utils.escapeHtml(o.label)}${!o.eligible ? ` 🔒${o.prestigeReq}` : ''}
                     </button>`).join('')}
                 </div>
                 ${(() => {

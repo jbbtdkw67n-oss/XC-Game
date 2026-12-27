@@ -60,7 +60,7 @@
       ${rank}
       ${UI.avatar(person, { size: 30, gender: person.gender })}
       <div class="pc-body">
-        <div class="pc-name">${x.generational ? '⭐ ' : ''}${Utils.escapeHtml(x.name)}</div>
+        <div class="pc-name">${x.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${Utils.escapeHtml(x.name)}</div>
         <div class="pc-sub">${Utils.escapeHtml(sub)}</div>
       </div>
     </div>`;
@@ -189,7 +189,7 @@
     }
 
     body.innerHTML = `
-      <div class="grid cols-4" style="margin-bottom:16px;">
+      <div class="grid cols-4 desktop-only" style="margin-bottom:16px;">
         ${tile('This Week', thisWeek.length, `${thisWeek.filter((x) => x.mine).length} about ${Utils.escapeHtml(school ? school.name : 'you')}`, 'all')}
         ${tile(Utils.escapeHtml(school ? school.name : 'You'), count('mine'), school ? (game.isAthlete && game.isAthlete() ? 'stories about you and your team' : 'stories about your program') : 'stories about you', 'mine')}
         ${tile('Coaching Carousel', count('coaching'), 'hires, firings and exits', 'coaching')}
@@ -220,7 +220,11 @@
         if (last && last.week === x.n.week && last.year === x.n.year) last.items.push(x);
         else groups.push({ week: x.n.week, year: x.n.year, items: [x] });
       });
-      const row = (x) => UI.listRow({
+      // Phones (the approved News mockup): a small category label over
+      // the headline, no icon.
+      const KIND_LABEL = { coaching: 'Coaching', recruiting: 'Recruiting', transfers: 'Transfers', results: 'Results', health: 'Injuries', league: 'League' };
+      const phoneRow = (x) => `<div class="mn-row${x.mine ? ' mine' : ''}"><div class="mn-kind">${x.mine ? 'My program' : KIND_LABEL[x.kind] || 'League'}</div><div class="mn-text news-text">${Utils.escapeHtml(x.text)}</div></div>`;
+      const row = (x) => UI.isMobile() ? phoneRow(x) : UI.listRow({
         badge: x.icon,
         tone: x.mine ? 'accent' : NEWS_KIND[x.kind].tone,
         mine: x.mine,
@@ -229,7 +233,7 @@
       });
       feed.innerHTML = groups.length
         ? groups.map((g) => `${UI.sectionLabel(g.week === game.week && g.year === game.year ? `This Week · Week ${g.week}, ${g.year}` : `Week ${g.week}, ${g.year}`)}
-            <div class="card news-week">${UI.listGroup(g.items.map(row), { scroll: false })}</div>`).join('') +
+            <div class="card news-week">${UI.isMobile() ? g.items.map(row).join('') : UI.listGroup(g.items.map(row), { scroll: false })}</div>`).join('') +
           (rows.length > shown.length ? `<div style="text-align:center; margin-top:12px;"><button class="btn" id="news-more">Show more (${rows.length - shown.length} older)</button></div>` : '')
         : '<div class="card note-card">No stories match this filter.</div>';
       const more = feed.querySelector('#news-more');

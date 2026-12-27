@@ -128,11 +128,11 @@
       <div style="color:var(--text-dim); font-size:12.5px; margin:6px 0 10px;">Projected field = the current poll's top ${board.size}. Kolas points = wins this season over those teams. Final bids are decided after regionals.</div>
       ${resume}
       <div class="table-wrap"><table class="data">
-        <thead><tr><th class="col-rank">Poll</th><th class="col-grow">Team</th><th class="num" title="Wins over projected-field teams">Kolas</th><th class="num">L</th><th></th></tr></thead>
+        <thead><tr><th class="col-rank">Poll</th><th class="col-grow">Team</th><th class="num" title="Wins over projected-field teams">Kolas</th><th class="num">L</th><th class="hide-mobile"></th></tr></thead>
         <tbody>${board.rows.map((r) => `<tr class="clickable" data-school="${r.schoolId}" ${mineStyle(r.schoolId)}>
-          <td>#${r.rank}</td><td><strong>${name(r.schoolId)}</strong></td>
+          <td>#${r.rank}</td><td><strong>${name(r.schoolId)}</strong>${r.inField ? ' <span class="sel-in-tag mobile-only">IN</span>' : ''}</td>
           <td class="num"><span class="kolas-pts">${r.points}</span></td><td class="num">${r.losses}</td>
-          <td>${r.inField ? '<span class="sel-in-tag">IN</span>' : ''}</td></tr>`).join('')}</tbody>
+          <td class="hide-mobile">${r.inField ? '<span class="sel-in-tag">IN</span>' : ''}</td></tr>`).join('')}</tbody>
       </table></div>
       ${explainer}`;
   }
@@ -228,14 +228,14 @@
       body.innerHTML = list.length ? `
         ${preseason ? '<div style="color:var(--text-dim); font-size:12.5px; margin-bottom:10px;">📊 <strong>Preseason projections</strong> — favorites by returning ability, fitness, and expected development. Real rankings publish once racing begins.</div>' : ''}
         <div class="table-wrap"><table class="data">
-          <thead><tr><th class="col-rank">Rank</th><th class="col-grow">Runner</th><th class="hide-mobile">Class</th><th>School</th><th class="num">${preseason ? 'Projection' : 'Best Pace/km'}</th><th class="num hide-mobile">${preseason ? '' : 'Wins'}</th></tr></thead>
+          <thead><tr><th class="col-rank">Rank</th><th class="col-grow">Runner</th><th class="hide-mobile">Class</th><th class="hide-mobile">School</th><th class="num">${preseason ? 'Projection' : 'Best Pace/km'}</th><th class="num hide-mobile">${preseason ? '' : 'Wins'}</th></tr></thead>
           <tbody>
             ${list.map((r) => `
               <tr class="clickable" data-ath="${r.athleteId}" ${r.schoolId === UI.homeId(game) ? 'style="background:var(--accent-soft);"' : ''}>
                 <td class="col-rank"><strong>#${r.rank}</strong></td>
-                <td class="col-grow">${UI.avatar(game.getAthlete(r.athleteId) || { name: r.name, gender: activeGender }, { size: 22 })} <strong>${r.generational ? '⭐ ' : ''}${Utils.escapeHtml(r.name)}</strong></td>
+                <td class="col-grow">${UI.avatar(game.getAthlete(r.athleteId) || { name: r.name, gender: activeGender }, { size: 22 })} <strong>${r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${Utils.escapeHtml(r.name)}</strong><div class="cell-sub mobile-only rk-ind-sub">${Utils.escapeHtml(r.school)} · ${Utils.escapeHtml(r.classYear || '')}</div></td>
                 <td class="hide-mobile">${r.classYear}</td>
-                <td class="clickable-school" data-school="${r.schoolId}" style="cursor:pointer;">${Utils.escapeHtml(r.school)}</td>
+                <td class="clickable-school hide-mobile" data-school="${r.schoolId}" style="cursor:pointer;">${Utils.escapeHtml(r.school)}</td>
                 <td class="num">${preseason ? r.proj : window.XCD.engine.Races.formatTime(r.pace)}</td>
                 <td class="num hide-mobile">${preseason ? '' : r.wins}</td>
               </tr>`).join('')}

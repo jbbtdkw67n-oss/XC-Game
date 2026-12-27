@@ -343,7 +343,7 @@
           <div class="archetype-grid" id="tp-grid">
             ${D.TRAINING_PHILOSOPHIES.map((tp) => `
               <div class="archetype-card ${spec.trainingPhilosophy === tp.key ? 'selected' : ''}" data-tp="${tp.key}">
-                <div class="arch-name">${tp.icon} ${tp.label}</div>
+                <div class="arch-name"><span data-keep-emoji>${tp.icon}</span> ${tp.label}</div>
                 <div class="arch-desc">${tp.desc}</div>
                 ${UI.philosophyTradeoffs(tp, { compact: true })}
               </div>`).join('')}
@@ -372,7 +372,7 @@
           <div class="archetype-grid" id="rp-grid">
             ${D.RACE_PHILOSOPHIES.map((rp) => `
               <div class="archetype-card ${spec.racePhilosophy === rp.key ? 'selected' : ''}" data-rp="${rp.key}">
-                <div class="arch-name">${rp.icon} ${rp.label}</div>
+                <div class="arch-name"><span data-keep-emoji>${rp.icon}</span> ${rp.label}</div>
                 <div class="arch-desc">${rp.desc}</div>
                 ${UI.philosophyTradeoffs(rp, { compact: true })}
               </div>`).join('')}
@@ -431,9 +431,9 @@
           <div class="wizard-summary-box">
             <div class="wizard-summary-title">Identity</div>
             <div>${arch.icon || ''} ${Utils.escapeHtml(spec.archetype || '—')} archetype</div>
-            <div>${tp.icon || ''} ${Utils.escapeHtml(tp.label || 'Balanced')} training</div>
+            <div><span data-keep-emoji>${tp.icon || ''}</span> ${Utils.escapeHtml(tp.label || 'Balanced')} training</div>
             <div class="to-summary">${summaryTradeoff(tp)}</div>
-            <div>${rp.icon || ''} ${rp.label || 'Even Pace'} racing</div>
+            <div><span data-keep-emoji>${rp.icon || ''}</span> ${rp.label || 'Even Pace'} racing</div>
             <div class="to-summary">${summaryTradeoff(rp)}</div>
           </div>
           <div class="wizard-summary-box">

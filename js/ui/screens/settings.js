@@ -102,9 +102,85 @@
     </div>`;
   }
 
+  /* ---------------- Phone (the approved Settings mockup) ----------------
+   * Three cards: Difficulty (four presets), Fine-tune (each difficulty
+   * slider as a percentage) and Display (theme and text size). */
+  const PHONE_LABELS = {
+    recruitingCompetition: 'CPU recruiting', injuryRate: 'Injury frequency', hotSeatPatience: 'Hot seat patience',
+    cpuDevelopment: 'CPU athlete development', prestigeVolatility: 'Prestige volatility', transferPressure: 'Roster transfer pressure'
+  };
+  const TEXT_SIZES = [['Small', 0.9], ['Default', 1], ['Large', 1.15]];
+  function renderPhone(container, game) {
+    const schema = S().SCHEMA;
+    const preset = S().currentPreset(game);
+    const theme = S().get(game, 'theme');
+    const scale = S().get(game, 'textScale');
+    const pct = (v) => `${Math.round(v * 100)}%`;
+    const fill = (spec, v) => ((v - spec.min) / (spec.max - spec.min)) * 100;
+    container.innerHTML = `
+      <div class="screen-header">${UI.screenTitle('Settings')}</div>
+      <section class="card ms-card">
+        <h2>Difficulty</h2>
+        <div class="ms-presets">${Object.entries(S().PRESETS).map(([k, p]) => `<button class="ms-preset${preset === k ? ' active' : ''}" data-preset="${k}" aria-pressed="${preset === k}" title="${Utils.escapeHtml(p.desc)}">${p.label}</button>`).join('')}</div>
+        <div class="ms-hint">${preset ? Utils.escapeHtml(S().PRESETS[preset].desc) : 'Custom: you have fine-tuned the sliders below.'}</div>
+      </section>
+      <section class="card ms-card">
+        <h2>Fine-tune</h2>
+        ${schema.filter((sp) => sp.group === 'difficulty').map((sp) => {
+          const v = S().get(game, sp.key);
+          return `<div class="ms-slider">
+            <div class="ms-slider-head"><label for="set-${sp.key}">${PHONE_LABELS[sp.key] || Utils.escapeHtml(sp.label)}</label><span data-set-value="${sp.key}">${pct(v)}</span></div>
+            <input type="range" class="ms-range" id="set-${sp.key}" data-set-key="${sp.key}" min="${sp.min}" max="${sp.max}" step="${sp.step}" value="${v}" style="--fill:${fill(sp, v)}%">
+          </div>`;
+        }).join('')}
+      </section>
+      <section class="card ms-card">
+        <h2>Display</h2>
+        <div class="ms-label">Theme</div>
+        <div class="ms-seg" role="group">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([k, l]) => `<button data-theme-choice="${k}" class="${theme === k ? 'active' : ''}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div>
+        <div class="ms-label">Text size</div>
+        <div class="ms-seg" role="group">${TEXT_SIZES.map(([l, v]) => `<button data-text-size="${v}" class="${Math.abs(scale - v) < 0.001 ? 'active' : ''}" aria-pressed="${Math.abs(scale - v) < 0.001}">${l}</button>`).join('')}</div>
+      </section>`;
+
+    container.querySelectorAll('[data-set-key]').forEach((input) => {
+      const key = input.dataset.setKey;
+      const spec = schema.find((x) => x.key === key);
+      input.addEventListener('input', () => {
+        const v = Number(input.value);
+        input.style.setProperty('--fill', `${fill(spec, v)}%`);
+        const out = container.querySelector(`[data-set-value="${key}"]`);
+        if (out) out.textContent = pct(v);
+      });
+      input.addEventListener('change', () => {
+        S().set(game, key, Number(input.value));
+        save(game);
+        renderPhone(container, game);
+      });
+    });
+    container.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+      S().applyPreset(game, b.dataset.preset);
+      UI.toast(`Difficulty set to ${S().PRESETS[b.dataset.preset].label}.`, 'success', 1800);
+      save(game);
+      renderPhone(container, game);
+    }));
+    container.querySelectorAll('[data-theme-choice]').forEach((b) => b.addEventListener('click', () => {
+      S().set(game, 'theme', b.dataset.themeChoice);
+      UI.applyDisplaySettings(game);
+      save(game);
+      UI.renderShell();
+    }));
+    container.querySelectorAll('[data-text-size]').forEach((b) => b.addEventListener('click', () => {
+      S().set(game, 'textScale', Number(b.dataset.textSize));
+      UI.applyDisplaySettings(game);
+      save(game);
+      renderPhone(container, game);
+    }));
+  }
+
   function render(container) {
     const game = UI.state.game;
     S().ensure(game);
+    if (UI.isMobile()) { renderPhone(container, game); return; }
     const schema = S().SCHEMA;
     const preset = S().currentPreset(game);
     const theme = S().get(game, 'theme');
