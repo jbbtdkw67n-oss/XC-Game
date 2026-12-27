@@ -796,6 +796,7 @@
     { id: 'courses', label: 'Course Records', icon: '🏁', group: 'league' },
     { id: 'world', label: 'World', icon: '🌎', group: 'league' },
     { id: 'settings', label: 'Settings', icon: '⚙️', group: 'game' },
+    { id: 'leagueEditor', label: 'League Editor', icon: '✏️', group: 'game' },
     { id: 'saves', label: 'Save / Load', icon: '💾', group: 'game' }
   ];
   // Athlete Career mode: a runner's menu, laid out like the coach's (same
@@ -820,6 +821,7 @@
     { id: 'courses', label: 'Course Records', icon: '🏁', group: 'league' },
     { id: 'world', label: 'World', icon: '🌎', group: 'league' },
     { id: 'settings', label: 'Settings', icon: '⚙️', group: 'game' },
+    { id: 'leagueEditor', label: 'League Editor', icon: '✏️', group: 'game' },
     { id: 'saves', label: 'Save / Load', icon: '💾', group: 'game' }
   ];
   UI.NAV_GROUPS = NAV_GROUPS;

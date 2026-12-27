@@ -103,8 +103,9 @@
   }
 
   /* ---------------- Phone (the approved Settings mockup) ----------------
-   * Three cards: Difficulty (four presets), Fine-tune (each difficulty
-   * slider as a percentage) and Display (theme and text size). */
+   * League (the League Editor, on top so it's easy to find), then
+   * Difficulty (four presets), Fine-tune (each difficulty slider as a
+   * percentage) and Display (theme and text size). */
   const PHONE_LABELS = {
     recruitingCompetition: 'CPU recruiting', injuryRate: 'Injury frequency', hotSeatPatience: 'Hot seat patience',
     cpuDevelopment: 'CPU athlete development', prestigeVolatility: 'Prestige volatility', transferPressure: 'Roster transfer pressure'
@@ -119,6 +120,7 @@
     const fill = (spec, v) => ((v - spec.min) / (spec.max - spec.min)) * 100;
     container.innerHTML = `
       <div class="screen-header">${UI.screenTitle('Settings')}</div>
+      ${leagueCardHtml(game)}
       <section class="card ms-card">
         <h2>Difficulty</h2>
         <div class="ms-presets">${Object.entries(S().PRESETS).map(([k, p]) => `<button class="ms-preset${preset === k ? ' active' : ''}" data-preset="${k}" aria-pressed="${preset === k}" title="${Utils.escapeHtml(p.desc)}">${p.label}</button>`).join('')}</div>
@@ -140,8 +142,7 @@
         <div class="ms-seg" role="group">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([k, l]) => `<button data-theme-choice="${k}" class="${theme === k ? 'active' : ''}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div>
         <div class="ms-label">Text size</div>
         <div class="ms-seg" role="group">${TEXT_SIZES.map(([l, v]) => `<button data-text-size="${v}" class="${Math.abs(scale - v) < 0.001 ? 'active' : ''}" aria-pressed="${Math.abs(scale - v) < 0.001}">${l}</button>`).join('')}</div>
-      </section>
-      ${leagueCardHtml(game)}`;
+      </section>`;
     wireLeagueCard(container);
 
     container.querySelectorAll('[data-set-key]').forEach((input) => {
@@ -206,6 +207,7 @@
           ${difficulty.map((s) => sliderHtml(game, s)).join('')}
         </div>
         <div class="set-side">
+          ${leagueCardHtml(game)}
           <div class="card set-card">
             ${groupHead('display')}
             <div class="set-row">
@@ -219,7 +221,6 @@
             ${sliderHtml(game, schema.find((s) => s.key === 'textScale'))}
             <div class="set-preview">Preview — <strong>Week ${game.week}</strong> · the quick brown fox runs 4:32 per mile.</div>
           </div>
-          ${leagueCardHtml(game)}
         </div>
       </div>`;
     wireLeagueCard(container);

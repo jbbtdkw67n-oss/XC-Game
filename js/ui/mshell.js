@@ -41,6 +41,7 @@
     flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
     globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
     dollar: '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
     cap: '<path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
@@ -111,7 +112,7 @@
     dashboard: 'home', inbox: 'inbox', schedule: 'cal', athsched: 'cal', racecenter: 'tv',
     roster: 'users', athroster: 'users', training: 'pulse', recruiting: 'target', athrecruit: 'target',
     portal: 'repeat', school: 'bldg', shop: 'bag', rankings: 'bars', news: 'news', history: 'clock',
-    courses: 'flag', world: 'globe', settings: 'gear', saves: 'save', athlete: 'user', athclass: 'list',
+    courses: 'flag', world: 'globe', settings: 'gear', leagueEditor: 'pen', saves: 'save', athlete: 'user', athclass: 'list',
     athlife: 'dollar', athcoach: 'whistle', athpoints: 'star', athgrad: 'cap'
   };
   UI.navLineIcon = (id, size) => UI.lineIcon(NAV_ICON[id] || 'chev', size);
@@ -295,9 +296,12 @@
             </button>`).join('')}
         </div>
       </div>` : '';
-    const gameItems = navItems.filter((n) => n.group === 'game');
+    // League Editor leads the footer on its own row (easy to find), then
+    // Settings and Save / Load side by side.
+    const gameItems = navItems.filter((n) => n.group === 'game')
+      .sort((x, y) => (y.id === 'leagueEditor') - (x.id === 'leagueEditor'));
     const foot = `<div class="md-foot">
-        ${gameItems.map((n) => `<button class="nav-item md-footbtn ${cur === n.id ? 'active' : ''}" data-nav="${n.id}"><span class="icon">${UI.navLineIcon(n.id, 18)}</span><span class="ni-label">${esc(n.label)}</span></button>`).join('')}
+        ${gameItems.map((n) => `<button class="nav-item md-footbtn${n.id === 'leagueEditor' ? ' md-wide' : ''} ${cur === n.id ? 'active' : ''}" data-nav="${n.id}"><span class="icon">${UI.navLineIcon(n.id, 18)}</span><span class="ni-label">${esc(n.label)}</span></button>`).join('')}
       </div>
       <div class="sidebar-footer">XC Dynasty v${window.XCD.VERSION}</div>`;
 
