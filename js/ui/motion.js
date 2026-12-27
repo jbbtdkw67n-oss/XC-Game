@@ -7,6 +7,7 @@
  * Capacitor Haptics plugin; a browser gets the motion with no vibration.
  *
  *   - Press feedback: anything tappable presses in and springs back.
+ *   - Sliding tabs: the active pill glides to the tab you picked.
  *   (The drawer slide and the screen fade-in live in mobile.css / main.css.)
  */
 (function () {
@@ -15,6 +16,8 @@
   const UI = (window.XCD.ui = window.XCD.ui || {});
 
   const phone = () => !!(UI.isMobile && UI.isMobile());
+  const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const calm = () => !!(mq && mq.matches);
 
   /* ------------------------------- haptics ------------------------------- */
   let plugin = null;
@@ -95,7 +98,7 @@
     const t = e.target.nodeType === 1 ? e.target : e.target.parentElement;
     if (!t || !t.closest) return;
     const tab = t.closest(TABS);
-    if (tab) { if (!tab.classList.contains('active')) H.select(); return; }
+    if (tab) { if (!tab.classList.contains('active')) { H.select(); slideFrom(tab); } return; }
     if (t.closest('.m-fab, [data-sim], .sim-option, #race-advance, .btn.primary')) { H.thud(); return; }
     if (t.closest('input[type="checkbox"], input[type="radio"], label')) { H.select(); return; }
     if (t.closest('button, .btn, a[href], [role="button"]') || pressable(t)) H.tap();
@@ -126,4 +129,47 @@
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hook); else hook();
   window.addEventListener('load', hook);
+
+  /* ----------------------------- sliding tabs ---------------------------- */
+  // A tab tap usually redraws the screen, so the old tab bar is gone by the
+  // time the new one shows. Remember where the pill was, then glide a pill
+  // from there to the new active tab in the bar that sits in the same place.
+  let slide = null;
+  function slideFrom(tab) {
+    if (calm()) return;
+    const group = tab.parentElement;
+    const on = group && group.querySelector(':scope > button.active');
+    if (!on) return;
+    const g = group.getBoundingClientRect(), a = on.getBoundingClientRect();
+    slide = { gx: g.left, gy: g.top, x: a.left - g.left + group.scrollLeft, w: a.width, h: a.height, y: a.top - g.top, at: Date.now() };
+    requestAnimationFrame(() => requestAnimationFrame(runSlide));
+  }
+  function runSlide() {
+    const s = slide; slide = null;
+    if (!s || Date.now() - s.at > 900) return;
+    let best = null;
+    document.querySelectorAll('.pill-tabs, .pc-tabs, .ms-seg, .m-seg').forEach((g) => {
+      const r = g.getBoundingClientRect();
+      if (Math.abs(r.left - s.gx) < 8 && Math.abs(r.top - s.gy) < 8) best = g;
+    });
+    if (!best) return;
+    const on = best.querySelector(':scope > button.active');
+    if (!on) return;
+    const g = best.getBoundingClientRect(), a = on.getBoundingClientRect();
+    const toX = a.left - g.left + best.scrollLeft;
+    if (Math.abs(toX - s.x) < 2) return;
+    const pill = document.createElement('span');
+    pill.className = 'm-tab-pill';
+    pill.style.cssText = `left:0;top:${s.y}px;width:${s.w}px;height:${s.h}px;transform:translateX(${s.x}px);`;
+    best.classList.add('m-tab-sliding');
+    best.appendChild(pill);
+    pill.getBoundingClientRect();
+    pill.style.transform = `translateX(${toX}px)`;
+    pill.style.width = `${a.width}px`;
+    pill.style.top = `${a.top - g.top}px`;
+    pill.style.height = `${a.height}px`;
+    const done = () => { best.classList.remove('m-tab-sliding'); pill.remove(); };
+    pill.addEventListener('transitionend', (e) => { if (e.propertyName === 'transform') done(); });
+    setTimeout(done, 500);
+  }
 })();

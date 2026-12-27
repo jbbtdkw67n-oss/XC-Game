@@ -958,14 +958,26 @@
   .c-fol { color: #f472b6 !important; }
   .c-nil { color: #5b9dff !important; }
 }
-/* Phone press feedback (js/ui/motion.js): press in and spring back, and
-   slider knobs that grow while held. Reduce Motion turns it off. Desktop is
+/* Phone press feedback (js/ui/motion.js): press in and spring back, the
+   sliding tab pill, checkbox pop, and slider knobs that grow while held. Reduce Motion turns it off. Desktop is
    untouched. */
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
   .m-pressed { transform: scale(0.96); transition: transform 0.08s ease; }
   .m-pressed.m-press-wide { transform: scale(0.985); }
   tr.m-pressed { transform: none; background: var(--bg-hover); }
   .m-release { transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease; }
+  .m-tab-sliding { position: relative; }
+  .m-tab-sliding > button { position: relative; z-index: 1; }
+  .m-tab-sliding > button.active { background: transparent !important; animation: m-tab-text 0.3s ease; }
+  .m-tab-pill {
+    position: absolute; z-index: 0; border-radius: 9px; background: var(--text); pointer-events: none;
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), width 0.3s cubic-bezier(0.22, 1, 0.36, 1), top 0.3s ease, height 0.3s ease;
+  }
+  html[data-theme="light"] .m-tab-pill { background: #121826; }
+  .ms-seg .m-tab-pill, .m-seg .m-tab-pill { background: var(--border); border-radius: 8px; }
+  @keyframes m-tab-text { from { color: var(--text-dim); } }
+  input[type="checkbox"]:checked, input[type="radio"]:checked { animation: m-check 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  @keyframes m-check { 0% { transform: scale(0.8); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
   /* Slider knobs grow while you hold and drag them. */
   html input[type="range"]::-webkit-slider-thumb { transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1); }
   html input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.3); }
