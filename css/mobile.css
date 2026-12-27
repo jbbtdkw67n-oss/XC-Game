@@ -216,6 +216,10 @@
   .m-shell .screen > .screen-header:empty,
   .m-shell .screen > .screen-header:not(:has(> :not(.screen-title))) { display: none; }
   .m-shell .screen-header .actions { width: 100%; }
+  /* Filter drop-downs in a header toolbar share a row. */
+  .m-shell .screen-header .actions > select.search-input,
+  .m-shell .screen-toolbar > select.search-input { flex: 1 1 0; width: auto; min-width: 0 !important; max-width: none; padding-left: 10px; padding-right: 6px; }
+  .m-shell .screen-header .actions > #rk-me { order: 6; }
   /* A search box in a header toolbar gets its own full-width row. */
   .m-shell .screen-header .actions > .search-input,
   .m-shell .screen-toolbar > .search-input { flex: 1 1 100%; order: 5; max-width: none; }
