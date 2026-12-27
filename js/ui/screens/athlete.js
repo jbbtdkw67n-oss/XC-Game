@@ -408,6 +408,32 @@
       </div>`;
   }
 
+  // iPhone (approved mockup): who you are, front and center — avatar, name,
+  // school, class, recruiting stars and rank, and the overall beside POT.
+  function mobileIdCard(game, a) {
+    if (!UI.isMobile()) return '';
+    const school = game.focusSchool && game.focusSchool();
+    let where = school ? school.name : '';
+    if (!where) {
+      const HSx = window.XCD.engine.HighSchool;
+      const sum = HSx && HSx.summary ? HSx.summary(game) : null;
+      where = sum && sum.school ? `${sum.school} HS` : 'High school';
+    }
+    const cls = a.isRecruit && a.gradYear ? `Class of ${a.gradYear}` : (a.classYear || '');
+    const st = a.starRating || 0;
+    const stars = st ? `<span class="m-ath-stars">${'★'.repeat(st)}<span>${'★'.repeat(5 - st)}</span></span>` : '';
+    const rank = a.nationalRank ? `#${a.nationalRank} nationally` : '';
+    return `<section class="card m-ath-id mobile-only">
+      <span class="m-ath-av">${UI.avatar(a, { size: 50 })}</span>
+      <div class="m-ath-text">
+        <div class="m-ath-name">${esc(a.fullName)}</div>
+        <div class="m-ath-sub">${esc([where, cls].filter(Boolean).join(' · '))}</div>
+        ${stars || rank ? `<div class="m-ath-sub">${stars} ${esc(rank)}</div>` : ''}
+      </div>
+      <div class="m-ath-ovr"><div class="v">${Math.round(a.currentOverall)}</div><div class="k">POT ${Math.round(a.potential)}</div></div>
+    </section>`;
+  }
+
   function weekHtml(game, a) {
     const L = AW().state(game);
     const spot = AW().teamSpot(game);
@@ -429,6 +455,7 @@
     const susV = life && life.isSuspended(game, a) ? life.summary(game).suspension : null;
     const sus = susV ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ ${susV.clean ? 'Ineligible pending review' : 'Suspended'}</h2></div><div>${esc(susV.reason.replace(/^./, (ch) => ch.toUpperCase()))}: you can't race for ${susV.weeks} more week${susV.weeks === 1 ? '' : 's'}.${susV.clean ? ' You did nothing wrong: your coach and your development don\'t count it against you.' : ''}</div></div>` : '';
     return `
+      ${mobileIdCard(game, a)}
       ${sus}${decision}
       ${tiles}
       ${strip}

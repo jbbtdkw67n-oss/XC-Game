@@ -174,7 +174,11 @@
 
   function removeModal() {
     const existing = document.getElementById('active-modal');
-    if (existing) existing.remove();
+    if (existing) {
+      // Phones: a short exit fade (a detached copy, so nothing waits on it).
+      if (UI.modalExitGhost) UI.modalExitGhost(existing);
+      existing.remove();
+    }
   }
   // A pop-up that changed the game (a decision made, a talk had, an offer
   // taken) redraws the screen behind it when it closes, however it closes:
@@ -904,6 +908,12 @@
     UI._clickAnchor = card ? { key: anchorKey(card, container), top: card.getBoundingClientRect().top, at: performance.now() } : null;
   }, true);
 
+  // Matches a search box across a redraw: its id, else its placeholder and
+  // position among the screen's search boxes.
+  function searchKey(el, i) {
+    return el.id ? `#${el.id}` : `${el.placeholder || ''}|${i}`;
+  }
+
   UI.renderShell = function () {
     // Drawn fresh now, so a pop-up still open has nothing stale behind it.
     if (!document.getElementById('active-modal')) UI._changedUnderModal = false;
@@ -951,9 +961,22 @@
       ? { el: oldScroller ? oldScroller.scrollTop : 0, win: window.scrollY || 0 } : null;
     // The sidebar is rebuilt too: carry its scroll across every redraw, so
     // picking an item low in the menu never snaps the menu back to the top.
+    // Search boxes too: a pop-up that changed something (a recruit added
+    // from their card, a talk had) redraws the screen behind it, and the
+    // list should come back exactly as you left it, query included.
+    const keptSearches = keepScroll && oldScroller
+      ? [...oldScroller.querySelectorAll('input.search-input, input[type="search"]')]
+        .map((el, i) => ({ key: searchKey(el, i), value: el.value }))
+        .filter((x) => x.value)
+      : [];
     const oldSidebar = document.getElementById('sidebar');
     const sidebarScroll = oldSidebar ? oldSidebar.scrollTop : 0;
-    root.innerHTML = `
+    // iPhone: the app bar + drawer + floating Advance shell (mshell.js).
+    const drawerWasOpen = !!(mobile && UI._drawerNav);
+    UI._drawerNav = false;
+    if (mobile && UI.mobileShellHtml) {
+      root.innerHTML = UI.mobileShellHtml(game, { navItems, athleteMode, racing: racingNowFor(game), navSections, navBadge });
+    } else root.innerHTML = `
       <div id="app">
         <nav id="sidebar">
           <div class="brand">XC <span>Dynasty</span></div>
@@ -1026,6 +1049,7 @@
     root.querySelectorAll('[data-nav]').forEach((btn) => {
       btn.addEventListener('click', () => UI.navigate(btn.dataset.nav));
     });
+    if (mobile && UI.wireMobileShell) UI.wireMobileShell(game, { drawerWasOpen });
 
     // "More" bottom sheet (mobile): every secondary screen, one tap away.
     const moreToggle = root.querySelector('[data-more-toggle]');
@@ -1195,6 +1219,18 @@
       requestAnimationFrame(() => { again(); requestAnimationFrame(again); });
       setTimeout(again, 150);
     }
+
+    if (keptSearches.length) {
+      const now = [...container.querySelectorAll('input.search-input, input[type="search"]')];
+      keptSearches.forEach((k) => {
+        const el = now.find((n, i) => searchKey(n, i) === k.key);
+        if (el && !el.value) {
+          el.value = k.value;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+    }
+    if (mobile && UI.syncMobileTitle) UI.syncMobileTitle(wrapper);
 
     // First-season tutorial (Update 15): the intro story for a brand-new
     // dynasty, then one-time tip banners per screen for season one only.

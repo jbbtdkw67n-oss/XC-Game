@@ -263,8 +263,69 @@
     const seatColor = seat.key === 'hot' ? 'var(--danger)' : seat.key === 'warm' ? 'var(--warning)' : 'var(--success)';
     const isAsst = game.isAssistant();
 
+    // iPhone Home (approved mockup): the program at a glance, this week's
+    // race, and one-tap tiles to every screen you use weekly. Desktop keeps
+    // its header; both read the same game data.
+    const mobileHome = (() => {
+      if (!UI.isMobile()) return '';
+      const Inbox = window.XCD.engine.Inbox;
+      const unread = Inbox ? Inbox.unread(game).length : 0;
+      const f = game.weeklyFlow || {};
+      const pts = game.recruiting && typeof game.recruiting.pointsLeft === 'number' ? game.recruiting.pointsLeft : null;
+      let where = '';
+      let teams = '';
+      if (nextMeet) {
+        try {
+          const ci = window.XCD.engine.Scheduling.courseInfo(game, nextMeet);
+          where = nextMeet.type === 'national' ? [ci.venue || ci.course, ci.location].filter(Boolean).join(' · ') : [ci.hostName, ci.location].filter(Boolean).join(' · ');
+        } catch (e) { where = ''; }
+        if (nextMeet.schoolIds) teams = `${nextMeet.schoolIds.length} teams`;
+      }
+      const now = nextMeet && nextMeet.week === game.week;
+      const tile = (id, icon, label, badge) => `<button class="m-hub-tile" data-hub="${id}">${UI.lineIcon(icon, 21)}<span>${label}</span>${badge ? `<span class="m-hub-badge">${badge}</span>` : ''}</button>`;
+      return `
+      <div class="mobile-only m-home">
+        <section class="card m-id">
+          <span class="m-id-mark">${UI.kitSwatch(school, 32)}</span>
+          <div class="m-id-text">
+            <div class="m-id-name">${Utils.escapeHtml(school.name)}</div>
+            <div class="m-id-sub">${Utils.escapeHtml(school.conference)} · ${isAsst ? 'Asst.' : 'Coach'} ${Utils.escapeHtml(coach.fullName)} · Season ${game.career.seasons + 1}</div>
+          </div>
+          <div class="m-id-seat" title="${Utils.escapeHtml(isAsst ? 'Build top recruiting classes to earn head-coach offers.' : seat.desc)}">
+            <div class="m-id-k">${isAsst ? 'REP' : 'JOB'}</div>
+            <div class="m-id-v" style="color:${isAsst ? 'var(--text)' : seatColor};">${isAsst ? Math.round(coach.reputation || 0) : Utils.escapeHtml(seat.label)}</div>
+          </div>
+        </section>
+        ${nextMeet ? `
+        <section class="card m-raceweek${now ? ' now' : ''}">
+          <div class="m-rw-top">
+            <span class="m-rw-kicker">${now ? 'Race week' : 'Next race'} · Week ${nextMeet.week}</span>
+            <span class="m-rw-tag">${UI.meetSpeedTag(nextMeet)}${UI.weatherKnown(game, nextMeet) ? ` · ${nextMeet.conditions.tempF}°F` : ''}</span>
+          </div>
+          <div class="m-rw-name">${Utils.escapeHtml(nextMeet.name)}</div>
+          <div class="m-rw-sub">${[where, teams].filter(Boolean).map(Utils.escapeHtml).join(' · ')}</div>
+          <div class="m-rw-actions">
+            <button class="btn small" data-hub="roster">Top 7 lineup</button>
+            <button class="btn small" data-hub="schedule">Schedule</button>
+            ${now ? '<button class="btn small" data-hub="racecenter">Race Center</button>' : ''}
+          </div>
+        </section>` : ''}
+        <div class="m-hub">
+          ${tile('roster', 'users', 'Roster')}
+          ${tile('training', 'pulse', 'Training', !isAsst && !f.trainingConfirmed ? '!' : '')}
+          ${tile('recruiting', 'target', 'Recruiting', !f.recruitingDone && pts ? pts : '')}
+          ${tile('schedule', 'cal', 'Schedule')}
+          ${tile('rankings', 'bars', 'Rankings')}
+          ${tile('inbox', 'inbox', 'Inbox', unread ? (unread > 99 ? '99+' : unread) : '')}
+          ${tile('school', 'bldg', 'Program')}
+          ${tile('news', 'news', 'News')}
+        </div>
+      </div>`;
+    })();
+
     container.innerHTML = `
-      <div class="screen-header">
+      ${mobileHome}
+      <div class="screen-header${UI.isMobile() ? ' desktop-only' : ''}">
         ${UI.screenTitle('Dashboard', `${Utils.escapeHtml(school.name)} Cross Country · ${game.year} season`)}
         <div class="actions">
           <span class="phase-pill" style="padding:5px 14px;">
@@ -538,6 +599,7 @@
           </div>`).join('') || '<div style="color:var(--text-dim);">No news yet.</div>'}
       </div>`;
 
+    container.querySelectorAll('[data-hub]').forEach((b) => b.addEventListener('click', () => UI.navigate(b.dataset.hub)));
     if (UI.wireInboxCard) UI.wireInboxCard(container, game);
     container.querySelectorAll('[data-ath]').forEach((tr) => {
       tr.addEventListener('click', () => UI.showPlayerCard(game.getAthlete(tr.dataset.ath), game));
