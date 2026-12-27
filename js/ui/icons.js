@@ -973,6 +973,68 @@
     });
   }
 
+  /* ---- Phones: clean line icons, far fewer of them ----
+   * When XCD.icons.phoneMode(el) says so (the iPhone layout, set by
+   * mshell.js), an emoji that sits alone in its slot (an icon tile, an
+   * icon-only button) becomes the matching line icon from the side menu's
+   * set (XCD.icons.lineFor), and an emoji inside a sentence, a title or a
+   * button label is dropped. Desktop keeps the art icons. */
+  const RE_ANY = /(?:[0-9#*]\uFE0F?\u20E3|[\u{1F1E6}-\u{1F1FF}]{2}|\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic}\uFE0F?)*)\uFE0F?/gu;
+  const KEEP_CH = new Set(['▶', '◀', '↔', '↕', '↪', '™', '©', '®', '✔', '♦', '♥', '♀', '♂', '➖', '⬜']);
+  function phoneOn(el) {
+    const f = XCD.icons.phoneMode;
+    return !!(f && el && el.nodeType === 1 && f(el));
+  }
+  const RE_CODE = /:([a-z][a-z-]+):/g;
+  function phoneEmoji(text) {
+    const codes = (text.match(RE_CODE) || []).filter((c) => BY_ID[c.slice(1, -1)]).map((c) => c.slice(1, -1));
+    return codes.concat((text.match(RE_ANY) || []).filter((m) => !KEEP_CH.has(m.replace(/\uFE0F/g, ''))));
+  }
+  function phoneStrip(text) {
+    let out = text.replace(RE_CODE, (c) => (BY_ID[c.slice(1, -1)] ? '\u0000' : c)).replace(RE_ANY, (m) => (KEEP_CH.has(m.replace(/\uFE0F/g, '')) ? m : '\u0000'));
+    out = out.replace(/\s*\u0000+\s*/g, (m, off, all) => (off === 0 || off + m.length === all.length || !/\s/.test(m) ? '' : ' '));
+    return out;
+  }
+  function soloIn(parent, node) {
+    if (!parent || parent.nodeType !== 1 || TEXT_ONLY.has(parent.nodeName) || parent.namespaceURI === SVG_NS) return false;
+    return [...parent.childNodes].every((c) => c === node || (c.nodeType === 3 && !c.data.trim()));
+  }
+  function lineMarkup(emojiOrId) {
+    const f = XCD.icons.lineFor;
+    return f ? f(emojiOrId) : '';
+  }
+  function phoneText(node, parent) {
+    const hits = phoneEmoji(node.data);
+    if (!hits.length) return;
+    if (!phoneStrip(node.data).trim() && soloIn(parent, node)) {
+      const key = BY_ID[hits[0]] ? hits[0] : BY_EMOJI[strip(hits[0])] || strip(hits[0]);
+      const m = lineMarkup(key);
+      if (m === 'KEEP') { paintArt(node, parent); return; }
+      if (!m) { node.data = ''; parent.classList.add('li-gone'); return; }
+      parent.classList.add('li-slot');
+      parent.innerHTML = m;
+      return;
+    }
+    node.data = phoneStrip(node.data);
+  }
+  function phoneSvgs(root) {
+    const list = root.matches && root.matches('svg.gi') ? [root] : [...(root.querySelectorAll ? root.querySelectorAll('svg.gi') : [])];
+    list.forEach((el) => {
+      const parent = el.parentNode;
+      if (!parent || !phoneOn(parent)) return;
+      const use = el.querySelector('use');
+      const id = use ? (use.getAttribute('href') || '').replace('#gi-', '') : '';
+      if (soloIn(parent, el)) {
+        const m = lineMarkup(id);
+        if (m === 'KEEP') return;
+        if (!m) { el.remove(); parent.classList.add('li-gone'); return; }
+        parent.classList.add('li-slot');
+        el.insertAdjacentHTML('afterend', m);
+      }
+      el.remove();
+    });
+  }
+
   function iconNode(doc, id) {
     const el = doc.createElementNS(SVG_NS, 'svg');
     el.setAttribute('class', 'gi');
@@ -994,8 +1056,12 @@
 
   function paintText(node) {
     const parent = node.parentNode;
-    if (!parent || !RE_TEST.test(node.data)) return;
-    if (SKIP.has(parent.nodeName)) return;
+    if (!parent || SKIP.has(parent.nodeName)) return;
+    if (phoneOn(parent)) { phoneText(node, parent); return; }
+    paintArt(node, parent);
+  }
+  function paintArt(node, parent) {
+    if (!RE_TEST.test(node.data)) return;
     LEGACY_TITLES.forEach(([re, code]) => { if (re.test(node.data)) node.data = node.data.replace(re, code); });
     if (TEXT_ONLY.has(parent.nodeName) || parent.namespaceURI === SVG_NS) {
       node.data = stripEmoji(node.data);
@@ -1012,9 +1078,12 @@
   }
 
   function paintAttrs(el) {
+    const phone = phoneOn(el);
     ATTRS.forEach((a) => {
       const v = el.getAttribute(a);
-      if (v && RE_TEST.test(v)) el.setAttribute(a, stripEmoji(v));
+      if (!v) return;
+      if (phone && phoneEmoji(v).length) el.setAttribute(a, phoneStrip(v).trim());
+      else if (RE_TEST.test(v)) el.setAttribute(a, stripEmoji(v));
     });
   }
 
@@ -1028,11 +1097,14 @@
       paintAttrs(root);
     }
     root.querySelectorAll('[title],[aria-label],[placeholder],optgroup[label]').forEach(paintAttrs);
-    if (!RE_TEST.test(root.textContent || '')) return;
+    if (XCD.icons.phoneMode) phoneSvgs(root);
+    const txt = root.textContent || '';
+    const phone = !!XCD.icons.phoneMode && phoneEmoji(txt).length > 0;
+    if (!phone && !RE_TEST.test(txt)) return;
     const doc = root.ownerDocument || root;
     const walker = doc.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
     const hits = [];
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (RE_TEST.test(n.data)) hits.push(n);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (RE_TEST.test(n.data) || (phone && phoneEmoji(n.data).length)) hits.push(n);
     hits.forEach(paintText);
   }
 

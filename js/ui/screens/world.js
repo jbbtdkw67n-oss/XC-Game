@@ -94,13 +94,9 @@
           ${UI.kitSwatch(r.school, 26)}
           <div class="m-title">${Utils.escapeHtml(r.name)}${r.school.id === UI.homeId(game) ? ' <span style="color:var(--accent);">★</span>' : ''}
             <div class="m-sub">${r.division} • ${Utils.escapeHtml(r.conference)} • ${r.state}</div>
+            <div class="m-sub">Coach ${Utils.escapeHtml(r.coachName)}</div>
           </div>
           <div class="m-badge">${UI.ratingBadge(r.prestige)}<div class="m-sub">Prestige</div></div>
-        </div>
-        <div class="m-stats">
-          <div class="m-stat"><div class="k">Men</div><div class="v">${UI.rankChip(r.rankM)} ${UI.ratingBadge(r.strengthM)}</div></div>
-          <div class="m-stat"><div class="k">Women</div><div class="v">${UI.rankChip(r.rankW)} ${UI.ratingBadge(r.strengthW)}</div></div>
-          <div class="m-stat"><div class="k">Coach</div><div class="v" style="font-size:12px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${Utils.escapeHtml(r.coachName)}</div></div>
         </div>`,
       columns: [
         // Div sorts by division, then the men's poll, then the women's.
@@ -271,7 +267,7 @@
         <div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div>
       </div>`;
     return `
-      <div class="grid cols-4" style="margin-bottom:16px;">
+      <div class="grid cols-4 desktop-only" style="margin-bottom:16px;">
         ${tile('Schools', schools.length, `${divs.DI} D1 • ${divs.DII} D2 • ${divs.DIII} D3`, 'schools')}
         ${tile('Athletes', athletes.toLocaleString(), 'on rosters this season', 'athletes')}
         ${tile('New Head Coaches', fresh, `in their first season • ${freeAgents} free agent${freeAgents === 1 ? '' : 's'}`, 'coaches')}

@@ -108,7 +108,7 @@
       <div class="grid cols-4" style="margin-bottom:16px;">
         ${stat('Team Wins', cr.teamWins || 0, `meets won · ${cr.seasons || 0} season${cr.seasons === 1 ? '' : 's'}`)}
         ${stat('National Titles', cr.nationalTitles || 0, `${cr.conferenceTitles || 0} conf · ${cr.regionalTitles || 0} reg`)}
-        ${stat('Coach of Year', `${cr.natCOY || 0}🇺🇸 ${cr.confCOY || 0}🏅`, 'national · conference')}
+        ${stat(UI.isMobile() ? 'Coach of Year · nat / conf' : 'Coach of Year', UI.isMobile() ? `${cr.natCOY || 0} / ${cr.confCOY || 0}` : `${cr.natCOY || 0}🇺🇸 ${cr.confCOY || 0}🏅`, 'national · conference')}
         ${stat('Nationals Trips', cr.nationalsAppearances || 0, `best class #${cr.bestClassRank || '—'}`)}
       </div>
 

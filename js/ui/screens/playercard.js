@@ -203,9 +203,10 @@
       { n: crCount, icon: '🏆', label: 'Course Recs' }
     ].filter((c) => c.n > 0);
     const summaryStripHtml = `
-      <div class="grid cols-4" style="margin-bottom:14px;">
-        <div class="stat-tile"><div class="label">Overall</div><div class="value">${athlete.currentOverall}</div><div class="sub">POT ${Math.round(athlete.potential)}</div></div>
+      <div class="grid cols-4 pc-sum" style="margin-bottom:14px;">
+        <div class="stat-tile desktop-only"><div class="label">Overall</div><div class="value">${athlete.currentOverall}</div><div class="sub">POT ${Math.round(athlete.potential)}</div></div>
         <div class="stat-tile"><div class="label">Races</div><div class="value">${cs.races}</div><div class="sub">${cs.wins} wins</div></div>
+        <div class="stat-tile mobile-only"><div class="label">Wins</div><div class="value">${cs.wins}</div></div>
         <div class="stat-tile"><div class="label">Top-5s</div><div class="value">${cs.top5}</div></div>
         <div class="stat-tile"><div class="label">Honors</div><div class="value">${summaryChips.reduce((s, c) => s + c.n, 0)}</div><div class="sub">${summaryChips.length ? summaryChips.map((c) => `${c.icon}${c.n}`).join(' ') : 'building a résumé'}</div></div>
       </div>`;
@@ -401,10 +402,11 @@
           </div>
           ${UI.transferFromPill(game, athlete.transferHistory)}
         </div>
-        <div style="text-align:right;">
+        <div class="desktop-only" style="text-align:right;">
           <div style="font-size:30px; font-weight:800;">${athlete.currentOverall}</div>
           <div style="font-size:12px; color:var(--text-dim);">OVERALL (POT ${athlete.potential})</div>
         </div>
+        <div class="pc-ovr mobile-only"><div><b>${athlete.currentOverall}</b><span>Overall</span></div><div class="pot"><b>${Math.round(athlete.potential)}</b><span>Potential</span></div></div>
       </div>
 
       ${summaryStripHtml}

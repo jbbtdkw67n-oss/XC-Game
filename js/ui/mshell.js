@@ -58,7 +58,50 @@
     lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     check: '<path d="M20 6L9 17l-5-5"/>',
     alert: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
-    racer: '<circle cx="14" cy="4" r="2"/><path d="M8 21l3-6 3 2v5M6 12l3-4 4 1 2 4 3 1"/>'
+    racer: '<circle cx="14" cy="4" r="2"/><path d="M8 21l3-6 3 2v5M6 12l3-4 4 1 2 4 3 1"/>',
+    trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+    medal: '<circle cx="12" cy="15" r="6"/><path d="M8.5 10.2L6 2h4l2 5 2-5h4l-2.5 8.2"/>',
+    medic: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',
+    heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
+    mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/>',
+    phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    flame: '<path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-9-1 2-2 3-4 3 0-2 0-4-1-6-3 3-5 7-5 12 0 4 3 7 7 7z"/>',
+    up: '<path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/>',
+    down: '<path d="M23 18l-9.5-9.5-5 5L1 6"/><path d="M17 18h6v-6"/>',
+    book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>',
+    cloud: '<path d="M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
+    wind: '<path d="M9.6 4.6A2 2 0 1 1 11 8H2M12.6 19.4A2 2 0 1 0 14 16H2M17.7 7.7A2.5 2.5 0 1 1 19.5 12H2"/>',
+    thermo: '<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/>',
+    mountain: '<path d="M8 3l4 8 5-5 5 15H2z"/>',
+    leaf: '<path d="M11 20A7 7 0 0 1 4 13c0-6 7-10 16-10 0 9-4 16-10 16zM4 21c3-5 6-8 10-10"/>',
+    pin: '<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+    eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
+    scale: '<path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/>',
+    bolt: '<path d="M13 2L3 14h9l-1 8 10-12h-9z"/>',
+    bus: '<rect x="4" y="3" width="16" height="15" rx="2"/><path d="M4 11h16M8 18v3M16 18v3"/>',
+    plane: '<path d="M2 16l20-6-20-6 4 6z"/><path d="M6 10h16"/>',
+    mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/>',
+    megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h3l6 5V5L7 10H4a1 1 0 0 0-1 1zM17 8a5 5 0 0 1 0 8"/>',
+    clip: '<rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 2h6v4H9zM9 12h6M9 16h4"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+    trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
+    spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',
+    brief: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>',
+    map: '<path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4z"/><path d="M8 2v16M16 6v16"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+    shoe: '<path d="M2 16h20v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 16l1-9 5 2 3 3 7 1a4 4 0 0 1 4 3"/>',
+    battery: '<rect x="1" y="6" width="18" height="12" rx="2"/><path d="M23 13v-2M5 10v4"/>',
+    dice: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 8h.01M16 16h.01M12 12h.01"/>',
+    bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
+    unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
+    gift: '<rect x="3" y="8" width="18" height="13" rx="1"/><path d="M12 8v13M3 12h18M12 8S10 3 7.5 3a2.5 2.5 0 0 0 0 5M12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
+    car: '<path d="M5 17h14M3 17v-5l2-5h14l2 5v5M7 17v2M17 17v2"/><circle cx="7.5" cy="13.5" r=".5"/><circle cx="16.5" cy="13.5" r=".5"/>',
+    camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+    ban: '<circle cx="12" cy="12" r="10"/><path d="M4.9 4.9l14.2 14.2"/>',
+    dot: '<circle cx="12" cy="12" r="4"/>'
   };
   UI.lineIcon = function (name, size) {
     const s = size || 20;
@@ -72,6 +115,71 @@
     athlife: 'dollar', athcoach: 'whistle', athpoints: 'star', athgrad: 'cap'
   };
   UI.navLineIcon = (id, size) => UI.lineIcon(NAV_ICON[id] || 'chev', size);
+
+  /* ---- Emoji on phones ----
+   * The game's emoji (and its art icons) become these line icons when an
+   * emoji is alone in an icon slot; inline emoji are dropped (icons.js does
+   * the swapping, asking here which icon fits and whether the phone layout
+   * is on). Avatars and the title screen's runner crest are left alone. */
+  const ICON_LINE = {
+    trophy: 'trophy', 'trophy-national': 'trophy', 'trophy-conference': 'trophy', 'trophy-regional': 'trophy', crown: 'trophy', goat: 'trophy',
+    star: 'star', 'star-glow': 'star', party: 'star', ticket: 'star',
+    'medal-gold': 'medal', 'medal-silver': 'medal', medal: 'medal', 'medal-honor': 'medal',
+    'finish-flag': 'flag', 'flag-red': 'flag', 'flag-us': 'flag', 'flag-no': 'flag',
+    target: 'target', runner: 'racer', shoe: 'shoe', singlet: 'shoe', stopwatch: 'clock', hourglass: 'clock', clock: 'clock',
+    institution: 'bldg', school: 'bldg', house: 'bldg', stadium: 'bldg', crane: 'bldg', door: 'bldg', chair: 'bldg',
+    'grad-cap': 'cap', teacher: 'cap', books: 'book', 'book-open': 'book', scroll: 'book', writing: 'clip',
+    cap: 'brief', tie: 'brief', briefcase: 'brief',
+    'chart-up': 'up', 'arrow-up': 'up', 'chart-down': 'down', 'triangle-down': 'down', 'arrow-down': 'down',
+    'chart-bars': 'bars', signal: 'bars', slider: 'gear', gear: 'gear', hammer: 'gear',
+    clipboard: 'clip', 'card-index': 'clip', 'folder-open': 'clip', ruler: 'clip',
+    newspaper: 'news', calendar: 'cal', 'calendar-spiral': 'cal',
+    phone: 'phone', megaphone: 'megaphone', mic: 'mic', speech: 'chat', inbox: 'inbox', outbox: 'inbox',
+    satellite: 'tv', tv: 'tv', desktop: 'tv', floppy: 'save',
+    'fast-forward': 'ffwd', skip: 'ffwd', pause: 'play', refresh: 'repeat', repeat: 'repeat', check: 'check',
+    question: 'info', exclaim: 'alert', warning: 'alert', siren: 'alert', hand: 'alert', skull: 'alert',
+    lock: 'lock', unlock: 'unlock', magnifier: 'search', 'pin-round': 'pin', pushpin: 'pin',
+    trash: 'trash', broom: 'trash', cart: 'bag', bolt: 'bolt', swords: 'bolt', fire: 'flame',
+    bed: 'battery', sleep: 'battery', yawn: 'battery', battery: 'battery', 'battery-low': 'battery',
+    bandage: 'medic', crutch: 'medic', stethoscope: 'medic', ambulance: 'medic', thermometer: 'thermo',
+    lungs: 'pulse', lifter: 'pulse',
+    grimace: 'heart', hot: 'thermo', cold: 'thermo', worried: 'heart', 'heart-broken': 'heart',
+    wave: 'user', handshake: 'users', hug: 'users', people: 'users',
+    luggage: 'bus', bus: 'bus', map: 'map', road: 'map', plane: 'plane', rocket: 'plane',
+    globe: 'globe', 'earth-americas': 'globe', 'earth-africa': 'globe',
+    sun: 'sun', sunrise: 'sun', moon: 'moon', rain: 'cloud', snowflake: 'cloud', wind: 'wind',
+    mountain: 'mountain', rock: 'mountain', seedling: 'leaf', tree: 'leaf',
+    'money-bag': 'dollar', 'money-wings': 'dollar', dollar: 'dollar', dice: 'dice',
+    palette: 'spark', puzzle: 'spark', bulb: 'bulb', telescope: 'eye', scales: 'scale',
+    // status dots carry their colour: keep the art
+    'dot-orange': null, 'dot-green': null
+  };
+  // Emoji the art set doesn't cover, by the character itself.
+  const CHAR_LINE = {
+    '🛍': 'bag', '📱': 'phone', '📲': 'phone', '📵': 'phone', '🤔': 'info', '📝': 'clip', '🧾': 'clip', '🗒': 'clip',
+    '🧠': 'bulb', '⛔': 'ban', '🚫': 'ban', '❌': 'x', '✖': 'x', '🛫': 'plane', '🧭': 'map', '🚗': 'car', '🚙': 'car',
+    '📸': 'camera', '🎥': 'camera', '🎬': 'camera', '⌚': 'clock', '⏰': 'clock', '📨': 'mail', '💌': 'mail',
+    '🏡': 'bldg', '🏢': 'bldg', '🏔': 'mountain', '🏕': 'mountain', '⛺': 'mountain', '🎁': 'gift', '💊': 'medic', '💉': 'medic',
+    '🩸': 'medic', '🤕': 'medic', '💆': 'heart', '🧘': 'heart', '💕': 'heart', '💞': 'heart', '💛': 'heart', '🎤': 'mic',
+    '🎧': 'mic', '🛠': 'gear', '🧰': 'gear', '🥉': 'medal', '🎒': 'bag', '✨': 'spark', '💪': 'pulse', '🔍': 'search',
+    '🛡': 'lock', '🗞': 'news', '💻': 'tv', '📦': 'gift', '🔬': 'eye', '🧬': 'pulse', '🫀': 'heart', '🪪': 'user', '🍀': 'leaf',
+    '🍂': 'leaf', '🌴': 'leaf'
+  };
+  window.XCD.icons && Object.assign(window.XCD.icons, {
+    lineFor(key) {
+      if (Object.prototype.hasOwnProperty.call(ICON_LINE, key)) {
+        const n = ICON_LINE[key];
+        return n === null ? 'KEEP' : `<svg class="li li-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+      }
+      const n = CHAR_LINE[String(key).replace(/\uFE0F/g, '')];
+      if (!n) return '';
+      return `<svg class="li li-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+    },
+    phoneMode(el) {
+      if (!UI.isMobile || !UI.isMobile()) return false;
+      return !el.closest('.hero-crest, svg.avatar, [data-keep-emoji]');
+    }
+  });
   // The week box is narrow: short names for the season phases.
   const PHASE_SHORT = {
     'Summer Training': 'Summer', 'Regular Season': 'Reg. season', 'Conference Championships': 'Conference',
@@ -301,6 +409,130 @@
     if (t) t.classList.toggle('long', t.textContent.length > 13);
   };
 
+  /* --------------------------- condensed filters --------------------------- */
+  // A toolbar holding two or more filter drop-downs (World's division and
+  // conference, Recruit Rankings' state, stars and source, the GOAT list's
+  // three...) shows one "Filter" button beside its search box instead of a
+  // stack of selects (the approved mockup). The button opens a bottom sheet
+  // with every filter; its badge counts the ones set. The original selects
+  // stay in the page, hidden, and still run the screen's own filter code:
+  // the sheet's controls set them and fire their change event.
+  const FSEL = 'select.search-input:not([data-sort-select]):not([data-load]):not([data-day])';
+  function filterGroups(root) {
+    const parents = new Set();
+    root.querySelectorAll(FSEL).forEach((s) => { if (s.parentElement) parents.add(s.parentElement); });
+    return [...parents].filter((p) => p.querySelectorAll(`:scope > ${FSEL}`).length >= 2 && !p.closest('.modal, #m-filter-sheet'));
+  }
+  const nameFor = (sel) => {
+    const lab = sel.getAttribute('aria-label') || sel.title;
+    if (lab) return lab;
+    const first = sel.options[0] ? sel.options[0].textContent.trim() : '';
+    const m = /^All\s+(.+)$/i.exec(first);
+    if (m) return m[1][0].toUpperCase() + m[1].slice(1);
+    const id = (sel.id || '').replace(/-?filter$/, '').replace(/^[a-z]+-/, '');
+    return id ? id[0].toUpperCase() + id.slice(1) : 'Filter';
+  };
+  const activeCount = (sels) => sels.filter((s) => s.selectedIndex > 0).length;
+  let sheetGroupKey = null;
+  function groupKey(p) {
+    const all = filterGroups(document.getElementById('screen-container') || document.body);
+    return `${UI.state && UI.state.currentScreen}:${all.indexOf(p)}`;
+  }
+  function condenseFilters(root) {
+    const sc = root.querySelector ? (root.id === 'screen-container' ? root : root.querySelector('#screen-container')) : null;
+    if (!sc) return;
+    filterGroups(sc).forEach((p) => {
+      const sels = [...p.querySelectorAll(`:scope > ${FSEL}`)];
+      p.classList.add('m-fgroup');
+      sels.forEach((s) => s.classList.add('m-fsel-hidden'));
+      let btn = p.querySelector(':scope > .m-filter-btn');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn m-filter-btn';
+        btn.addEventListener('click', () => openFilterSheet(p));
+        const search = p.querySelector(':scope > input.search-input, :scope > input[type="search"]');
+        (search || sels[sels.length - 1]).insertAdjacentElement('afterend', btn);
+      }
+      const n = activeCount(sels);
+      const html = `${UI.lineIcon('list', 16)}<span>Filter</span>${n ? `<span class="m-fcount">${n}</span>` : ''}`;
+      if (btn.innerHTML !== html) btn.innerHTML = html;
+      btn.setAttribute('aria-label', `Filters${n ? `, ${n} set` : ''}`);
+    });
+    if (sheetGroupKey) syncFilterSheet();
+  }
+  function closeFilterSheet() {
+    const sh = document.getElementById('m-filter-sheet');
+    sheetGroupKey = null;
+    if (sh) { sh.classList.add('closing'); setTimeout(() => sh.remove(), 180); }
+  }
+  UI.closeFilterSheet = closeFilterSheet;
+  function currentGroup() {
+    if (!sheetGroupKey) return null;
+    const sc = document.getElementById('screen-container');
+    if (!sc) return null;
+    const [screen, idx] = sheetGroupKey.split(':');
+    if (screen !== String(UI.state && UI.state.currentScreen)) return null;
+    return filterGroups(sc)[Number(idx)] || null;
+  }
+  function openFilterSheet(p) {
+    closeFilterSheet();
+    sheetGroupKey = groupKey(p);
+    const sels = [...p.querySelectorAll(`:scope > ${FSEL}`)];
+    const sh = document.createElement('div');
+    sh.id = 'm-filter-sheet';
+    sh.innerHTML = `<div class="mf-scrim" data-mf-close></div>
+      <div class="mf-panel" role="dialog" aria-label="Filters">
+        <div class="sheet-grip"></div>
+        <div class="mf-head"><b>Filters</b><button class="m-iconbtn" data-mf-close aria-label="Close">${UI.lineIcon('x', 20)}</button></div>
+        <div class="mf-rows">${sels.map((s, i) => `<label class="mf-row"><span>${Utils.escapeHtml(nameFor(s))}</span>
+          <select class="search-input" data-mf="${i}">${s.innerHTML}</select></label>`).join('')}</div>
+        <div class="mf-foot"><button class="btn" data-mf-reset>Reset</button><button class="btn primary" data-mf-close>Done</button></div>
+      </div>`;
+    document.body.appendChild(sh);
+    sh.querySelectorAll('[data-mf]').forEach((proxy) => {
+      proxy.value = sels[Number(proxy.dataset.mf)].value;
+      proxy.addEventListener('change', () => {
+        const g = currentGroup();
+        const orig = g && g.querySelectorAll(`:scope > ${FSEL}`)[Number(proxy.dataset.mf)];
+        if (!orig) return;
+        orig.value = proxy.value;
+        orig.dispatchEvent(new Event('change', { bubbles: true }));
+        orig.dispatchEvent(new Event('input', { bubbles: true }));
+        setTimeout(() => { condenseFilters(document.body); }, 60);
+      });
+    });
+    sh.querySelectorAll('[data-mf-close]').forEach((b) => b.addEventListener('click', closeFilterSheet));
+    sh.querySelector('[data-mf-reset]').addEventListener('click', () => {
+      // One filter at a time, each after the screen has redrawn from the last.
+      const step = () => {
+        const g = currentGroup();
+        if (!g) return;
+        const orig = [...g.querySelectorAll(`:scope > ${FSEL}`)].find((s) => s.selectedIndex > 0);
+        if (!orig) { condenseFilters(document.body); return; }
+        orig.selectedIndex = 0;
+        orig.dispatchEvent(new Event('change', { bubbles: true }));
+        setTimeout(step, 40);
+      };
+      step();
+    });
+  }
+  // After the screen redraws from a filter change, the sheet's controls
+  // follow the screen's (new) selects: same values, same choices.
+  function syncFilterSheet() {
+    const sh = document.getElementById('m-filter-sheet');
+    const g = currentGroup();
+    if (!sh || !g) { if (sh && !g) closeFilterSheet(); return; }
+    const sels = [...g.querySelectorAll(`:scope > ${FSEL}`)];
+    sh.querySelectorAll('[data-mf]').forEach((proxy) => {
+      const orig = sels[Number(proxy.dataset.mf)];
+      if (!orig || document.activeElement === proxy) return;
+      if (proxy.innerHTML !== orig.innerHTML) proxy.innerHTML = orig.innerHTML;
+      if (proxy.value !== orig.value) proxy.value = orig.value;
+    });
+  }
+  UI.condenseFilters = condenseFilters;
+
   /* --------------------------- fit tile numbers --------------------------- */
   // Stat tiles are narrow on a phone (four to a row). A value too wide for
   // its tile ("Uncommitted", "$104.3k") steps its font down until it fits,
@@ -323,7 +555,7 @@
   const fitSoon = () => {
     if (fitQueued || !UI.isMobile()) return;
     fitQueued = true;
-    requestAnimationFrame(() => { fitQueued = false; fitValues(document.body); });
+    requestAnimationFrame(() => { fitQueued = false; condenseFilters(document.body); fitValues(document.body); });
   };
   if (window.MutationObserver) {
     const startObs = () => new MutationObserver(fitSoon).observe(document.body, { childList: true, subtree: true });
