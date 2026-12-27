@@ -93,7 +93,7 @@
     'Fresno State': ['#db0032', '#002e6d'], 'Nevada': ['#003366', '#807f84'], 'San Diego State': ['#a6192e', '#000000'],
     'San Jose State': ['#0055a2', '#e5a823'], 'UNLV': ['#cf0a2c', '#666666'], 'Utah State': ['#0f2439', '#ffffff'],
     // NEC
-    'Central Connecticut': ['#1b49a2', '#ffffff'], 'Chicago State': ['#006747', '#ffffff'], 'Fairleigh Dickinson': ['#003da5', '#c8102e'],
+    'Central Connecticut': ['#1b49a2', '#ffffff'], 'Chicago State': ['#006747', '#ffffff'], 'Fairleigh Dickinson': ['#0c2340', '#862633'],
     'LIU': ['#005aa7', '#ffc72c'], 'Merrimack': ['#003768', '#f2a900'], 'Saint Francis': ['#c8102e', '#ffffff'],
     'Stonehill': ['#2f2161', '#ffffff'], 'Wagner': ['#006747', '#ffffff'],
     // OVC
@@ -139,7 +139,7 @@
     // ---------------- Division II ----------------
     // CCAA
     'Cal Poly Pomona': ['#1e4d2b', '#ffb500'], 'Cal State Dominguez Hills': ['#8c1d40', '#ffc72c'], 'Cal State East Bay': ['#c8102e', '#000000'],
-    'Cal State LA': ['#000000', '#ffc72c'], 'Cal State Monterey Bay': ['#002f5f', '#c4a000'], 'Cal State San Bernardino': ['#0065bd', '#000000'],
+    'Cal State LA': ['#000000', '#ffc72c'], 'Cal State Monterey Bay': ['#002f5f', '#c6aa76'], 'Cal State San Bernardino': ['#0065bd', '#000000'],
     'Cal State San Marcos': ['#002f6c', '#a2aaad'], 'San Francisco State': ['#463077', '#c99700'], 'Sonoma State': ['#004c97', '#ffffff'],
     'Stanislaus State': ['#c8102e', '#ffc72c'],
     // CIAA
@@ -149,8 +149,8 @@
     'Virginia Union': ['#7a1f2b', '#8d9093'], 'Winston-Salem State': ['#c8102e', '#ffffff'],
     // Conference Carolinas
     'Barton': ['#003da5', '#ffffff'], 'Belmont Abbey': ['#c8102e', '#ffffff'], 'Chowan': ['#002855', '#ffffff'],
-    'Converse': ['#002855', '#ffc72c'], 'Emmanuel (GA)': ['#c8102e', '#003da5'], 'Erskine': ['#862633', '#ffc72c'],
-    'Francis Marion': ['#c8102e', '#002855'], 'King': ['#002855', '#c8102e'], 'Lees-McRae': ['#003da5', '#ffffff'],
+    'Converse': ['#4b2e83', '#ffffff'], 'Emmanuel (GA)': ['#c8102e', '#003da5'], 'Erskine': ['#862633', '#ffc72c'],
+    'Francis Marion': ['#c8102e', '#002855'], 'King': ['#002855', '#c8102e'], 'Lees-McRae': ['#00573f', '#ffcd00'],
     'Mount Olive': ['#006747', '#ffffff'], 'North Greenville': ['#c8102e', '#000000'], 'Southern Wesleyan': ['#ffc72c', '#000000'],
     // GAC
     'Arkansas Tech': ['#006747', '#ffc72c'], 'Arkansas-Monticello': ['#006747', '#ffffff'], 'East Central': ['#f47920', '#000000'],
@@ -159,7 +159,7 @@
     'Southern Nazarene': ['#9d2235', '#ffffff'], 'Southwestern Oklahoma State': ['#002d72', '#ffffff'],
     // GLIAC
     'Davenport': ['#000000', '#c8102e'], 'Ferris State': ['#cd1041', '#f7b700'], 'Lake Superior State': ['#003f7d', '#ffc72c'],
-    'Michigan Tech': ['#000000', '#ffcd00'], 'Northern Michigan': ['#014421', '#ffc425'], 'Northwood': ['#003da5', '#ffffff'],
+    'Michigan Tech': ['#000000', '#ffcd00'], 'Northern Michigan': ['#014421', '#ffc425'], 'Northwood': ['#002855', '#ffffff'],
     'Purdue Northwest': ['#000000', '#cfb991'], 'Roosevelt': ['#006747', '#ffffff'], 'Saginaw Valley State': ['#cc0033', '#002f6c'],
     'Wayne State (MI)': ['#0c5449', '#ffcc33'],
     // Great Midwest
@@ -180,7 +180,7 @@
     'Central Missouri': ['#c8102e', '#000000'], 'Central Oklahoma': ['#003da5', '#b5a36a'], 'Emporia State': ['#000000', '#ffc72c'],
     'Fort Hays State': ['#000000', '#ffc72c'], 'Missouri Southern': ['#006747', '#ffc72c'], 'Missouri Western': ['#000000', '#ffc72c'],
     'Nebraska Kearney': ['#003da5', '#ffc72c'], 'Newman': ['#002855', '#ffffff'], 'Northeastern State': ['#006747', '#ffffff'],
-    'Northwest Missouri State': ['#006747', '#ffffff'], 'Pittsburg State': ['#9d2235', '#ffc72c'], 'Rogers State': ['#c8102e', '#000000'],
+    'Northwest Missouri State': ['#006747', '#ffffff'], 'Pittsburg State': ['#9d2235', '#ffc72c'], 'Rogers State': ['#7b1c2e', '#0c2340'],
     'Washburn': ['#003da5', '#ffffff'],
     // NE10
     'Adelphi': ['#4e2a1e', '#ffc72c'], 'American International': ['#ffc72c', '#000000'], 'Assumption': ['#003da5', '#ffffff'],
