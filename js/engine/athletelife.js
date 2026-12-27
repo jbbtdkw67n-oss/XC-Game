@@ -186,6 +186,12 @@
     const s = gs.athleteCareer && gs.athleteCareer.social;
     return !!(s && s.suspension && s.suspension.until >= now(gs));
   }
+  // Sitting out for something you didn't do (the false rumor): you still
+  // can't race, but nothing else counts it against you.
+  function isCleanSuspension(gs) {
+    const s = gs.athleteCareer && gs.athleteCareer.social;
+    return !!(s && s.suspension && s.suspension.clean && s.suspension.until >= now(gs));
+  }
 
   /* ---------------- text ---------------- */
   function fill(gs, text, vars) {
@@ -214,7 +220,7 @@
   /* ---------------- definitions ---------------- */
   // Recruiting drama (js/data/athletedrama.js) is scheduled by AthleteDrama,
   // never drawn from the random pool, but plays out like any other decision.
-  function dilemmaDef(key) { return AC().DILEMMAS.find((d) => d.key === key) || (AC().DRAMA_DILEMMAS || []).find((d) => d.key === key) || (AC().SPOTLIGHT_DILEMMAS || []).find((d) => d.key === key) || null; }
+  function dilemmaDef(key) { return AC().DILEMMAS.find((d) => d.key === key) || (AC().DRAMA_DILEMMAS || []).find((d) => d.key === key) || (AC().SPOTLIGHT_DILEMMAS || []).find((d) => d.key === key) || (AC().LIFE_EVENTS || []).find((d) => d.key === key) || null; }
   function examDef(key) { return (AC().EXAM_DILEMMAS || []).find((d) => d.key === key) || null; }
   function storyDef(key) { return AC().STORYLINES.find((s) => s.key === key) || (AC().DRAMA_STORYLINES || []).find((s) => s.key === key) || null; }
 
@@ -327,6 +333,15 @@
       vars.sponsor = teamSponsor(mine);
       vars.brand = rng.choice(AC().BRANDS.filter((b) => b !== vars.sponsor));
     }
+    // The head coach when it arrives: a storyline keeps them, so its ending
+    // can name a coach who is already gone ({coachName}) and act only on
+    // that coach (AthleteCoach 'fire:').
+    if (!vars.coachId) {
+      const me = runner(gs);
+      const mine = me && me.schoolId ? gs.getSchool(me.schoolId) : null;
+      const c = mine && mine.coachId ? gs.getCoach(mine.coachId) : null;
+      if (c) { vars.coachId = c.id; vars.coachName = `Coach ${c.lastName || c.fullName || ''}`.trim(); }
+    }
     // NIL amounts for each choice, fixed when the dilemma arrives; {deal}
     // in the text is the first of them.
     vars.deals = (def.choices || []).map((c) => (c.fx && c.fx.nil ? dealAmount(gs, c.fx.nil) : null));
@@ -396,10 +411,23 @@
     }
     if (fx.suspend) {
       const until = t + fx.suspend[0] - 1; // this week counts as the first
-      s.suspension = { until: Math.max(until, s.suspension ? s.suspension.until : 0), reason: fx.suspend[1] };
-      gs.logNews(`⛔ ${a.fullName} is suspended from competition for ${fx.suspend[0]} week${fx.suspend[0] === 1 ? '' : 's'}: ${fx.suspend[1]}.`);
+      // A third element 'clean' (the false rumor): ineligible, but through no
+      // fault of yours, so the coach doesn't hold it against you and it
+      // costs your development nothing. A real suspension on top of it isn't.
+      const prev = s.suspension && s.suspension.until >= t ? s.suspension : null;
+      const clean = fx.suspend[2] === 'clean' && (!prev || !!prev.clean);
+      s.suspension = { until: Math.max(until, prev ? prev.until : 0), reason: prev && prev.until > until ? prev.reason : fx.suspend[1] };
+      if (clean) s.suspension.clean = true;
+      gs.logNews(clean ? `⛔ ${a.fullName} is ineligible pending ${fx.suspend[1]}.` : `⛔ ${a.fullName} is suspended from competition for ${fx.suspend[0]} week${fx.suspend[0] === 1 ? '' : 's'}: ${fx.suspend[1]}.`);
       Events().emit(gs, 'athlete:suspended', { weeks: fx.suspend[0], reason: fx.suspend[1] });
       lines.push(`Suspended ${fx.suspend[0]} wk`);
+    }
+    // Cleared: ineligibility pending a review ends now. A real suspension
+    // served alongside it (not clean) is not wiped by the review.
+    if (fx.clearSuspend && s.suspension && s.suspension.clean && s.suspension.until >= t) {
+      s.suspension = null;
+      gs.logNews(`✅ ${a.fullName} is cleared and eligible to compete again.`);
+      lines.push('Eligible again');
     }
     if (fx.captain) {
       const T = window.XCD.engine.AthleteTeam;
@@ -448,7 +476,8 @@
     { k: 'inj', pro: 'Lower injury risk', con: 'Injury risk', w: 1.2, arr: true, mult: true, invert: true },
     { k: 'race', pro: 'Faster races', con: 'Slower races', w: 1.5, arr: true, mult: true, invert: true },
     { k: 'injure', pro: null, con: 'Injury', w: 2 },
-    { k: 'suspend', pro: null, con: 'Suspension', w: 2.5, arr: true }
+    { k: 'suspend', pro: null, con: 'Suspension', w: 2.5, arr: true },
+    { k: 'clearSuspend', pro: 'Eligible again', con: null, w: 2.5 }
   ];
   const RATING_WORD = { mentalToughness: 'Toughness', leadership: 'Leadership', raceIQ: 'Race IQ', consistency: 'Consistency', academics: 'Academics', confidence: 'Confidence', workEthic: 'Work ethic' };
 
@@ -461,6 +490,7 @@
         if (v == null || v === 0) return;
         if (d.arr) v = Array.isArray(v) ? (d.mult ? v[0] - 1 : v[0]) : v;
         if (d.k === 'suspend' || d.k === 'injure') v = -1;
+        if (d.k === 'clearSuspend') v = 1;
         if (!v) return;
         let sign = v > 0 ? 1 : -1;
         if (d.invert) sign = -sign;
@@ -708,6 +738,27 @@
     });
     const p = s.pending;
     if (p && p.kind === 'story' && (storyDef(p.key) || {}).school) s.pending = null;
+    transferBreakup(gs);
+  }
+
+  // A transfer ends a romance: whoever you were seeing breaks it off the
+  // moment you leave. Morale drops now; the pop-up comes next week.
+  const ROMANCE = ['romance', 'romanceW', 'together', 'breakup'];
+  function transferBreakup(gs) {
+    const s = state(gs);
+    const live = ROMANCE.map((k) => [k, s.stories[k]]).filter(([, st]) => st && !st.done);
+    // Past the first "yes" (a study date or more), or a relationship already.
+    const involved = live.some(([k, st]) => k !== 'breakup' && (st.log || []).some((l) => l.choice === 0 || l.stage !== 'start')) ||
+      !!(s.flags.dating != null || s.flags.longTerm != null || s.flags.engaged != null);
+    const from = live.map(([, st]) => st).concat(ROMANCE.map((k) => s.stories[k])).find((st) => st && st.vars && st.vars.partner);
+    live.forEach(([, st]) => { st.done = true; st.stage = null; st.at = null; });
+    if (s.pending && s.pending.kind === 'story' && ROMANCE.includes(s.pending.key)) s.pending = null;
+    if (!involved || !from) return;
+    ['dating', 'longTerm', 'engaged', 'livingTogether'].forEach((f) => { delete s.flags[f]; });
+    const lines = [];
+    applyFx(gs, { morale: -AC().TRANSFER_BREAKUP_MORALE, confidence: -3 }, null, 0, lines);
+    s.queued = { key: 'transfer_breakup', vars: { partner: from.vars.partner, partnerG: from.vars.partnerG } };
+    gs.logNews(`💔 ${runner(gs).fullName}'s relationship with ${from.vars.partner} ends with the transfer.`);
   }
 
   // On the move to college: an open high-school decision takes its default,
@@ -815,6 +866,8 @@
     //    storyline stage that is due, or a new dilemma.
     const now1 = Drama ? Drama.urgent(gs) : null;
     if (now1) { present(gs, now1.kind, now1.key, null, rng, now1.vars); return; }
+    // Something that already happened to you (a breakup when you transferred).
+    if (s.queued) { const q = s.queued; s.queued = null; present(gs, 'dilemma', q.key, null, rng, q.vars); return; }
     const examKind = AC().ACADEMICS.EXAM_WEEKS[gs.week + 1];
     if (examKind && AW() && AW().active(gs)) {
       const ex = pickExam(gs, rng, examKind, gs.week + 1);
@@ -847,6 +900,14 @@
       present(gs, dr.kind, dr.key, dr.kind === 'story' ? 'start' : null, rng, dr.vars);
       return;
     }
+    // The false rumor: a career roll decides if it can happen at all, and
+    // only a runner people have heard of draws it.
+    const rum = rumorDue(gs, s, rng);
+    if (rum) {
+      s.stories[rum] = { stage: 'start', at: t, done: false, started: { y: gs.year, w: gs.week } };
+      present(gs, 'story', rum, 'start', rng, null);
+      return;
+    }
     if (!rng.bool(AC().DILEMMA_RATE)) return;
     const live = Object.values(s.stories).filter((st) => !st.done).length;
     const pool = [];
@@ -858,6 +919,7 @@
     if (live < 2) {
       AC().STORYLINES.forEach((st) => {
         if (s.stories[st.key]) return; // each storyline once per career
+        if (st.scheduled) return;      // started by its own roll (rumorDue)
         if (whenOk(gs, st.when, s)) pool.push({ kind: 'story', key: st.key, w: (st.weight || 1) * 0.9 });
       });
     }
@@ -873,6 +935,24 @@
     } else {
       present(gs, 'dilemma', pick.key, null, rng, null);
     }
+  }
+
+  // A storyline with `scheduled` skips the random pool: a roll made once per
+  // career (s.rolls) decides whether it can come at all, then it starts the
+  // first eligible week it hits its weekly odds.
+  function rumorDue(gs, s, rng) {
+    const R = AC().FALSE_RUMOR;
+    if (!R) return null;
+    const def = storyDef('false_rumor');
+    if (!def || s.stories.false_rumor) return null;
+    s.rolls = s.rolls || {};
+    if (s.rolls.rumor == null) {
+      const r = new window.XCD.core.SeededRNG(((gs.seed || 1) * 2654435761 + 977) >>> 0);
+      s.rolls.rumor = Math.round(r.next() * 1000) / 1000;
+    }
+    if (s.rolls.rumor >= R.CAREER_P) return null;
+    if (!whenOk(gs, def.when, s)) return null;
+    return rng.bool(R.WEEK_P) ? 'false_rumor' : null;
   }
 
   /* ---------------- fame and the following ---------------- */
@@ -1077,7 +1157,7 @@
         const item = AC().NIL_SHOP.find((x) => x.key === p.key);
         return { key: p.key, item, weeksLeft: p.until === Number.MAX_SAFE_INTEGER ? null : p.until - t };
       }),
-      suspension: s.suspension && s.suspension.until >= t ? { weeks: s.suspension.until - t + 1, reason: s.suspension.reason } : null
+      suspension: s.suspension && s.suspension.until >= t ? { weeks: s.suspension.until - t + 1, reason: s.suspension.reason, clean: !!s.suspension.clean } : null
     };
   }
 
@@ -1153,7 +1233,7 @@
   window.XCD.engine.AthleteLife = {
     state, active, processWeek, resolve, affordable, pendingView, storiesView, markShown,
     buy, shopStatus, summary, addMoney, dealAmount, prosCons, reputationView, onRaceResult, onMilestone, followers: followerCount, fameProfile, nilEligible,
-    gradeMod, devMod, injMod, raceMult, summerMod, isSuspended,
+    gradeMod, devMod, injMod, raceMult, summerMod, isSuspended, isCleanSuspension,
     studyMod, hasPerk, perkWeeks, examBonus, settleExam,
     teamSponsor, settleLeftover, onTransfer,
     _present: present, _applyFx: applyFx, _fill: fill, _bump: bump

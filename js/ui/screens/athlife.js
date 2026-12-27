@@ -239,7 +239,7 @@
     const m = Life().summary(game);
     container.innerHTML = `
       <div class="screen-header">${UI.screenTitle('Life & NIL', window.XCD.core.Utils.formatDate(game.week, game.year))}</div>
-      ${m.suspension ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ Suspended</h2></div><div>You can't race for ${m.suspension.weeks} more week${m.suspension.weeks === 1 ? '' : 's'}: ${esc(m.suspension.reason)}.</div></div>` : ''}
+      ${m.suspension ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ ${m.suspension.clean ? 'Ineligible pending review' : 'Suspended'}</h2></div><div>You can't race for ${m.suspension.weeks} more week${m.suspension.weeks === 1 ? '' : 's'}: ${esc(m.suspension.reason)}.${m.suspension.clean ? ' You did nothing wrong: your coach and your development don\'t count it against you.' : ''}</div></div>` : ''}
       ${UI.athleteDecisionCard(game)}
       <div class="grid cols-4" style="margin-bottom:14px;">
         ${tile('Bank', money(m.balance), `earned ${money(m.earnedYear)} · spent ${money(m.spentYear)} this season`)}

@@ -134,7 +134,7 @@
     const acad = AW().academicsSummary(gs);
     const gpa = acad.current ?? acad.cumulative;
     out.push({ key: 'grades', label: 'Grades', value: acad.ineligible ? -10 : gpa == null ? 0 : gpa >= 3.3 ? 2 : gpa < 2.3 ? -4 : 0 });
-    if (Life() && Life().isSuspended(gs, a)) out.push({ key: 'conduct', label: 'Suspension', value: -12 });
+    if (Life() && Life().isSuspended(gs, a) && !Life().isCleanSuspension(gs)) out.push({ key: 'conduct', label: 'Suspension', value: -12 });
     out.push({ key: 'standing', label: 'Talks and meetings', value: st.standing });
     return out.map((d) => Object.assign(d, { value: Math.round(d.value * 10) / 10 }));
   }
@@ -387,6 +387,7 @@
     const st = state(gs);
     const t = now(gs);
     if (!name) return null;
+    if (name.startsWith('fire:')) return fireCoach(gs, name.slice(5), vars, lines);
     if (name.startsWith('goal:')) {
       const key = name.slice(5);
       st.goal = { key, year: gs.year, startOvr: runner(gs).currentOverall };
@@ -473,6 +474,37 @@
         return null;
       default: return null;
     }
+  }
+
+  /* ---------------- a coach fired over a scandal ---------------- */
+  // The school dismisses the coach a storyline started with (vars.coachId):
+  // a dismissal like the carousel's shock exits (a free agent with a damaged
+  // name, never rehired there), then the search fills the chair at once and
+  // you get the usual decision: stay with the new staff, or enter the portal.
+  const FIRE_WHY = {
+    doping: 'after an investigation into injections given to its runners',
+    cover: 'for covering up a doping program'
+  };
+  function fireCoach(gs, why, vars, lines) {
+    const s = school(gs);
+    const c = headCoach(gs);
+    if (!s || !c || c.isPlayer) return null;
+    if (vars && vars.coachId && vars.coachId !== c.id) return null; // that coach is already gone
+    const Legacy = window.XCD.engine.Legacy;
+    const Careers = window.XCD.engine.Careers;
+    if (Legacy && Legacy.closeStint) Legacy.closeStint(gs, c, s, gs.year, 'dismissed');
+    c.schoolId = null; c.hotSeat = 0; c.hotSeatYears = 0; c.podiumMissStreak = 0; c.poolYears = 0;
+    c.reputation = Utils.clamp((c.reputation || 20) - 15, 1, 99);
+    s.coachId = null;
+    s.coachChangedYear = gs.year;
+    gs.logNews(`🚨 FIRED: ${s.name} dismisses ${c.fullName} ${FIRE_WHY[why] || 'after an internal investigation'}.`);
+    lines.push(`${coachName(c)} fired`);
+    if (Careers && Careers.fillVacancy) {
+      const rng = new window.XCD.core.SeededRNG((gs.seed + now(gs) * 41 + 3) >>> 0);
+      Careers.fillVacancy(gs, s, rng, 0);
+    }
+    checkCoachChange(gs);
+    return null;
   }
 
   // Judge the season goal; a strong relationship and a met goal earn a bump.
@@ -782,7 +814,7 @@
     const acad = AW().academicsSummary(gs);
     const cName = coachName(headCoach(gs));
     // 1) Conduct: a suspension started.
-    if (life && life.suspension && st.met.conductFor !== life.suspension.until) {
+    if (life && life.suspension && !life.suspension.clean && st.met.conductFor !== life.suspension.until) {
       st.met.conductFor = life.suspension.until;
       return { key: 'conduct' };
     }
@@ -1017,7 +1049,7 @@
 
   window.XCD.engine.AthleteCoach = {
     wasCut, state, active, summary, drivers, targetBonus, boardBias, devMult, compliance, skipsMeet, blessed,
-    talkStatus, talkOdds, talk, dueMeeting, meetingDef, coachFx, action, goalStatus,
+    talkStatus, talkOdds, talk, dueMeeting, meetingDef, coachFx, action, goalStatus, fireCoach,
     checkCoachChange, decideChange, blockingDecision, markChangeShown,
     processWeek, afterRollover, scholarshipPct, scholarshipCap, setScholarship, headCoach, coachName,
     personality, personalityOf, goalReview, maybeLastDitch, answerLastDitch, leaving, nilCaliber, nationalsBump, pendingNotice, markNotice, notice

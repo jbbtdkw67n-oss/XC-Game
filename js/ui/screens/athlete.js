@@ -426,7 +426,8 @@
     const life = window.XCD.engine.AthleteLife;
     const decision = UI.athleteDecisionCard ? UI.athleteDecisionCard(game) : '';
     const strip = (UI.athleteGradCard ? UI.athleteGradCard(game) : '') + (UI.athleteLifeStrip ? UI.athleteLifeStrip(game) : '') + (UI.athleteCoachStrip ? UI.athleteCoachStrip(game) : '') + (UI.athletePointsStrip ? UI.athletePointsStrip(game) : '');
-    const sus = life && life.isSuspended(game, a) ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ Suspended</h2></div><div>${esc(life.summary(game).suspension.reason)}: you can't race for ${life.summary(game).suspension.weeks} more week${life.summary(game).suspension.weeks === 1 ? '' : 's'}.</div></div>` : '';
+    const susV = life && life.isSuspended(game, a) ? life.summary(game).suspension : null;
+    const sus = susV ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ ${susV.clean ? 'Ineligible pending review' : 'Suspended'}</h2></div><div>${esc(susV.reason.replace(/^./, (ch) => ch.toUpperCase()))}: you can't race for ${susV.weeks} more week${susV.weeks === 1 ? '' : 's'}.${susV.clean ? ' You did nothing wrong: your coach and your development don\'t count it against you.' : ''}</div></div>` : '';
     return `
       ${sus}${decision}
       ${tiles}

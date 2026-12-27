@@ -67,7 +67,7 @@ async function run() {
     };
   });
   ok(content.dilemmas === 64 && content.unique === 64, '64 distinct one-off dilemmas: ' + content.dilemmas);
-  ok(content.stories === 24 && content.multi === 24, '24 multi-week storylines: ' + content.stories);
+  ok(content.stories === 30 && content.multi === 30, '30 multi-week storylines: ' + content.stories);
   ok(content.romanceGenders.join() === 'M,W' && content.romanceW, 'a separate romance storyline for each gender (a guy asks a female runner out): ' + JSON.stringify(content.romanceGenders));
   ok(content.declineEnds, 'turning them down ends the romance storyline');
   ok(content.romance && ['start', 'date', 'official', 'future'].every((k) => content.romanceStages.includes(k)), 'a romance storyline from first meeting to summer plans: ' + content.romanceStages);
@@ -200,13 +200,13 @@ async function run() {
     out.nextStage = st.stage === 'date' && st.at - t0 === 2;
     const stages = ['start'];
     X.data.ATHLETE_CAREER.DILEMMA_RATE = 0;
-    for (let i = 0; i < 30 && !st.done; i++) {
+    for (let i = 0; i < 50 && !st.done; i++) {
       g.advanceWeek();
       const p = L.pendingView(g);
       if (p && p.key === 'romance') {
         stages.push(p.stage);
         out.samePartner = (out.samePartner !== false) && p.text.indexOf('{partner}') < 0 && (L.state(g).pending.vars.partner === partner);
-        const pick = { date: 1, official: 0, conflict: 2, future: 1 }[p.stage] || 0;
+        const pick = { date: 1, official: 0, conflict: 2, meet: 1, jealous: 1, holidays: 2, future: 1 }[p.stage] || 0;
         L.resolve(g, Math.min(pick, p.choices.length - 1));
       } else if (p) L.resolve(g, 0);
     }
@@ -253,8 +253,8 @@ async function run() {
   ok(eng.autoRide, 'an unanswered dilemma is settled by its default when the week advances');
   ok(eng.suspendedOut && eng.suspensionOver, 'a suspension keeps you out of races, then ends');
   ok(eng.partnerInText && eng.nextStage, 'the romance names a partner and schedules its next stage');
-  ok(eng.romance.join() === 'start,date,official,conflict,future' && eng.romanceDone && eng.samePartner, 'the romance runs its course with the same partner: ' + eng.romance);
-  ok(eng.storiesView && eng.storiesView.done && eng.storiesView.log.length === 5, 'the storyline log keeps each step');
+  ok(eng.romance.join() === 'start,date,official,conflict,meet,jealous,holidays,future' && eng.romanceDone && eng.samePartner, 'the romance runs its course with the same partner: ' + eng.romance);
+  ok(eng.storiesView && eng.storiesView.done && eng.storiesView.log.length === 8, 'the storyline log keeps each step');
   // Phase 4B added four exam-week choices a year on top of these.
   ok(eng.perSeason >= 5 && eng.perSeason <= 18, 'about one decision every two to three weeks: ' + eng.perSeason);
   ok(eng.inbox.length >= 2, 'decisions and suspensions reach the Inbox: ' + JSON.stringify(eng.inbox));
@@ -285,6 +285,12 @@ async function run() {
   ok(await page.$('.ac-life-strip'), 'My Runner shows money and fame');
   await page.click('#btn-advance-week');
   await page.waitForSelector('#active-modal [data-dchoice]', { timeout: 4000 }).catch(() => {});
+  // A notice the week brought (a semester bill, a coach's note) can open
+  // first; closing it opens the next pop-up in the queue.
+  for (let i = 0; i < 4 && (await page.$('#active-modal')) && !(await page.$('#active-modal [data-dchoice]')); i++) {
+    await page.click('#active-modal [data-modal-close]', { timeout: 2000 }).catch(() => page.evaluate(() => window.XCD.ui.closeModal()));
+    await page.waitForTimeout(400);
+  }
   if (!(await page.$('#active-modal [data-dchoice]'))) {
     // A race week cuts to the broadcast instead; the next Advance opens the
     // unseen decision rather than skipping past it.
