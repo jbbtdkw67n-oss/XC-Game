@@ -950,3 +950,11 @@
   .ac-shop-item .ac-shop-icon svg.gi { width: 26px; height: 26px; }
   .ac-h-ico svg.gi { width: 17px; height: 17px; }
 }
+/* Athlete money and fame stats on phones (desktop keeps them white):
+   money green, fame gold, followers pink, NIL per week blue. */
+@media (max-width: 760px) {
+  .c-money { color: #34c98e !important; }
+  .c-fame { color: #f2b84b !important; }
+  .c-fol { color: #f472b6 !important; }
+  .c-nil { color: #5b9dff !important; }
+}

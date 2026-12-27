@@ -3224,10 +3224,3 @@ tr.me-row > td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 /* Recruiting: a coach's name opens their profile. */
 .ac-coach-link { background: none; border: 0; padding: 0; margin: 0; font: inherit; font-weight: 600; color: var(--accent-hover); cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 2px; }
 .ac-coach-link:hover { text-decoration-style: solid; }
-
-/* Athlete money and fame stats keep one colour everywhere:
-   money green, fame gold, followers pink, NIL per week blue. */
-.c-money { color: #34c98e !important; }
-.c-fame { color: #f2b84b !important; }
-.c-fol { color: #f472b6 !important; }
-.c-nil { color: #5b9dff !important; }
