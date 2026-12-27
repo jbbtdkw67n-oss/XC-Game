@@ -14,6 +14,79 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.11 — Athlete Career: Scandals, Rumors & Romance
+
+### The recovery shots (your coach can be fired)
+- A rare college storyline, once per career at most: your coach's new
+  "performance consultant" gives the team unlabeled "recovery injections."
+  Take the shot, refuse, ask what's in it, or tip off compliance. Ask too
+  many questions and your coach pulls you into a closed-door meeting, where
+  you can promise silence, walk out or secretly record it.
+- A teammate fails a drug test and the NCAA investigates. What you tell
+  investigators sets the odds: tell everything (or testify after your tip)
+  and the coach is fired nine times in ten; protect them and it's six in
+  ten. If you took the shot, you face a test of your own first.
+- The verdict lands after nationals. A fired coach is dismissed for real: a
+  free agent with a damaged name, never rehired there. The school hires a
+  new coach at once, and you choose to stay or enter the portal.
+- Your ending depends on your path: you lead the team's fresh start, you
+  answer to a new coach who read your defense of the old one, you rebuild
+  after a firing, you're frozen out by a coach who survived your testimony,
+  or a coach you protected owes you.
+
+### EPO: much faster, until it catches up with you
+- A cycle now makes your races about 4.5% faster with 20% more development
+  for nine weeks, and no test comes for at least five weeks. A positive
+  first sample still lets you race until the B sample confirms it; then
+  comes the two-season ban. Fight it with a lawyer for a long shot.
+
+### The rumor
+- About one career in ten, once you're well known, an anonymous account
+  posts a fake positive drug test and claims your school buried it. You're
+  **ineligible until it's sorted out**, unless you hire a lawyer, who
+  clears you at once.
+- Post your test history, fire back (it can blow up into a second, worse
+  post), or wait for the review. When it's over, find out who did it: a
+  jealous teammate or a rival school's fan. Confront them, report them,
+  expose them, forgive them, sue, or turn it into an NIL campaign.
+- Sitting out over the rumor is the one ineligibility that costs you
+  nothing else: your coach doesn't hold it against you and your
+  development isn't touched. You only miss races.
+
+### Sketchy choices (you usually get caught)
+- **The focus pill:** someone else's prescription stimulant for exams, and
+  maybe one before a race. Random tests come for you more often than not.
+- **The illegal prototype:** a rival brand's shoes with an illegal stack.
+  Race in them for a PR and a check, then face a protest, your team's
+  sponsor, or a second offer to go again.
+- **Faking it:** fake a hamstring strain to skip a pointless invitational.
+  The trainer and a party video usually catch up with you.
+
+### Romance, fleshed out
+- After making it official: your partner comes to a meet, gets jealous of a
+  training partner (a fight can start a rough patch), and invites you home
+  to meet the family. Keeping it casual has its own branch.
+- **Getting serious** (year two, if it lasted): move in together, be there
+  when your partner's family is in crisis (or face "running or me"), fly
+  them to your championship, then decide the future: propose, try long
+  distance, follow them, or end it.
+- **Transferring ends it.** Leave for a new school while you're together
+  and your partner breaks it off: morale drops at once, and the breakup
+  pop-up follows the next week.
+
+### New things to buy with NIL money
+- Cold-plunge tub, altitude tent, GPS running watch, a dog, a supplement
+  pack (lasts eight weeks, then buy it again) and designer clothes.
+
+### Recruiting: rankings and coaches
+- Every program on your recruiting board shows its national rank within its
+  own division ("#38 in D2"), not just the top 25. A program without a poll
+  ranking yet reads "Unranked." The compare view and the school pitch use
+  the same wording.
+- The board's Philosophy column is now **Coach**: the head coach's name sits
+  above their philosophies, and clicking it opens that coach's profile. The
+  coach's name in a school's pitch opens it too. Nothing new in the menu.
+
 ## Version 16.10 — Athlete Career: Title Goals & the Champion's Interview
 
 ### Aim for a title

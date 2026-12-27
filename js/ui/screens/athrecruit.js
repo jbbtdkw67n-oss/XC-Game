@@ -34,9 +34,23 @@
     return `<span class="school-cell">${UI.kitSwatch(school, 18)}<span><strong>${esc(school.name)}</strong></span></span>`;
   }
 
+  // The team's national rank in its own division's poll, wherever it sits.
+  function rankText(game, school, gender) {
+    const row = UI.pollRow(game, school.id, gender);
+    return row && row.rank ? `#${row.rank} in ${divShort(school.division || 'DI')}` : 'Unranked';
+  }
   function teamLine(game, school, gender) {
     const row = UI.pollRow(game, school.id, gender);
-    return `${UI.ratingBadge(school.prestige)}${row && row.rank <= 25 ? ` <span class="soft-chip">#${row.rank}</span>` : ''}`;
+    return `${UI.ratingBadge(school.prestige)} <span class="${row && row.rank ? 'soft-chip' : 'ac-note'}" title="National rank in its division">${rankText(game, school, gender)}</span>`;
+  }
+  // The head coach's name, which opens their profile.
+  function coachLink(game, school) {
+    const c = school.coachId ? game.getCoach(school.coachId) : null;
+    return c ? `<button type="button" class="ac-coach-link" data-coach-card="${esc(c.id)}" title="View ${esc(c.fullName)}'s profile">${esc(c.fullName)}</button>` : '<span class="ac-note">Coach: vacant</span>';
+  }
+  function openCoachCard(game, id) {
+    const c = id && game.getCoach(id);
+    if (c) UI.showCoachCard(c, game);
   }
 
   function philoLabel(list, key) {
@@ -341,7 +355,7 @@
       // Philosophy labels are stored as HTML (the pitch prints them as is).
       ['Training', (c) => (c.p.tp ? `${c.p.tp.icon} ${c.p.tp.label}` : '—'), null],
       ['Racing', (c) => (c.p.rp ? `${c.p.rp.icon} ${c.p.rp.label}` : '—'), null],
-      ['Team', (c) => `${UI.ratingBadge(c.school.prestige)}${c.row && c.row.rank ? ` <span class="ac-note">#${c.row.rank} in the poll</span>` : ''}`, (c) => c.school.prestige],
+      ['Team', (c) => `${UI.ratingBadge(c.school.prestige)}${c.row && c.row.rank ? ` <span class="ac-note">#${c.row.rank} in ${divShort(c.school.division || 'DI')}</span>` : ' <span class="ac-note">Unranked</span>'}`, (c) => c.school.prestige],
       ['From home', (c) => `${c.p.distance.toLocaleString()} mi`, null],
       ['Visit', (c) => (c.s && c.s.visit ? `<b>${esc(c.s.visit.grade)}</b>` : '—'), (c) => (c.s && c.s.visit ? c.s.visit.feel : null)],
       ['Your fit', (c) => fitBadge(c.p.fit.score), (c) => c.p.fit.score]
@@ -386,7 +400,7 @@
       { key: 'offer', label: 'Offer', numeric: true, align: 'left', sortValue: (x) => x.tier.rank * 1000 + x.fit, render: (x) => `<div class="ac-offer-cell">${offerCell(game, x)}</div>` },
       { key: 'interest', label: 'Interest', numeric: true, align: 'left', sortValue: (x) => x.s.want, render: (x) => { const i = AR().interestLabel(x.s.want); return `${i.icon} ${i.label}`; } },
       { key: 'spot', label: 'Depth', numeric: true, align: 'left', sortValue: (x) => -AR().projectedSpot(game, x.school, rec), render: (x) => { const sp = AR().projectedSpot(game, x.school, rec); const r = ACD().depthRole(sp); return `<span title="${esc(r.desc)}"><b>#${sp}</b><div class="ac-note">${esc(r.label)}</div></span>`; } },
-      { key: 'philo', label: 'Philosophy', sortValue: () => 0, render: (x) => { const c = game.getCoach(x.school.coachId); return `<div class="ac-philo">${philoLabel(D.TRAINING_PHILOSOPHIES, (c && c.trainingPhilosophy) || 'balanced')}<div class="ac-note">${philoLabel(D.RACE_PHILOSOPHIES, (c && c.racePhilosophy) || 'even')}</div></div>`; } },
+      { key: 'philo', label: 'Coach', sortValue: (x) => { const c = game.getCoach(x.school.coachId); return c ? c.fullName : ''; }, render: (x) => { const c = game.getCoach(x.school.coachId); return `<div class="ac-philo">${coachLink(game, x.school)}<div>${philoLabel(D.TRAINING_PHILOSOPHIES, (c && c.trainingPhilosophy) || 'balanced')}</div><div class="ac-note">${philoLabel(D.RACE_PHILOSOPHIES, (c && c.racePhilosophy) || 'even')}</div></div>`; } },
       { key: 'team', label: 'Team', numeric: true, align: 'left', sortValue: (x) => x.school.prestige, render: (x) => teamLine(game, x.school, rec.gender) },
       { key: 'dist', label: 'Miles', numeric: true, sortValue: (x) => -(x.s.offer ? x.s.offer.distance : AR().pitch(game, x.sid).distance), render: (x) => `${(x.s.offer ? x.s.offer.distance : AR().pitch(game, x.sid).distance).toLocaleString()} mi` },
       { key: 'fit', label: 'Fit', numeric: true, sortValue: (x) => x.fit, render: (x) => fitBadge(x.fit) },
@@ -397,7 +411,8 @@
       const sp = AR().projectedSpot(game, x.school, rec);
       return `<div class="ac-bcard-head">${cmpBox(x)}${schoolCell(x.school)} <span class="ac-note">${divShort(x.school.division || 'DI')}</span>${schoolTags(st, x)}</div>
         <div class="ac-bcard-offer">${offerCell(game, x)}</div>
-        <div class="ac-note">${i.icon} ${i.label} · #${sp} · fit ${fitBadge(x.fit)}</div>
+        <div class="ac-note">${i.icon} ${i.label} · #${sp} · fit ${fitBadge(x.fit)} · ${rankText(game, x.school, rec.gender)}</div>
+        <div class="ac-note">${coachLink(game, x.school)}</div>
         <div class="ac-row-ctl">${boardActions(game, st, x, live)}</div>`;
     };
     const table = UI.renderSortableTable(host, {
@@ -410,7 +425,8 @@
     host.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (btn) {
-        if (btn.dataset.t5Add) { AR().setTop5(game, AR().state(game).top5.concat([btn.dataset.t5Add])); save(game); rerender(); }
+        if (btn.dataset.coachCard) openCoachCard(game, btn.dataset.coachCard);
+        else if (btn.dataset.t5Add) { AR().setTop5(game, AR().state(game).top5.concat([btn.dataset.t5Add])); save(game); rerender(); }
         else if (btn.dataset.visit) UI.openOfficialVisit(game, btn.dataset.visit);
         else if (btn.dataset.commit) confirmCommit(game, btn.dataset.commit);
         else if (btn.dataset.ask) confirmAsk(game, btn.dataset.ask);
@@ -670,7 +686,7 @@
         </div>
       </div>
       <div class="grid cols-4" style="margin:12px 0;">
-        <div class="stat-tile"><div class="label">Prestige</div><div class="value">${school.prestige}</div><div class="sub">${p.rank ? `#${p.rank} of ${p.divisionSize} in the poll` : 'unranked'}</div></div>
+        <div class="stat-tile"><div class="label">Prestige</div><div class="value">${school.prestige}</div><div class="sub">${p.rank ? `#${p.rank} of ${p.divisionSize} in ${divShort(school.division || 'DI')}` : 'Unranked'}</div></div>
         <div class="stat-tile"><div class="label">Your spot</div><div class="value">#${p.spot}</div><div class="sub">${esc(p.role.label)}</div></div>
         <div class="stat-tile"><div class="label">Your fit</div><div class="value">${fitBadge(p.fit.score)}</div><div class="sub">by your priorities</div></div>
         <div class="stat-tile"><div class="label">Their interest</div><div class="value" style="font-size:15px;">${p.interest ? `${p.interest.icon} ${p.interest.label}` : '—'}</div><div class="sub">${s && s.visit ? `visit grade ${s.visit.grade}` : 'no visit yet'}</div></div>
@@ -680,7 +696,7 @@
       <div class="grid cols-2" style="margin-top:10px;">
         <div class="wizard-summary-box">
           <div class="wizard-summary-title">The coach</div>
-          <div><b>${esc(coach ? coach.fullName : 'Vacant')}</b>${coach ? ` · ${coach.yearsAtSchool || 0} yr${coach.yearsAtSchool === 1 ? '' : 's'} here` : ''}</div>
+          <div>${coach ? `<b>${coachLink(game, school)}</b> · ${coach.yearsAtSchool || 0} yr${coach.yearsAtSchool === 1 ? '' : 's'} here` : '<b>Vacant</b>'}</div>
           ${p.tp ? `<div style="margin-top:4px;">${p.tp.icon} <b>${p.tp.label}</b> <span class="ac-note">${esc(p.tp.short || '')}</span></div>` : ''}
           ${p.rp ? `<div style="margin-top:4px;">${p.rp.icon} <b>${p.rp.label}</b> <span class="ac-note">${p.rp.desc || ''}</span></div>` : ''}
         </div>
@@ -703,6 +719,7 @@
         ${live && cc.ok ? `<button class="btn primary" id="p-commit">🤝 Commit${st.committedTo ? ' (flip)' : ''}</button>` : ''}
       </div>`, (m) => {
       const on = (id, fn) => { const el = m.querySelector(id); if (el) el.addEventListener('click', fn); };
+      m.querySelectorAll('[data-coach-card]').forEach((b) => b.addEventListener('click', () => openCoachCard(game, b.dataset.coachCard)));
       on('#p-t5', () => { AR().setTop5(game, st.top5.concat([sid])); save(game); rerender(); });
       on('#p-t5rm', () => { AR().setTop5(game, st.top5.filter((x) => x !== sid)); save(game); rerender(); });
       on('#p-visit', () => UI.openOfficialVisit(game, sid));

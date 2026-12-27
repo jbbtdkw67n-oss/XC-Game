@@ -170,6 +170,29 @@ async function run() {
   ok(kept.on && kept.on.boardFilter === 'DII' && kept.view === 'DII', 'the filter survives a redraw: ' + JSON.stringify(kept));
   await page.click('[data-board-filter="all"]');
 
+  // Every row shows the team's national rank in its own division (top 25
+  // or not), and the coach's name opens their profile.
+  const rk = await page.evaluate(() => {
+    const g = window.__g;
+    const rows = [...document.querySelectorAll('#ac-programs tbody tr[data-row-id]')];
+    const bad = rows.filter((r) => {
+      const s = g.getSchool(r.dataset.rowId);
+      const pr = (g.rankings[window.XCD.engine.AthleteRecruiting.runner(g).gender] || []).find((x) => x.schoolId === s.id);
+      const t = (r.querySelector('[title="National rank in its division"]') || {}).textContent || '';
+      return pr ? t !== `#${pr.rank} in ${{ DI: 'D1', DII: 'D2', DIII: 'D3' }[s.division || 'DI']}` : t !== 'Unranked';
+    }).length;
+    const deep = rows.some((r) => /#(2[6-9]|[3-9]\d|\d{3,}) in D/.test(r.textContent));
+    return { rows: rows.length, bad, deep, links: document.querySelectorAll('#ac-programs [data-coach-card]').length };
+  });
+  ok(rk.rows && !rk.bad && rk.deep, 'each row shows its rank in its division, past the top 25 too: ' + JSON.stringify(rk));
+  ok(rk.links >= rk.rows - 2, 'each coach name is a profile link: ' + JSON.stringify(rk));
+  await page.click('#ac-programs [data-coach-card]');
+  await page.waitForTimeout(200);
+  const cardName = await page.evaluate(() => { const m = document.querySelector('#active-modal'); return m ? m.innerText : ''; });
+  const coachName = await page.evaluate(() => document.querySelector('#ac-programs [data-coach-card]').textContent);
+  ok(cardName.includes(coachName) && !(await page.$('#pitch-offer')), 'a coach name opens that coach\'s profile (not the school pitch): ' + coachName);
+  await page.evaluate(() => window.XCD.ui.closeModal());
+
   // Top 5 pill: add a school with the row button.
   await page.click(`#ac-programs tr[data-row-id="${await page.evaluate(() => window.XCD.engine.AthleteRecruiting.liveOffers(window.__g)[0])}"] [data-t5-add]`);
   await page.waitForTimeout(150);
