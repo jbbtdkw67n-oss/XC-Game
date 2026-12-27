@@ -8,9 +8,10 @@
  *
  *   - Press feedback: anything tappable presses in and springs back.
  *   - Sliding tabs: the active pill glides to the tab you picked.
- *   - Numbers: stat tiles count up when a screen opens, and pop when a value
- *     changes in place (buying something, a new week).
- *   - Bars and rings fill from empty when a screen or pop-up opens (CSS).
+ *   - Numbers: stat tiles pop and count to the new value when it changes in
+ *     place (buying something, a new week). Opening a screen shows them as is.
+ *   - Stat-tile bars fill when a screen opens; pop-up bars and rings fill
+ *     when it opens (CSS). Long lists stay still, to keep scrolling smooth.
  */
 (function () {
   'use strict';
@@ -176,14 +177,13 @@
   }
 
   /* ------------------------------- numbers ------------------------------- */
-  // Stat tile values count up when a screen opens, and pop (and count from
-  // the old value) when they change in place. Only plain numbers and money
-  // count; times, ranks and text are left as they are.
+  // Stat tile values pop and count from the old value when they change in
+  // place. Only plain numbers and money count; times, ranks and text are
+  // left as they are.
   const NUM = /^(\$?)(\d{1,3}(?:,\d{3})+|\d+)$/;
-  const seen = new Map();
   const fmt = (n, cur, comma) => cur + (comma ? Math.round(n).toLocaleString('en-US') : String(Math.round(n)));
   function countUp(el, node, from, to, cur, comma) {
-    const t0 = performance.now(), dur = Math.min(700, 360 + Math.abs(to - from) * 2);
+    const t0 = performance.now(), dur = 380;
     el.dataset.mCounting = '1';
     const step = (now) => {
       if (!el.isConnected) return;
@@ -194,8 +194,8 @@
     requestAnimationFrame(step);
   }
   // Each visit to a screen keeps its own record of the values it showed. A
-  // new visit counts up from zero; a redraw of the same screen (a purchase, a
-  // tab, a new week) keeps the record, so only values that changed move.
+  // redraw of the same screen (a purchase, a tab, a new week) keeps the
+  // record, so only values that changed move.
   let curScreen = null, curSeen = new Map();
   const modalSeen = new WeakMap();
   function numbers(root) {
@@ -228,8 +228,6 @@
       if (prev != null && prev !== to) {
         el.classList.remove('m-bump'); el.getBoundingClientRect(); el.classList.add('m-bump');
         countUp(el, node, prev, to, m[1], m[2].includes(','));
-      } else if (prev == null && to > 0) {
-        countUp(el, node, 0, to, m[1], m[2].includes(','));
       }
     });
   }

@@ -962,10 +962,10 @@
    pill, bars and rings filling, numbers popping, slider knobs growing.
    Reduce Motion turns all of it off. Desktop is untouched. */
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
-  .m-pressed { transform: scale(0.96); filter: brightness(1.12); transition: transform 0.09s ease, filter 0.09s ease; }
+  .m-pressed { transform: scale(0.96); transition: transform 0.08s ease; }
   .m-pressed.m-press-wide { transform: scale(0.985); }
-  tr.m-pressed { transform: none; filter: none; background: var(--bg-hover); }
-  .m-release { transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease, background 0.25s ease; }
+  tr.m-pressed { transform: none; background: var(--bg-hover); }
+  .m-release { transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease; }
 
   .m-tab-sliding { position: relative; }
   .m-tab-sliding > button { position: relative; z-index: 1; }
@@ -978,12 +978,16 @@
   .ms-seg .m-tab-pill, .m-seg .m-tab-pill { background: var(--border); border-radius: 8px; }
   @keyframes m-tab-text { from { color: var(--text-dim); } }
 
-  .screen:not(.screen-redraw) .meter > span, .modal .meter > span { animation: m-meter 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
-  @keyframes m-meter { from { width: 0; } }
-  .screen:not(.screen-redraw) .ovr-ring circle.a, .modal .ovr-ring circle.a { animation: m-ring 0.8s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  /* Bars grow with a transform (no relayout each frame); rings sweep only
+     in pop-ups, where there are a few, not in long lists. */
+  .screen:not(.screen-redraw) .stat-tile .meter > span, .modal .meter > span {
+    transform-origin: left center; animation: m-meter 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  @keyframes m-meter { from { transform: scaleX(0); } }
+  .modal .ovr-ring circle.a { animation: m-ring 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
   @keyframes m-ring { from { stroke-dasharray: 0 107; } }
 
-  .m-bump { animation: m-bump 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .m-bump { animation: m-bump 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
   @keyframes m-bump { 0% { transform: scale(1); } 35% { transform: scale(1.16); } 100% { transform: scale(1); } }
 
   html input[type="range"]::-webkit-slider-thumb { transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1); }
