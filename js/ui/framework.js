@@ -796,7 +796,6 @@
     { id: 'courses', label: 'Course Records', icon: '🏁', group: 'league' },
     { id: 'world', label: 'World', icon: '🌎', group: 'league' },
     { id: 'settings', label: 'Settings', icon: '⚙️', group: 'game' },
-    { id: 'leagueEditor', label: 'League Editor', icon: '✏️', group: 'game' },
     { id: 'saves', label: 'Save / Load', icon: '💾', group: 'game' }
   ];
   // Athlete Career mode: a runner's menu, laid out like the coach's (same
@@ -821,12 +820,14 @@
     { id: 'courses', label: 'Course Records', icon: '🏁', group: 'league' },
     { id: 'world', label: 'World', icon: '🌎', group: 'league' },
     { id: 'settings', label: 'Settings', icon: '⚙️', group: 'game' },
-    { id: 'leagueEditor', label: 'League Editor', icon: '✏️', group: 'game' },
     { id: 'saves', label: 'Save / Load', icon: '💾', group: 'game' }
   ];
   UI.NAV_GROUPS = NAV_GROUPS;
   UI.NAV_ITEMS = NAV_ITEMS;
   UI.ATHLETE_NAV_ITEMS = ATHLETE_NAV_ITEMS;
+  // Screens a runner may open that aren't in the menu: the League Editor
+  // lives at the top of Settings.
+  UI.ATHLETE_EXTRA_SCREENS = ['leagueEditor'];
   UI.navItemsFor = (game) => {
     if (!(game && game.isAthlete && game.isAthlete())) return NAV_ITEMS;
     // Recruitment is a senior-fall screen: gone once the runner enrolls.

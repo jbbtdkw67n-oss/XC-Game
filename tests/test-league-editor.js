@@ -22,17 +22,12 @@ const { newDynasty, walkCoachWizard, skipTutorial, settlePopups, wireErrors, lau
 
 const INDEX = 'file://' + path.resolve(__dirname, '../index.html');
 
-// Opens the League Editor the way a player would — from the side menu (the
-// phone drawer) or the Settings card — and reports where the game landed.
-async function openEditor(page, via) {
-  if (via === 'menu') {
-    if (await page.$('#btn-menu')) { await page.click('#btn-menu'); await page.waitForTimeout(250); }
-    await page.click('#sidebar [data-nav="leagueEditor"]');
-  } else {
-    await page.evaluate(() => window.XCD.ui.navigate('settings'));
-    await page.waitForSelector('#set-league-editor');
-    await page.click('#set-league-editor');
-  }
+// Opens the League Editor the way a player would — the League card at the
+// top of Settings — and reports where the game landed.
+async function openEditor(page) {
+  await page.evaluate(() => window.XCD.ui.navigate('settings'));
+  await page.waitForSelector('#set-league-editor');
+  await page.click('#set-league-editor');
   await page.waitForTimeout(250);
   return page.evaluate(() => ({
     screen: window.XCD.ui.state.currentScreen,
@@ -211,9 +206,9 @@ async function run() {
   ok(!/\bNCAA\b/.test(sched), 'schedule screen should not show "NCAA" after the rename');
 
   // ---- 4) iPhone UI: Settings → League Editor ----
-  const coachMenu = await openEditor(page, 'menu');
-  ok(coachMenu.screen === 'leagueEditor' && coachMenu.open && coachMenu.title === 'League Editor', 'coach (phone): side menu opens the League Editor: ' + JSON.stringify(coachMenu));
-  ok(await page.$eval('#sidebar [data-nav="leagueEditor"]', (b) => b.classList.contains('md-wide')), 'phone drawer gives League Editor its own row');
+  // The side menu is unchanged (League Editor lives in Settings).
+  ok(!(await page.$('#sidebar [data-nav="leagueEditor"]')), 'League Editor is not in the side menu');
+  ok(await page.$('#sidebar [data-nav="rankings"]') && await page.$('#sidebar [data-nav="history"]'), 'the side menu keeps Rankings and History');
   await page.evaluate(() => window.XCD.ui.navigate('settings'));
   await page.waitForSelector('#set-league');
   ok(await page.evaluate(() => {
@@ -418,11 +413,8 @@ async function run() {
   const atut = await page.waitForSelector('#atut-skip', { timeout: 8000 }).catch(() => null);
   if (atut) { await atut.click(); await page.waitForTimeout(80); }
   await settlePopups(page);
-  const athCard = await openEditor(page, 'settings');
-  ok(athCard.screen === 'leagueEditor' && athCard.open, 'athlete (phone): the Settings card opens the League Editor, not home: ' + JSON.stringify(athCard));
-  await page.evaluate(() => window.XCD.ui.navigate('athlete'));
-  const athMenu = await openEditor(page, 'menu');
-  ok(athMenu.screen === 'leagueEditor' && athMenu.open, 'athlete (phone): the side menu opens the League Editor: ' + JSON.stringify(athMenu));
+  const athCard = await openEditor(page);
+  ok(athCard.screen === 'leagueEditor' && athCard.open && athCard.title === 'League Editor', 'athlete (phone): the Settings card opens the League Editor, not home: ' + JSON.stringify(athCard));
   // Edits work there too, and Advance/redraw keeps you on the editor.
   await page.click('[data-tab="teams"]');
   await page.fill('#le-tsearch', 'Duke');
@@ -441,8 +433,7 @@ async function run() {
   wireErrors(dp, errors);
   await newDynasty(dp, { seed: 9 });
   await settlePopups(dp);
-  const deskMenu = await openEditor(dp, 'menu');
-  ok(deskMenu.screen === 'leagueEditor' && deskMenu.open, 'coach (desktop): sidebar opens the League Editor: ' + JSON.stringify(deskMenu));
+  ok(!(await dp.$('#sidebar [data-nav="leagueEditor"]')), 'desktop sidebar has no League Editor item');
   await dp.evaluate(() => window.XCD.ui.navigate('settings'));
   await dp.click('#set-league-editor');
   await dp.click('[data-tab="teams"]');

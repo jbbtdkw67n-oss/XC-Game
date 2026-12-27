@@ -204,8 +204,6 @@
     background: var(--bg-card); border: 1px solid var(--border); font-size: 14px;
   }
   .m-drawer .nav-item.md-footbtn .icon { width: auto; }
-  .m-drawer .nav-item.md-footbtn.md-wide { grid-column: 1 / -1; }
-  .m-drawer .nav-item.md-footbtn.active { border-color: var(--m-gold); color: var(--m-gold); }
   #app.m-shell #sidebar .sidebar-footer {
     margin: 0; border: 0; padding: 6px 16px 10px; text-align: center;
     background: var(--bg-raised); font-size: 11px; color: var(--text-faint);
