@@ -874,3 +874,48 @@
   .grid:has(> .stat-tile > .meter) > .stat-tile > .meter { order: 0; margin: 0 0 6px; flex: none; }
   .grid:has(> .stat-tile > .meter) > .stat-tile:not(:has(> .meter))::before { content: ''; order: 0; display: block; height: 7px; margin-bottom: 6px; flex: none; }
 }
+/* Phone sliders (portal points, mileage, everything but Settings' gold
+   ones): a thin blue bar that fills as you drag, with a small knob, inside a
+   finger-tall hit box. */
+@media (max-width: 760px) {
+  html input[type="range"]:not(.ms-range) {
+    -webkit-appearance: none; appearance: none;
+    height: 32px !important; min-height: 32px !important; padding: 0 !important;
+    background: transparent !important; border-radius: 0; cursor: pointer;
+  }
+  html input[type="range"]:not(.ms-range)::-webkit-slider-runnable-track {
+    height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, var(--accent) 0 var(--fill, 0%), var(--bg-hover) var(--fill, 0%) 100%);
+  }
+  html input[type="range"]:not(.ms-range)::-moz-range-track { height: 4px; border-radius: 2px; background: var(--bg-hover); }
+  html input[type="range"]:not(.ms-range)::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+  html input[type="range"]:not(.ms-range)::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 18px !important; height: 18px !important; margin-top: -7px; border-radius: 50%;
+    background: #fff; border: 4px solid var(--accent); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  }
+  html input[type="range"]:not(.ms-range)::-moz-range-thumb { width: 12px !important; height: 12px !important; border-radius: 50%; background: #fff; border: 4px solid var(--accent); }
+  html input[type="range"]:not(.ms-range):disabled { opacity: 0.45; }
+  /* the portal's lock-odds bar under the slider: thin to match */
+  .modal .card:has(#tp-slider) .meter { height: 4px; }
+}
+/* The overall ring's arc (and its faint track) take the number's grade colour. */
+@media (max-width: 760px) {
+  .ovr-ring.r-elite { --ring: #f0c34e; }
+  .ovr-ring.r-great { --ring: var(--success); }
+  .ovr-ring.r-good  { --ring: var(--accent-hover); }
+  .ovr-ring.r-avg   { --ring: var(--warning); }
+  .ovr-ring.r-poor  { --ring: var(--danger); }
+  .ovr-ring circle.a { stroke: var(--ring, var(--m-gold)); }
+  .ovr-ring circle.t { stroke: var(--ring, var(--m-gold)); stroke-opacity: 0.16; }
+}
+@media (max-width: 760px) {
+  .rk-ind-sub { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; font-weight: 500; }
+  .sel-in-tag.mobile-only { display: inline-block !important; margin-left: 4px; vertical-align: 1px; }
+}
+@media (max-width: 760px) {
+  table.data:has(.kolas-pts) { table-layout: fixed; width: 100%; }
+  table.data:has(.kolas-pts) th:nth-child(1), table.data:has(.kolas-pts) td:nth-child(1) { width: 44px; }
+  table.data:has(.kolas-pts) th:nth-child(3), table.data:has(.kolas-pts) td:nth-child(3) { width: 56px; }
+  table.data:has(.kolas-pts) th:nth-child(4), table.data:has(.kolas-pts) td:nth-child(4) { width: 34px; }
+  table.data:has(.kolas-pts) td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
+}

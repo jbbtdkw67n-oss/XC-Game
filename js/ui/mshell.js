@@ -544,6 +544,32 @@
   // its tile ("Uncommitted", "$104.3k") steps its font down until it fits,
   // instead of breaking mid-word or spilling out. Runs after any redraw
   // (screens redraw themselves on a tab or filter change) and in pop-ups.
+  // Phone sliders paint their filled part from --fill (the track is a
+  // gradient), kept in step as the slider moves.
+  function setFill(r) {
+    const min = Number(r.min || 0), max = Number(r.max || 100), v = Number(r.value);
+    const pct = max > min ? ((v - min) / (max - min)) * 100 : 0;
+    r.style.setProperty('--fill', `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`);
+  }
+  function activeTabsInView(root) {
+    if (!UI.isMobile()) return;
+    root.querySelectorAll('#screen-container .pill-tabs').forEach((t) => {
+      const a = t.querySelector('button.active');
+      if (!a || t.dataset.mActiveSeen === a.textContent) return;
+      t.dataset.mActiveSeen = a.textContent;
+      const box = t.scrollWidth > t.clientWidth ? t : (t.parentElement && t.parentElement.scrollWidth > t.parentElement.clientWidth ? t.parentElement : null);
+      if (!box) return;
+      const ar = a.getBoundingClientRect(), br = box.getBoundingClientRect();
+      if (ar.left < br.left || ar.right > br.right) box.scrollLeft += (ar.left + ar.width / 2) - (br.left + br.width / 2);
+    });
+  }
+  function fillRanges(root) {
+    if (!UI.isMobile()) return;
+    root.querySelectorAll('input[type="range"]').forEach(setFill);
+  }
+  document.addEventListener('input', (e) => { if (e.target && e.target.matches && e.target.matches('input[type="range"]')) setFill(e.target); }, true);
+  document.addEventListener('change', (e) => { if (e.target && e.target.matches && e.target.matches('input[type="range"]')) setFill(e.target); }, true);
+
   function fitValues(root) {
     root.querySelectorAll('.stat-tile .value, .poll-tile .pt-rank, .m-hub-tile span').forEach((el) => {
       if (el.dataset.fit || !el.clientWidth) return;
@@ -561,7 +587,7 @@
   const fitSoon = () => {
     if (fitQueued || !UI.isMobile()) return;
     fitQueued = true;
-    requestAnimationFrame(() => { fitQueued = false; condenseFilters(document.body); fitValues(document.body); });
+    requestAnimationFrame(() => { fitQueued = false; condenseFilters(document.body); fitValues(document.body); fillRanges(document.body); activeTabsInView(document.body); });
   };
   if (window.MutationObserver) {
     const startObs = () => new MutationObserver(fitSoon).observe(document.body, { childList: true, subtree: true });
