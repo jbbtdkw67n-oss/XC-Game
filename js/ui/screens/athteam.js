@@ -522,11 +522,16 @@
   // Order: results that change your path (NXN, signing), decisions, coach
   // and graduation news, then accomplishments one at a time.
   const basePopups = UI.athletePopups;
+  function queueHeld() {
+    const scr = UI.state.currentScreen;
+    return (scr === 'racecenter' && !UI.state.raceFinalShown) || scr === 'athgrad';
+  }
   UI.athletePopups = function (game) {
     if (!(game && game.isAthlete && game.isAthlete())) return basePopups ? basePopups(game) : false;
-    // Never over a race broadcast still running: they open at the final
-    // (or on the next screen, if you leave before it).
-    if (UI.state.currentScreen === 'racecenter' && !UI.state.raceFinalShown) { UI.state.popupsDeferred = true; return false; }
+    // Never over a race broadcast still running (they open at the final, or
+    // on the next screen if you leave before it), nor over the Graduation
+    // screen while you pick a job: they open on the next screen you visit.
+    if (queueHeld()) { UI.state.popupsDeferred = true; return false; }
     UI.state.popupsDeferred = false;
     if (document.getElementById('active-modal') || document.getElementById('tutorial-overlay')) return false;
     const opened = (basePopups && basePopups(game)) || showMilestone(game);
@@ -673,8 +678,9 @@
     baseShell.apply(this, arguments);
     const game = UI.state.game;
     if (!game || !game.isAthlete || !game.isAthlete()) return;
-    // Anything that waited out a race broadcast opens on the next screen.
-    if (UI.state.popupsDeferred && UI.state.currentScreen !== 'racecenter') chainPopups();
+    // Anything that waited out a race broadcast or the Graduation screen
+    // opens on the next screen.
+    if (UI.state.popupsDeferred && UI.state.currentScreen !== 'racecenter' && UI.state.currentScreen !== 'athgrad') chainPopups();
     const tag = document.querySelector('#sidebar .school-tag');
     if (tag && UI.athleteSideCard) {
       tag.insertAdjacentHTML('afterend', UI.athleteSideCard(game));

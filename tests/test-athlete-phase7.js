@@ -176,7 +176,7 @@ async function run() {
   ok(await page.$('.ac-grad-recap') && await page.$$eval('.ac-grad-offer', (c) => c.length) >= 4, 'the Graduation screen shows the career and the offers');
   await page.click('input[name="g-arch"][value="Developer"]', { force: true });
   await page.selectOption('#g-tp', 'norwegian');
-  await page.click('[data-gaccept]');
+  await page.click('[data-gaccept]', { timeout: 20000 });
   await page.click('#active-modal #g-yes');
   const chosen = await page.evaluate(() => { const g = window.XCD.ui.state.game.athleteCareer.graduation; return { s: !!g.chosen, a: g.setup.archetype, t: g.setup.trainingPhilosophy }; });
   ok(chosen.s && chosen.a === 'Developer' && chosen.t === 'norwegian', 'accepting stores the job and your coaching identity: ' + JSON.stringify(chosen));
