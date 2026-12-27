@@ -178,7 +178,7 @@
         ${badges.map((b) => `
           <span data-keep-emoji style="background:var(--accent-soft); border:1px solid var(--border); border-radius:14px; padding:4px 10px; font-size:12.5px;"
             title="${b.label}${b.years.length ? ' — ' + b.years.join(', ') : ''}">
-            ${b.icon} <span class="pc-badge-label">${b.label}</span>${b.years.length ? ` <span class="pc-badge-years" style="color:var(--text-dim);">${b.years.join(' · ')}</span>` : ''}
+            ${b.icon} <span class="pc-badge-label">${b.label}</span>${b.years.length ? ` <span class="pc-badge-years" style="color:var(--text-dim);">${UI.isMobile() ? b.years.map((y) => '’' + String(y).slice(-2)).join(' ') : b.years.join(' · ')}</span>` : ''}
           </span>`).join('')}
       </div>` : '';
 
@@ -506,7 +506,7 @@
         ${badges.map((b) => `
           <span data-keep-emoji style="background:var(--accent-soft); border:1px solid var(--border); border-radius:14px; padding:4px 10px; font-size:12.5px;"
             title="${b.label}${b.years && b.years.length ? ' — ' + b.years.join(', ') : ''}">
-            ${b.icon} <span class="pc-badge-label">${b.label}</span>${b.years && b.years.length ? ` <span class="pc-badge-years" style="color:var(--text-dim);">${b.years.join(' · ')}</span>` : ''}
+            ${b.icon} <span class="pc-badge-label">${b.label}</span>${b.years && b.years.length ? ` <span class="pc-badge-years" style="color:var(--text-dim);">${UI.isMobile() ? b.years.map((y) => '’' + String(y).slice(-2)).join(' ') : b.years.join(' · ')}</span>` : ''}
           </span>`).join('')}
       </div>` : ''}
       ${courseRecordHtml}

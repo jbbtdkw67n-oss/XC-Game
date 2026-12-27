@@ -815,11 +815,11 @@
 /* Player profile honour chips: small pills that wrap side by side, the
    years inline in a lighter weight. */
 @media (max-width: 760px) {
-  .modal .pc-badges { gap: 5px !important; margin-bottom: 12px !important; }
-  .modal .pc-badges > span { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; border-radius: 999px !important; padding: 3px 9px !important; font-size: 11.5px !important; line-height: 1.35; max-width: 100%; }
+  .modal .pc-badges { gap: 4px 5px !important; margin-bottom: 12px !important; }
+  .modal .pc-badges > span { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; border-radius: 999px !important; padding: 2px 8px !important; font-size: 11px !important; line-height: 1.35; max-width: 100%; }
   .modal .pc-badges > span svg.gi { width: 13px; height: 13px; }
   .modal .pc-badges .pc-badge-label { font-weight: 700; }
-  .modal .pc-badges .pc-badge-years { font-size: 10.5px; }
+  .modal .pc-badges .pc-badge-years { font-size: 10px; }
 }
 /* Coaching job market on phones: one scroll (no list-in-a-list), names
    that wrap, footer buttons that fit; the Dashboard card lists the open
