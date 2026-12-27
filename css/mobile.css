@@ -351,7 +351,7 @@
   .hero-rule { background: linear-gradient(90deg, transparent, var(--m-gold), transparent); }
   .menu-hero .menu-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(340px, 100%); }
   .menu-hero .menu-buttons .btn { grid-column: 1 / -1; min-height: 52px; font-size: 15.5px; border-radius: 14px; }
-  .menu-hero .menu-buttons #btn-load, .menu-hero .menu-buttons #btn-custom { grid-column: auto; min-height: 46px; font-size: 14px; padding: 10px 6px; }
+  .menu-hero .menu-buttons #btn-load { min-height: 46px; font-size: 14px; padding: 10px 6px; }
   .menu-hero .btn.primary#btn-new {
     background: linear-gradient(160deg, #f7cd6f, var(--m-gold) 50%, var(--m-gold-2));
     color: var(--m-on-gold); box-shadow: 0 10px 30px rgba(242, 184, 75, 0.25);

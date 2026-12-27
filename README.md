@@ -14,6 +14,40 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.12 — League Editor & Real School Colors
+
+### League Editor (Settings → League)
+- Rename the league itself ("NCAA"), the three divisions, any conference,
+  and the awards (Runner, Freshman and Coach of the Year, All-American,
+  All-Conference). Change any team's name, mascot and two colors.
+- Colors come from a shades grid (12 color families in 7 shades, plus
+  greys), spectrum sliders (color, strength, light/dark) or a hex code.
+  Recently used colors are one tap away.
+- Every change saves on the device at once and shows in the open dynasty
+  right away. Renamed teams keep their titles: past champion lists follow
+  the new name, while old news keeps the name used at the time.
+- **Saved leagues.** Keep several named sets of names and colors ("My
+  League", "Fantasy League"…). One is the default for every dynasty; any
+  dynasty can follow a different one, or "No league here" for the real
+  names. Duplicate, rename, delete, and export a league as a file (or
+  text) to back it up or share it; import one from a file or pasted text.
+
+### New Dynasty: pick a league
+- Custom League is gone from the home screen. A League box now sits above
+  the school list (and on the athlete Review step): pick a saved league,
+  Standard, or a **league link** that only this dynasty uses. A link can
+  add teams and rosters, rename conferences and set the league name; where
+  it and your saved league disagree, the link wins. An exported league file
+  works as a link.
+
+### Real school colors
+- 623 programs that wore a color pair borrowed from a 24-color palette now
+  wear their real colors (Washburn is blue and white, Emporia State black
+  and gold, Pittsburg State crimson and gold…). Lehigh, North Central (IL),
+  Wartburg, UW-La Crosse, Carleton, California, Montana State and Colorado
+  Mines were corrected too. Existing dynasties update on load, except for
+  colors you or a league chose.
+
 ## Version 16.11 — Athlete Career: Scandals, Rumors & Romance
 
 ### The recovery shots (your coach can be fired)

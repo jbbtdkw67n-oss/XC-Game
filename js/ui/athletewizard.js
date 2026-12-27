@@ -653,6 +653,7 @@
             <div class="ac-note">Your ratings come from your stars and your style. When the game starts they're fitted to your star level in the real recruiting class, keeping this shape.</div>
           </div>
         </details>
+        <div id="acw-league" style="margin-top:10px;"></div>
         <div class="field" style="margin-top:10px;">
           <label>Story Name <span class="ac-dim" style="font-weight:400;">(optional, names your save)</span></label>
           <input id="ac-dyn" value="${esc(spec.dynName)}" placeholder="The ${esc(spec.last || 'Reyes')} Story" maxlength="40">
@@ -661,6 +662,8 @@
         { nextLabel: '🏁 Start Your Senior Fall' }
       );
       const collect = () => { spec.dynName = root.querySelector('#ac-dyn').value.trim(); };
+      // The League box (New Dynasty setup): which league this career uses.
+      if (opts && opts.mountLeague) opts.mountLeague(root.querySelector('#acw-league'));
       if (errors.length) root.querySelector('#btn-next').disabled = true;
       root.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => { collect(); go(Number(b.dataset.edit)); }));
       wireNav(collect);

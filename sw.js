@@ -5,7 +5,7 @@
  * always correct; bump CACHE_VERSION whenever shipped files change to make
  * installed players pick up a new build.
  */
-const CACHE_VERSION = 'xcd-v77';
+const CACHE_VERSION = 'xcd-v78';
 
 const ASSETS = [
   './',
@@ -26,6 +26,7 @@ const ASSETS = [
   './js/data/schools-data.js',
   './js/data/schools-lower.js',
   './js/data/schools-meta.js',
+  './js/data/schools-colors.js',
   './js/data/geography.js',
   './js/data/ustowns.js',
   './js/data/highschool.js',
@@ -60,6 +61,7 @@ const ASSETS = [
   './js/engine/savemanager.js',
   './js/engine/store.js',
   './js/engine/settings.js',
+  './js/engine/leagueedits.js',
   './js/engine/events.js',
   './js/engine/sim.js',
   './js/engine/athletecareer.js',
@@ -79,6 +81,7 @@ const ASSETS = [
   './js/ui/icons.js',
   './js/ui/framework.js',
   './js/ui/mshell.js',
+  './js/ui/leaguetext.js',
   './js/ui/motion.js',
   './js/ui/avatar.js',
   './js/ui/coachwizard.js',
@@ -109,6 +112,7 @@ const ASSETS = [
   './js/ui/screens/saves.js',
   './js/ui/screens/inbox.js',
   './js/ui/screens/settings.js',
+  './js/ui/screens/leagueeditor.js',
   './js/ui/screens/athlete.js',
   './js/ui/screens/athrecruit.js',
   './js/ui/screens/athlife.js',

@@ -140,7 +140,9 @@
         <div class="ms-seg" role="group">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([k, l]) => `<button data-theme-choice="${k}" class="${theme === k ? 'active' : ''}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div>
         <div class="ms-label">Text size</div>
         <div class="ms-seg" role="group">${TEXT_SIZES.map(([l, v]) => `<button data-text-size="${v}" class="${Math.abs(scale - v) < 0.001 ? 'active' : ''}" aria-pressed="${Math.abs(scale - v) < 0.001}">${l}</button>`).join('')}</div>
-      </section>`;
+      </section>
+      ${leagueCardHtml(game)}`;
+    wireLeagueCard(container);
 
     container.querySelectorAll('[data-set-key]').forEach((input) => {
       const key = input.dataset.setKey;
@@ -217,8 +219,10 @@
             ${sliderHtml(game, schema.find((s) => s.key === 'textScale'))}
             <div class="set-preview">Preview — <strong>Week ${game.week}</strong> · the quick brown fox runs 4:32 per mile.</div>
           </div>
+          ${leagueCardHtml(game)}
         </div>
       </div>`;
+    wireLeagueCard(container);
 
     // Live slider feedback; commit on release.
     container.querySelectorAll('[data-set-key]').forEach((input) => {
@@ -266,6 +270,37 @@
   function groupHead(group) {
     const g = GROUP_TITLES[group];
     return `<div class="set-group-head"><span class="set-group-icon">${g.icon}</span><div><h2>${g.title}</h2><div class="set-group-sub">${g.sub}</div></div></div>`;
+  }
+
+  /* ---------------- League (League Editor entry) ---------------- */
+  // The League Editor's saved leagues apply across dynasties; this card opens
+  // the editor and says what this dynasty uses (and its link, if it has one).
+  function leagueCardHtml(game) {
+    const LE = window.XCD.engine.LeagueEdits;
+    const id = LE.leagueIdFor(game);
+    const league = id === LE.STANDARD ? null : LE.get(id);
+    const spec = game.customLeague;
+    const linkLine = spec
+      ? `${Utils.escapeHtml(spec.name || 'League link')} · loaded when this dynasty started`
+      : 'None · chosen when a New Dynasty starts';
+    return `<section class="card ms-card le-card set-card" id="set-league">
+      <h2>League</h2>
+      <button type="button" class="le-nav" id="set-league-editor">
+        <span class="le-ic">🏛</span>
+        <span class="le-txt"><span class="le-name">League Editor</span>
+        <span class="le-sub">${league ? `${Utils.escapeHtml(league.name)} · ${Utils.escapeHtml(LE.summary(league.edits))}` : 'This dynasty uses the standard names'}</span></span>
+        <span class="le-chev">›</span>
+      </button>
+      <div class="ms-hint">Names, colors and awards you set there are saved on this device and apply to every dynasty that uses that league, this one included.</div>
+      <div class="le-nav static">
+        <span class="le-ic">🔗</span>
+        <span class="le-txt"><span class="le-name">This dynasty's league link</span><span class="le-sub">${linkLine}</span></span>
+      </div>
+    </section>`;
+  }
+  function wireLeagueCard(container) {
+    const b = container.querySelector('#set-league-editor');
+    if (b) b.addEventListener('click', () => UI.navigate('leagueEditor'));
   }
 
   async function save(game) {

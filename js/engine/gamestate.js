@@ -358,8 +358,8 @@
      * Ids are unique per generation, so regenerating from the same seed
      * would produce identical data but different ids.
      */
-    static newGame({ schoolId, dynastyName, coachFirstName, coachLastName, archetype, portrait, gender, appearance, trainingPhilosophy, racePhilosophy, startRole, age, hometown, almaMater, seed, world, customLeague, athleteSpec }) {
-      if (athleteSpec) return GameState.newAthleteGame({ dynastyName, seed, world, customLeague, spec: athleteSpec });
+    static newGame({ schoolId, dynastyName, coachFirstName, coachLastName, archetype, portrait, gender, appearance, trainingPhilosophy, racePhilosophy, startRole, age, hometown, almaMater, seed, world, customLeague, leagueId, athleteSpec }) {
+      if (athleteSpec) return GameState.newAthleteGame({ dynastyName, seed, world, customLeague, leagueId, spec: athleteSpec });
       const gs = new GameState();
       gs.dynastyName = dynastyName || `${coachLastName} Dynasty`;
       gs.dynastyId = GameState.newDynastyId();
@@ -371,6 +371,10 @@
       D.applyCustomLeague(gs.customLeague);
       gs.world = world || window.XCD.engine.WorldGenerator.generate(gs.seed);
       gs.world.hsStateYearFix = 1; // state titles carry the year the meet was raced
+      // League Editor: the saved league this dynasty follows (null = the
+      // device default), laid over the world before anything reads a name.
+      gs.leagueId = leagueId || null;
+      window.XCD.engine.LeagueEdits.applyGame(gs);
       gs.playerSchoolId = schoolId;
       gs.playerRole = startRole === 'Assistant' ? 'Assistant' : 'Head';
       gs.year = 2026;
@@ -482,7 +486,7 @@
      * program is CPU-run; the senior fall plays out while the world's college
      * season runs and staffs recruit the runner like anyone else.
      */
-    static newAthleteGame({ dynastyName, seed, world, customLeague, spec }) {
+    static newAthleteGame({ dynastyName, seed, world, customLeague, leagueId, spec }) {
       const gs = new GameState();
       const AthleteCareer = window.XCD.engine.AthleteCareer;
       gs.dynastyName = dynastyName || `The ${spec.last || 'Runner'} Story`;
@@ -492,6 +496,10 @@
       D.applyCustomLeague(gs.customLeague);
       gs.world = world || window.XCD.engine.WorldGenerator.generate(gs.seed);
       gs.world.hsStateYearFix = 1; // state titles carry the year the meet was raced
+      // League Editor: the saved league this dynasty follows (null = the
+      // device default), laid over the world before anything reads a name.
+      gs.leagueId = leagueId || null;
+      window.XCD.engine.LeagueEdits.applyGame(gs);
       gs.playerSchoolId = null;
       gs.playerCoachId = null;
       gs.playerRole = 'Athlete';
@@ -1060,6 +1068,9 @@
         // Custom League (Update 13): the imported spec that renamed divisions,
         // added conferences, and set meet/award names. Re-applied on load.
         customLeague: this.customLeague || null,
+        // League Editor: the saved league (device-wide names and colors) this
+        // dynasty follows; null = the device default, 'standard' = none.
+        leagueId: this.leagueId || null,
         // Groundwork (Code Review Oct 2026): settings, event log, inbox.
         settings: this.settings || null,
         eventLog: this.eventLog || [],
@@ -1098,7 +1109,7 @@
       // purpose, so a "missing" name there is a choice, not a gap.
       const WG = window.XCD.engine.WorldGenerator;
       if (WG && WG.generateMissingSchools && !obj.customLeague) {
-        const added = WG.generateMissingSchools(Object.values(schools).map((s) => s.name), (obj.seed || 1) >>> 0);
+        const added = WG.generateMissingSchools(Object.values(schools).map((s) => (s.leagueBase ? s.leagueBase.name : s.name)), (obj.seed || 1) >>> 0);
         if (added.order.length) {
           Object.assign(schools, added.schools);
           Object.assign(coaches, added.coaches);
@@ -1295,6 +1306,17 @@
       if (obj.__migratedDivisions) {
         gs.logNews('🏛 Your dynasty has joined the new three-division NCAA: Division II and Division III programs now compete alongside you, with their own conferences, regionals, and championships. Your program, roster, and history carried over intact.');
       }
+      // Real school colors: schools still in the colors the game once gave
+      // them by default move to their real ones (a link's teams are left as
+      // the link set them). Then the League Editor's saved league is applied.
+      const LE = window.XCD.engine.LeagueEdits;
+      gs.leagueId = obj.leagueId || null;
+      const claims = LE.linkClaims(gs.customLeague);
+      Object.values(gs.world.schools).forEach((s) => {
+        const own = s.leagueBase || s;
+        if (!claims.teams.has(own.name)) D.migrateSchoolColors(own);
+      });
+      LE.applyGame(gs);
       GameState.repairPlayerSeat(gs);
       return gs;
     }
