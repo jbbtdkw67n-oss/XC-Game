@@ -155,6 +155,13 @@
         if (c && c.name) D.CONFERENCES[c.name] = { tier: Math.max(1, Math.min(4, c.tier || 3)) };
       });
     }
+    // Renamed real conferences keep the original's tier under the new name.
+    if (spec.conferenceNames && typeof spec.conferenceNames === 'object') {
+      Object.keys(spec.conferenceNames).forEach((from) => {
+        const to = spec.conferenceNames[from];
+        if (typeof to === 'string' && to && !D.CONFERENCES[to] && D.CONFERENCES[from]) D.CONFERENCES[to] = Object.assign({}, D.CONFERENCES[from]);
+      });
+    }
     D.CUSTOM = {
       meetNames: Array.isArray(spec.meetNames) ? spec.meetNames.filter(Boolean) : null,
       awardNames: (spec.awardNames && typeof spec.awardNames === 'object') ? spec.awardNames : null

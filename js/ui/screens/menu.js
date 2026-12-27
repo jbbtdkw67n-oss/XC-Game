@@ -1,14 +1,28 @@
 /*
- * Main menu: new dynasty (with school picker), load dynasty, custom league.
+ * Main menu: new dynasty (with school picker and league choice), load dynasty.
  */
 (function () {
   const UI = window.XCD.ui;
   const Utils = window.XCD.core.Utils;
 
-  // The custom-league spec loaded for the next New Dynasty (Update 13). Held
-  // at module scope so it survives navigation between menu screens, and is
-  // applied to the previewed world + carried into the game on start.
-  let customLeagueSpec = null;
+  // The league the next New Dynasty uses (League box above the school list,
+  // or on the athlete Review step): a saved league from the League Editor,
+  // Standard, or a league link loaded for that one dynasty. Held at module
+  // scope so it survives moving between the setup steps.
+  const LE = () => window.XCD.engine.LeagueEdits;
+  let leagueChoice = { mode: 'saved', leagueId: null, url: '', spec: null, status: '' };
+
+  // A world for the New Dynasty preview, styled by the chosen league: a link's
+  // teams and renames first (it was built for a fresh world), then the saved
+  // league's names and colors over everything the link left alone.
+  function previewWorld(seed) {
+    const pick = UI.leagueChoiceFor(leagueChoice);
+    window.XCD.data.applyCustomLeague(pick.spec);
+    const world = window.XCD.engine.WorldGenerator.generate(seed);
+    if (pick.spec) window.XCD.engine.WorldGenerator.applyCustomLeague(world, pick.spec, seed);
+    LE().applyPreview(world, pick.leagueId, pick.spec);
+    return world;
+  }
 
   function renderMainMenu(root) {
     root.innerHTML = `
@@ -23,9 +37,7 @@
             <button class="btn primary" id="btn-new">New Dynasty</button>
             <button class="btn primary" id="btn-new-athlete" title="Start as a high-school runner and build a career into coaching">🏃 New Athlete Career</button>
             <button class="btn" id="btn-load">Load Dynasty</button>
-            <button class="btn" id="btn-custom">Custom League${customLeagueSpec ? ' <span style="color:var(--success);">•</span>' : ''}</button>
           </div>
-          ${customLeagueSpec ? `<div class="hero-note">Custom league ready — ${(customLeagueSpec.teams || []).length} custom team${(customLeagueSpec.teams || []).length === 1 ? '' : 's'}. Your next New Dynasty uses it.</div>` : ''}
           <div class="hero-footer">XC Dynasty · v${window.XCD.VERSION}</div>
         </div>
       </div>`;
@@ -33,7 +45,6 @@
     root.querySelector('#btn-new').addEventListener('click', () => renderNewGame(root));
     root.querySelector('#btn-new-athlete').addEventListener('click', () => renderNewAthlete(root));
     root.querySelector('#btn-load').addEventListener('click', () => renderLoadMenu(root));
-    root.querySelector('#btn-custom').addEventListener('click', () => renderCustomLeague(root));
     if (UI.isMobile()) addContinueCard(root);
   }
 
@@ -78,14 +89,9 @@
   function renderNewGame(root) {
     // Generate a preview world so the school list shows real prestige values.
     const seed = (Math.random() * 0xFFFFFFFF) >>> 0;
-    // Custom League (Update 13): apply the imported spec's global name
-    // overrides (division labels, conferences, meet/award names) and its team,
-    // mascot, color, and roster overrides to the previewed world — so the
-    // school picker and the started game both reflect the custom league.
-    window.XCD.data.applyCustomLeague(customLeagueSpec);
-    const world = window.XCD.engine.WorldGenerator.generate(seed);
-    if (customLeagueSpec) window.XCD.engine.WorldGenerator.applyCustomLeague(world, customLeagueSpec, seed);
-    renderCoachCreation(root, seed, world);
+    // The preview world wears the chosen league, so the school picker and the
+    // started game match (the league can still change on the school step).
+    renderCoachCreation(root, seed, previewWorld(seed));
   }
 
   /*
@@ -95,16 +101,19 @@
    */
   function renderNewAthlete(root, prev = {}) {
     const seed = (Math.random() * 0xFFFFFFFF) >>> 0;
-    window.XCD.data.applyCustomLeague(customLeagueSpec);
-    const world = window.XCD.engine.WorldGenerator.generate(seed);
-    if (customLeagueSpec) window.XCD.engine.WorldGenerator.applyCustomLeague(world, customLeagueSpec, seed);
-    UI.athleteWizard(root, { initial: prev }, async (spec) => {
+    // The league is picked on the wizard's Review step; the world is built
+    // for it when the career starts.
+    const mountLeague = (el) => UI.leagueChooser(el, leagueChoice, () => {});
+    UI.athleteWizard(root, { initial: prev, mountLeague }, async (spec) => {
+      const pick = UI.leagueChoiceFor(leagueChoice);
+      const world = previewWorld(seed);
       const game = window.XCD.engine.GameState.newGame({
         athleteSpec: spec,
         dynastyName: spec.dynName || `The ${spec.last} Story`,
         seed,
         world,
-        customLeague: customLeagueSpec
+        customLeague: pick.spec,
+        leagueId: pick.leagueId
       });
       // The Athlete Career walkthrough is offered on the first screen.
       game.athleteTutorial = { pending: true };
@@ -116,153 +125,6 @@
     }, () => renderMainMenu(root));
   }
 
-  /*
-   * Custom League editor (Update 13). Paste or import a JSON spec that
-   * renames divisions, adds conferences, sets meet & award names, and defines
-   * custom teams (name, mascot, colors, conference, division) with optional
-   * custom rosters. Teams override an existing program by name/`match`, or add
-   * a brand-new one — the full NCAA world stays intact so the sim never breaks.
-   */
-  function renderCustomLeague(root) {
-    const template = {
-      divisionNames: { DI: 'Premier Division', DII: 'Second Division', DIII: 'Club Division' },
-      conferences: [{ name: 'Coastal League', tier: 1 }],
-      meetNames: ['Autumn Classic', 'Harvest Invitational', 'Founders Cup'],
-      awardNames: { runnerOfYear: 'Golden Spikes', coachOfYear: 'Bench Boss of the Year' },
-      teams: [
-        {
-          match: 'Oregon', name: 'Cascadia', mascot: 'Fighting Firs',
-          colors: ['#0b5d3b', '#f4c20d'], conference: 'Coastal League', division: 'DI',
-          roster: { M: ['Sam Rivera', 'Theo Blake'], W: ['Nina Cole', 'Priya Shah'] }
-        },
-        {
-          name: 'Harbor State', mascot: 'Anchormen',
-          colors: ['#002b5c', '#c0c0c0'], state: 'CA', conference: 'Coastal League', division: 'DI'
-        }
-      ]
-    };
-    const current = customLeagueSpec ? JSON.stringify(customLeagueSpec, null, 2) : '';
-
-    root.innerHTML = `
-      <div id="menu-root">
-        <div class="menu-panel" style="width:min(720px,95vw);">
-          <h1 style="font-size:22px;">Custom <span>League</span></h1>
-          <p class="tagline">Shape your own world. Paste or import a JSON spec — rename divisions, add
-            conferences, set meet & award names, and define custom teams with mascots, colors, and rosters.
-            Teams override an existing program (by <code>match</code>) or add a new one; the rest of the NCAA stays intact.</p>
-          <div class="field">
-            <label>League JSON</label>
-            <textarea id="custom-json" spellcheck="false" style="width:100%; min-height:230px; font-family:monospace; font-size:12px; resize:vertical;" placeholder="Paste your league JSON here, or load the template below…">${Utils.escapeHtml(current)}</textarea>
-          </div>
-          <div class="field">
-            <label>Load from URL</label>
-            <div style="display:flex; gap:8px;">
-              <input type="url" id="custom-url" placeholder="https://example.com/my-league.json" style="flex:1; min-width:0;" inputmode="url" autocapitalize="off" autocorrect="off">
-              <button class="btn" id="btn-url">🌐 Load</button>
-            </div>
-          </div>
-          <div id="custom-msg" style="min-height:18px; font-size:12.5px; margin-bottom:8px;"></div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="btn" id="btn-template">📋 Load Template</button>
-            <button class="btn" id="btn-file">📂 Import File</button>
-            <button class="btn" id="btn-clear">🗑 Clear</button>
-          </div>
-          <input type="file" id="custom-file" accept=".json,application/json" style="display:none">
-          <div style="display:flex; gap:10px; margin-top:18px;">
-            <button class="btn" id="btn-back">← Back</button>
-            <button class="btn primary" id="btn-save" style="flex:1;">Save Custom League</button>
-          </div>
-        </div>
-      </div>`;
-
-    const ta = root.querySelector('#custom-json');
-    const msg = root.querySelector('#custom-msg');
-    const setMsg = (text, ok) => { msg.textContent = text; msg.style.color = ok ? 'var(--success)' : 'var(--danger)'; };
-
-    root.querySelector('#btn-template').addEventListener('click', () => {
-      ta.value = JSON.stringify(template, null, 2);
-      setMsg('Template loaded — edit it, then Save.', true);
-    });
-    root.querySelector('#btn-clear').addEventListener('click', () => {
-      ta.value = '';
-      customLeagueSpec = null;
-      setMsg('Custom league cleared. New dynasties will use the standard NCAA world.', true);
-    });
-    // Load a league spec straight from a URL (Update 14): fetch the JSON,
-    // drop it into the editor, and validate on Save like any other source.
-    const urlInput = root.querySelector('#custom-url');
-    const urlBtn = root.querySelector('#btn-url');
-    urlBtn.addEventListener('click', async () => {
-      const url = (urlInput.value || '').trim();
-      if (!url) { setMsg('Enter a URL first (a link to a raw .json file).', false); return; }
-      if (!/^https?:\/\//i.test(url)) { setMsg('The URL must start with http:// or https://.', false); return; }
-      urlBtn.disabled = true;
-      urlBtn.textContent = '⏳ Loading…';
-      try {
-        const resp = await fetch(url, { mode: 'cors' });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const text = await resp.text();
-        JSON.parse(text); // fail fast on non-JSON responses (e.g. HTML pages)
-        ta.value = text;
-        setMsg('Loaded from URL — review it, then Save.', true);
-      } catch (err) {
-        setMsg(`Could not load that URL (${err.message}). It must be a public link to raw JSON — e.g. a GitHub "raw" link.`, false);
-      } finally {
-        urlBtn.disabled = false;
-        urlBtn.textContent = '🌐 Load';
-      }
-    });
-    const fileInput = root.querySelector('#custom-file');
-    root.querySelector('#btn-file').addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', () => {
-      const file = fileInput.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => { ta.value = String(reader.result || ''); setMsg('File loaded — review it, then Save.', true); };
-      reader.onerror = () => setMsg('Could not read that file.', false);
-      reader.readAsText(file);
-    });
-    root.querySelector('#btn-back').addEventListener('click', () => renderMainMenu(root));
-    root.querySelector('#btn-save').addEventListener('click', () => {
-      const raw = ta.value.trim();
-      if (!raw) { customLeagueSpec = null; renderMainMenu(root); return; }
-      const parsed = validateCustomLeague(raw);
-      if (!parsed.ok) { setMsg(parsed.error, false); return; }
-      customLeagueSpec = parsed.spec;
-      UI.toast('Custom league saved — start a New Dynasty to use it.', 'success');
-      renderMainMenu(root);
-    });
-  }
-
-  // Parse + lightly validate a custom-league JSON string. Returns
-  // { ok, spec } or { ok:false, error }. Deliberately permissive: every field
-  // is optional, so a spec with only a couple of teams (or only division
-  // names) is valid.
-  function validateCustomLeague(raw) {
-    let spec;
-    try { spec = JSON.parse(raw); }
-    catch (e) { return { ok: false, error: 'Invalid JSON: ' + e.message }; }
-    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
-      return { ok: false, error: 'The league spec must be a JSON object.' };
-    }
-    if (spec.teams !== undefined && !Array.isArray(spec.teams)) {
-      return { ok: false, error: '"teams" must be an array.' };
-    }
-    if (Array.isArray(spec.teams)) {
-      for (const t of spec.teams) {
-        if (!t || typeof t !== 'object') return { ok: false, error: 'Each team must be an object.' };
-        if (!t.name && !t.match) return { ok: false, error: 'Each team needs a "name" (or a "match" to override one).' };
-        if (t.colors !== undefined && (!Array.isArray(t.colors) || t.colors.length < 2)) {
-          return { ok: false, error: `Team "${t.name || t.match}" colors must be an array of two hex strings.` };
-        }
-        if (t.division && !window.XCD.data.DIVISIONS[t.division]) {
-          return { ok: false, error: `Team "${t.name || t.match}" has unknown division "${t.division}" (use DI, DII, or DIII).` };
-        }
-      }
-    }
-    return { ok: true, spec };
-  }
-
   // Coach creation is the guided multi-step wizard (Update 6, Section 2).
   function renderCoachCreation(root, seed, world, prev = {}) {
     UI.coachWizard(root, { mode: 'new', world, initial: prev },
@@ -272,7 +134,7 @@
 
   function renderSchoolSelect(root, seed, world, coach) {
     const D = window.XCD.data;
-    const schools = Object.values(world.schools)
+    let schools = Object.values(world.schools)
       .sort((a, b) => a.name.localeCompare(b.name));
 
     let selectedId = null;
@@ -287,6 +149,7 @@
         <div class="menu-panel" style="width:min(640px,94vw);">
           <h1 style="font-size:22px;">Choose Your <span>School</span></h1>
           <p class="tagline">Step 2 of 2 — ${coach.startRole === 'Assistant' ? 'Assistant' : 'Head'} Coach ${Utils.escapeHtml(coach.first)} ${Utils.escapeHtml(coach.last)} (${Utils.escapeHtml(coach.archetype)}). ${coach.startRole === 'Assistant' ? 'Pick the program whose staff you will join as recruiting coordinator.' : 'Coach in any of the three divisions — smaller programs mean a harder, longer climb.'}</p>
+          <div id="league-box"></div>
           <div class="pill-tabs" id="div-tabs" style="margin-bottom:10px;">
             ${DIV_TABS.map(([k, label]) => `<button data-div="${k}" class="${divFilter === k ? 'active' : ''}">${label}</button>`).join('')}
           </div>
@@ -332,6 +195,17 @@
     }
     drawList();
 
+    // League box: picking a saved league, Standard, or loading a link rebuilds
+    // the preview world (same seed) so the list shows that league's schools.
+    UI.leagueChooser(root.querySelector('#league-box'), leagueChoice, () => {
+      world = previewWorld(seed);
+      schools = Object.values(world.schools).sort((a, b) => a.name.localeCompare(b.name));
+      selectedId = null;
+      startBtn.disabled = true;
+      root.querySelectorAll('[data-div]').forEach((n) => { n.textContent = D.divisionFor(n.dataset.div).label; });
+      drawList(root.querySelector('#school-search').value);
+    });
+
     root.querySelectorAll('[data-div]').forEach((btn) => {
       btn.addEventListener('click', () => {
         divFilter = btn.dataset.div;
@@ -344,6 +218,7 @@
 
     startBtn.addEventListener('click', async () => {
       const dynName = coach.dynName || `The ${coach.last} Era`;
+      const pick = UI.leagueChoiceFor(leagueChoice);
       const game = window.XCD.engine.GameState.newGame({
         schoolId: selectedId,
         dynastyName: dynName,
@@ -361,7 +236,8 @@
         almaMater: coach.almaMater,
         seed,
         world, // reuse the previewed world so selected ids stay valid
-        customLeague: customLeagueSpec // Update 13: carried into the save
+        customLeague: pick.spec, // a league link stays with this dynasty
+        leagueId: pick.leagueId
       });
       UI.state.game = game;
       UI.state.currentScreen = 'dashboard';
