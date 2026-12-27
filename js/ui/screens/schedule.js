@@ -151,7 +151,7 @@
         const honored = honor && f.place <= honor.count;
         return `<tr class="clickable" data-ath="${f.athleteId}" ${mine ? 'style="background:var(--accent-soft);"' : ''}>
           <td>${f.place}</td>
-          <td>${UI.avatar(game.getAthlete(f.athleteId) || { name: f.name, gender: g }, { size: 20 })} ${Utils.escapeHtml(f.name)}${honored ? ` <span title="${honor.label}">${honor.icon}</span>` : ''}${indivQualBadge(f)} <span style="color:var(--text-faint); font-size:11px;">${f.classYear || ''}</span></td>
+          <td>${UI.avatar(game.getAthlete(f.athleteId) || { name: f.name, gender: g }, { size: 20 })} ${Utils.escapeHtml(f.name)}${honored ? ` <span data-keep-emoji class="honor-mark" title="${honor.label}">${honor.icon}</span>` : ''}${indivQualBadge(f)} <span style="color:var(--text-faint); font-size:11px;">${f.classYear || ''}</span></td>
           <td>${Utils.escapeHtml(school ? school.name : '?')}</td>
           <td class="num">${ft(f.time)}${UI.crTag ? UI.crTag(f) : ''}${UI.nrTag ? UI.nrTag(f) : ''}</td>
         </tr>`;
@@ -174,7 +174,7 @@
       return `
         <h3 style="margin:0 0 10px;">${g === 'M' ? "Men's" : "Women's"} ${Races().distKey(res.distanceM)}</h3>
         ${honor ? `<div style="margin:0 0 10px; padding:7px 12px; border:1px solid var(--border); border-radius:8px; color:var(--text-dim); font-size:12.5px;">
-          ${honor.icon} Championship race — the top ${honor.count} finishers earn <strong>${honor.label}</strong> honors, marked ${honor.icon}.
+          <span data-keep-emoji>${honor.icon}</span> Championship race — the top ${honor.count} finishers earn <strong>${honor.label}</strong> honors, marked <span data-keep-emoji>${honor.icon}</span>.
         </div>` : ''}
         ${isRegional ? `<div style="margin:0 0 10px; padding:7px 12px; border:1px solid var(--border); border-radius:8px; color:var(--text-dim); font-size:12.5px;">
           🎟 Nationals qualifiers — <strong style="color:var(--success);">NQ</strong> automatic team bid · <strong style="color:var(--accent);">AL</strong> at-large team bid · <strong style="color:var(--accent);">IQ</strong> individual qualifier. These teams and runners advance to the NCAA Championships.

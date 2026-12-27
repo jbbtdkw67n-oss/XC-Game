@@ -245,7 +245,7 @@
       return `<button class="ac-choice ac-preset${on ? ' selected' : ''}${locked ? ' disabled' : ''}" data-preset="${p.key}" aria-pressed="${on}" ${locked ? `disabled title="Your study plan needs ${floor}% on academics"` : ''}>
         <b>${p.icon} ${esc(p.label)}${on ? ' <span class="soft-chip">Current</span>' : ''}${locked ? ' <span class="soft-chip">🔒 study plan</span>' : ''}</b>
         <span>${esc(p.desc)}</span>
-        <span class="ac-preset-hours">${['academics', 'running', 'social'].map((k) => `<i title="${esc(area(k).label)}">${area(k).icon} ${pf.hours[k]} h</i>`).join('')}${pf.hours.work ? `<i title="Campus job">💼 ${pf.hours.work} h</i>` : ''}</span>
+        <span class="ac-preset-hours" data-keep-emoji>${['academics', 'running', 'social'].map((k) => `<i title="${esc(area(k).label)}">${area(k).icon} ${pf.hours[k]} h</i>`).join('')}${pf.hours.work ? `<i title="Campus job">💼 ${pf.hours.work} h</i>` : ''}</span>
         <span class="ac-preset-fx"><i>Dev ${pf.dev}%</i><i>Fatigue ${sgn(pf.fatigue)}/wk</i><i>Injury ${pf.injury}%</i><i>GPA ${gpaTxt(pf.gpa)}</i><i>Morale ${sgn(pf.morale)}/wk</i>${pf.burnoutRisk ? '<i>⚠️ Burnout risk</i>' : ''}</span>
       </button>`;
     }).join('');
@@ -253,7 +253,7 @@
     const s = AW().academicsSummary(game);
     const hint = academicItemHint(game, s);
     return `
-      <div class="card">
+      <div class="card ac-week-card">
         <div class="card-title"><h2>⏳ Your Week</h2><span class="soft-chip">${preset ? `${preset.icon} ${esc(preset.label)}` : 'Custom (older save)'}</span></div>
         <div class="ac-note" style="margin-bottom:8px;">About ${AC.WEEK_HOURS} free hours a week outside class and sleep. Pick how you spend them; your choice stays until you change it, all year round.${preset ? '' : ' Your custom split from an older save stays until you pick one.'}</div>
         <div class="ac-choices ac-preset-list">${presets}</div>

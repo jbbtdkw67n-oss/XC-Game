@@ -164,7 +164,7 @@
         const v = t.set;
         return `
             <button type="button" class="acw-template ${spec.template === t.key ? 'selected' : ''}" data-template="${t.key}">
-              <span class="acw-t-icon">${t.icon}</span>
+              <span class="acw-t-icon" data-keep-emoji>${t.key === 'underdog' && window.XCD.icons && window.XCD.icons.has('underdog') ? window.XCD.icons.svg('underdog') : t.icon}</span>
               <span class="acw-t-body">
                 <span class="acw-t-name">${esc(t.label)}</span>
                 <span class="acw-t-desc">${esc(t.desc)}</span>

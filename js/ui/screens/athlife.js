@@ -48,6 +48,10 @@
     const v = Life().pendingView(game);
     if (!v) return false;
     Life().markShown(game);
+    // Seeing the decision clears the "Decision waiting" button: however this
+    // pop-up closes (a choice, Decide later, the X), the shell redraws so the
+    // button goes back to Race or Advance.
+    if (UI.markChanged) UI.markChanged();
     const ignored = v.choices[v.ignore];
     UI.showModal(`
       <div class="ac-popup-hero">${v.icon || '🤔'}</div>

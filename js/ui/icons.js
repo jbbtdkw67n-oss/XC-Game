@@ -153,7 +153,7 @@
     manila: ['#ffe6a8', '#f4bf55', '#d0901f'], cloud: ['#ffffff', '#e5ebf3', '#b3bfcf'],
     dawn: ['#ffd27f', '#ff8e5e', '#d9507a'], chalk: ['#5c9a78', '#367556', '#1f4d36'],
     lung: ['#ffc2cd', '#f2849a', '#c44a64'], lizard: ['#dcf2a6', '#a2d05e', '#5f9a32'],
-    wolf: ['#e2e7ef', '#a3afc0', '#66738a'], straw: ['#fbe7a2', '#e6bd55', '#b8862a'],
+    wolf: ['#e2e7ef', '#a3afc0', '#66738a'], wolfnight: ['#a9bbdc', '#6276a0', '#3a4868'], straw: ['#fbe7a2', '#e6bd55', '#b8862a'],
     sand: ['#ffe9a8', '#f2c75a', '#d29a2a'], asphalt: ['#8a95a6', '#5a6576', '#3a4250']
   };
   const RAD = {
@@ -790,6 +790,19 @@
       `<ellipse cx="16" cy="22" rx="3.2" ry="2.6" fill="#f5c9c4" stroke-width=".8"/><circle cx="14.8" cy="22" r=".6" fill="#8a4b4b" ${N}/><circle cx="17.2" cy="22" r=".6" fill="#8a4b4b" ${N}/>` +
       `<ellipse cx="12.9" cy="14.2" rx="1.6" ry="1.2" fill="#f2b84a" stroke-width=".8"/><rect x="12.1" y="13.9" width="1.6" height=".6" fill="${O}" ${N}/>` +
       `<ellipse cx="19.1" cy="14.2" rx="1.6" ry="1.2" fill="#f2b84a" stroke-width=".8"/><rect x="18.3" y="13.9" width="1.6" height=".6" fill="${O}" ${N}/>`],
+    ['underdog', ':underdog:', 'Underdog',
+      // A lone wolf sitting on a rock ledge, howling up at a big gold moon.
+      `<circle cx="6.8" cy="8" r="5.6" fill="@gold"/>` +
+      `<circle cx="5.2" cy="6.8" r="1.1" fill="#e8a90c" ${N} opacity=".55"/><circle cx="8.4" cy="10.2" r=".9" fill="#e8a90c" ${N} opacity=".55"/><circle cx="4.6" cy="10.2" r=".6" fill="#e8a90c" ${N} opacity=".55"/>` +
+      `<path d="M3.4 5c.8-1.1 1.9-1.8 3.2-2" fill="none" stroke="#fff" stroke-width="1" opacity=".75"/>` +
+      sparkle(27.4, 6, 1.6) + sparkle(4.2, 19.6, 1.3) + sparkle(11, 16.6, 1) +
+      `<path d="M14 31l2.6-3.6H30l1.4 3.6z" fill="@rock"/><path d="M16.6 27.4H20L18 31h-4z" ${SH}/>` +
+      `<path d="M13.6 6.8l3.8-2.4.8-.4.4-3.2 1.8 2.8 1-2 1 3.6c1.4 1.6 2 3.8 2.2 5.8 2.6 2.6 4 6.4 3.8 10.4 1.2-.4 2.4 0 3 .8-.8 2.4-2.2 3.8-3.8 4.2l.2 1H18.6l.6-1.4.2-6c-.4-3.4-1.2-6.4-2.6-8.6-.8-.8-1.4-1.4-1.8-2.2l-1.2-.2 1.6-1z" fill="@wolfnight"/>` +
+      `<path d="M17.6 12.2c1.2 2.2 2 5 2.2 8l1.2-.2c-.2-3-1-5.8-2.4-8z" fill="#e4ebf5" ${N}/>` +
+      `<path d="M23 27.4c1.8-2.4 2.8-5 2.6-7.8M21.4 27.4V21.6" fill="none" stroke-width=".9"/>` +
+      `<path d="M18.8 3.4l.1-1.5.9 1.7z" fill="#f2a5b4" ${N}/>` +
+      `<circle cx="19.2" cy="5.8" r=".75" fill="${O}" ${N}/>` +
+      `<path d="M21.8 8c.9 1 1.4 2.2 1.6 3.6" fill="none" stroke="#fff" stroke-width=".9" opacity=".35"/>`],
     ['wolf', '🐺', 'Wolf',
       `<path d="M6 4l5 6h10l5-6 1 10c0 2-1 3.6-2.4 4.6L21 22l-2 5h-6l-2-5-3.6-3.4C6 17.6 5 16 5 14z" fill="@wolf"/>` +
       `<path d="M7.4 7.4l2.4 3-1.8 1.4zM24.6 7.4l-2.4 3 1.8 1.4z" fill="#f2a5b4" ${N}/>` +
