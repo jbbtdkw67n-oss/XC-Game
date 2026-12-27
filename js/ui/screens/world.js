@@ -154,13 +154,13 @@
       mobileCard: (r) => `
         <div class="m-head">
           ${UI.avatar(r.a, { size: 42 })}
-          <div class="m-title">${r.a.generational ? '⭐ ' : ''}${Utils.escapeHtml(r.fullName)}
+          <div class="m-title">${r.a.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${Utils.escapeHtml(r.fullName)}
             <div class="m-sub">${UI.kitSwatch(r.school, 13)} ${Utils.escapeHtml(r.schoolName)} • ${r.gender === 'M' ? 'Men' : 'Women'} • ${r.classYear}</div>
           </div>
           <div class="m-badge">${UI.ratingBadge(r.currentOverall)}<div class="m-sub">OVR</div></div>
         </div>`,
       columns: [
-        { key: 'fullName', label: 'Athlete', grow: true, sortValue: (r) => `${r.a.lastName} ${r.a.firstName}`, render: (r) => `<span class="name-cell">${UI.avatar(r.a, { size: 24 })} ${r.a.generational ? '<span title="Generational talent">⭐</span> ' : ''}<strong>${Utils.escapeHtml(r.fullName)}</strong></span>` },
+        { key: 'fullName', label: 'Athlete', grow: true, sortValue: (r) => `${r.a.lastName} ${r.a.firstName}`, render: (r) => `<span class="name-cell">${UI.avatar(r.a, { size: 24 })} ${r.a.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}<strong>${Utils.escapeHtml(r.fullName)}</strong></span>` },
         { key: 'schoolName', label: 'School', render: (r) => schoolCell(r.school, game) },
         { key: 'division', label: 'Div', sortValue: (r) => divIdx(r.division), render: (r) => `<span class="div-chip">${r.division}</span>` },
         { key: 'gender', label: 'Squad', render: (r) => (r.gender === 'M' ? 'Men' : 'Women') },

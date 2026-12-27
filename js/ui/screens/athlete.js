@@ -75,7 +75,7 @@
       <div class="card ac-hero">
         <div class="ac-hero-face">${UI.avatar(a, { size: 96, outfit: 'jersey' })}</div>
         <div class="ac-hero-body">
-          <div class="ac-hero-name">${esc(a.fullName)} ${a.generational ? '<span title="Generational Talent">⭐</span>' : ''}</div>
+          <div class="ac-hero-name">${esc(a.fullName)} ${a.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span>' : ''}</div>
           <div class="ac-hero-sub">${'★'.repeat(a.starRating || 0)}${a.isRecruit ? ` · #${a.nationalRank} nationally · #${a.stateRank} in ${esc(a.hometownState)}` : ''}</div>
           <div class="ac-hero-sub">${status}</div>
           <div class="ac-hero-sub">${esc(a.hometownCity)}, ${esc(a.hometownState)} · ${esc(major.key)} (${AC.DIFFICULTY_LABELS[major.difficulty]} workload)</div>
@@ -313,7 +313,7 @@
     const buy = Math.round(L.buyIn);
     return `
       <div class="card">
-        <div class="card-title"><h2>📋 The Coach's Plan</h2>${coach ? `<span class="soft-chip">${esc(coach.firstName ? `${coach.firstName} ${coach.lastName}` : coach.name || 'Coach')}${philo ? ` · ${philo.icon || ''} ${esc(philo.label || '')}` : ''}</span>` : ''}</div>
+        <div class="card-title"><h2>📋 The Coach's Plan</h2>${coach ? `<span class="soft-chip">${esc(coach.firstName ? `${coach.firstName} ${coach.lastName}` : coach.name || 'Coach')}${philo ? ` · <span data-keep-emoji>${philo.icon || ''}</span> ${esc(philo.label || '')}` : ''}</span>` : ''}</div>
         ${lp ? `<div class="ac-note">Last week's team plan${lp.label ? ` (${esc(lp.label)})` : ''}: ${lp.teamMiles} miles for you on the plan${lp.miles !== lp.teamMiles ? `, you ran ${lp.miles}` : ''}.</div><div class="ac-days">${days}</div>` : '<div class="ac-note">The first week of the plan arrives when the week advances.</div>'}
         <div class="ac-sub-title">This week, you…</div>
         <div class="ac-choices">${choices}</div>

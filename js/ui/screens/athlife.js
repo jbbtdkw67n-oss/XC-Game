@@ -59,6 +59,7 @@
       ${v.exam && v.exam.hint ? `<div class="ac-note ac-item-hint" style="text-align:center;">💡 ${esc(v.exam.hint)}</div>` : ''}
       <div class="ac-note" style="text-align:center; margin-top:8px;">Undecided when the week advances: <b>${esc(ignored ? ignored.label : 'let it ride')}</b>.</div>
       <button class="btn" data-modal-close style="width:100%; margin-top:8px;">Decide later</button>`, (modal) => {
+      modal.setAttribute('data-keep-emoji', '');
       modal.querySelectorAll('[data-dchoice]').forEach((b) => b.addEventListener('click', () => {
         const r = Life().resolve(game, Number(b.dataset.dchoice));
         if (!r.ok) { UI.toast(r.message, 'error'); return; }
@@ -112,7 +113,7 @@
   UI.athleteDecisionCard = function (game) {
     const v = Life().pendingView(game);
     if (!v) return '';
-    return `<div class="card ac-decision">
+    return `<div class="card ac-decision" data-keep-emoji>
       <div class="card-title"><h2>${v.icon || '🤔'} ${esc(v.title)}</h2><button class="btn small primary" data-decide>Decide</button></div>
       ${v.story ? `<div class="ac-story-tag">📖 ${esc(v.story)}</div>` : ''}
       <div class="ac-note">${esc(v.text)}</div>
@@ -165,7 +166,7 @@
     ].filter(Boolean);
     const feed = (m.feed || []).map((f) => `<div class="ac-feed-row"><span class="ac-feed-ico">${f.icon}</span><span class="ac-feed-txt">${esc(f.text)}<span class="ac-note"> · ${f.y} Wk ${f.w}</span></span>${f.delta > 0 ? `<span class="ac-trend up">+${compact(f.delta)}</span>` : ''}</div>`).join('');
     return `<div class="card"><div class="card-title"><h2>📱 Social</h2><span class="soft-chip">${esc(moTxt)}</span></div>
-      <div class="ac-note">${why.map(esc).join(' · ')}. Injuries, bad races and weeks without racing slow your growth; a quiet name slowly loses followers.</div>
+      <div class="ac-note">${why.map((w) => (w.startsWith('⭐') ? `<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span>${esc(w.slice(1))}` : esc(w))).join(' · ')}. Injuries, bad races and weeks without racing slow your growth; a quiet name slowly loses followers.</div>
       <div class="ac-note" style="margin-top:4px;">Peak: ${compact(m.peakFollowers || m.followers)} followers</div>
       <div class="ac-feed">${feed || '<div class="ac-note">Race well and people will start to notice.</div>'}</div></div>`;
   }

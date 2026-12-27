@@ -50,6 +50,15 @@
    */
   const DIV_TAG = { DI: 'D1', DII: 'D2', DIII: 'D3' };
 
+  // Phones keep the emoji of the major honours (titles, All-American,
+  // All-Conference, state titles, NXN) and drop it for the year's awards
+  // (Runner / Freshman of the Year), as asked.
+  const NO_ICON_PHONE = new Set(['runnerOfYear', 'confRunnerOfYear', 'freshmanOfYear', 'confFreshmanOfYear']);
+  function accIcon(type) {
+    if (UI.isMobile() && NO_ICON_PHONE.has(type)) return '';
+    return `<span data-keep-emoji>${ACC_ICON[type] || '🎖'}</span> `;
+  }
+
   function accoladeTypeRows(rows) {
     // Sub-group the section's rows by honor type, years chronological.
     const order = [...new Set(rows.map((a) => a.type))];
@@ -63,7 +72,7 @@
           : `${a.year}`;
       };
       return `<div class="attr-row" style="padding:4px 0; align-items:flex-start; gap:12px;">
-        <span style="flex:0 1 auto;">${ACC_ICON[type] || '🎖'} <strong>${Utils.escapeHtml(label)}</strong>${list.length > 1 ? ` <span style="color:var(--text-faint); font-size:11.5px;">×${list.length}</span>` : ''}</span>
+        <span style="flex:0 1 auto;">${accIcon(type)}<strong>${Utils.escapeHtml(label)}</strong>${list.length > 1 ? ` <span style="color:var(--text-faint); font-size:11.5px;">×${list.length}</span>` : ''}</span>
         <span style="text-align:right; color:var(--text-dim); font-size:12.5px; flex:1; min-width:0; overflow-wrap:anywhere;">${list.map(yearTag).join(' · ')}</span>
       </div>`;
     }).join('');
@@ -165,11 +174,11 @@
     const Legacy = window.XCD.engine.Legacy;
     const badges = Legacy ? Legacy.badgesFor(athlete) : [];
     const badgesHtml = badges.length ? `
-      <div style="display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px;">
+      <div class="pc-badges" style="display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px;">
         ${badges.map((b) => `
-          <span style="background:var(--accent-soft); border:1px solid var(--border); border-radius:14px; padding:4px 10px; font-size:12.5px;"
+          <span data-keep-emoji style="background:var(--accent-soft); border:1px solid var(--border); border-radius:14px; padding:4px 10px; font-size:12.5px;"
             title="${b.label}${b.years.length ? ' — ' + b.years.join(', ') : ''}">
-            ${b.icon} ${b.label}${b.years.length ? ` <span style="color:var(--text-dim);">${b.years.join(' · ')}</span>` : ''}
+            ${b.icon} <span class="pc-badge-label">${b.label}</span>${b.years.length ? ` <span class="pc-badge-years" style="color:var(--text-dim);">${b.years.join(' · ')}</span>` : ''}
           </span>`).join('')}
       </div>` : '';
 
@@ -188,7 +197,7 @@
     const courseRecordHtml = crCount ? `
       <div style="margin:0 0 14px;">
         <span class="clickable cr-holder-pill" id="pc-course-records" style="cursor:pointer; display:inline-block; background:var(--accent-soft); border:1px solid var(--accent); border-radius:14px; padding:4px 12px; font-size:12.5px;">
-          🏆 <strong>Course Record Holder</strong> — ${crCount} Course${crCount > 1 ? 's' : ''} <span style="color:var(--accent-hover);">▸</span>
+          <span data-keep-emoji>🏆</span> <strong>Course Record Holder</strong> — ${crCount} Course${crCount > 1 ? 's' : ''} <span style="color:var(--accent-hover);">▸</span>
         </span>
       </div>` : '';
 
@@ -348,7 +357,7 @@
             }
             const cls = athlete.gradYear ? ` <span style="color:var(--text-faint); font-size:11.5px;">(Class of ${athlete.gradYear})</span>` : '';
             return `<div class="attr-row"><span class="attr-name">Recruiting Rank</span><span>${
-              athlete.generational ? '<span title="Generational recruit">⭐</span> ' : ''
+              athlete.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''
             }${starStr}${bits.length ? ` <span style="color:var(--text-faint); font-size:11.5px;">${bits.join(' · ')}</span>` : ''}${cls}</span></div>`;
           })()}
           <div class="attr-row"><span class="attr-name">Races / Wins / Top-5s</span><span>${athlete.careerStats.races} / ${athlete.careerStats.wins} / ${athlete.careerStats.top5}</span></div>
@@ -390,7 +399,7 @@
       <div class="player-card-header">
         <div style="flex:0 0 auto; margin-right:14px;">${UI.avatar(athlete, { size: 64, outfit: 'jersey' })}</div>
         <div class="who">
-          <h2>${athlete.generational ? '⭐ ' : ''}${Utils.escapeHtml(athlete.fullName)}</h2>
+          <h2>${athlete.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${Utils.escapeHtml(athlete.fullName)}</h2>
           <div class="sub">
             ${athlete.classYear} • ${athlete.gender === 'M' ? "Men's" : "Women's"} •
             ${Utils.escapeHtml(athlete.hometownCity)}, ${athlete.hometownState === 'INT' ? Utils.escapeHtml(athlete.country || 'Intl') : athlete.hometownState} •
@@ -468,7 +477,7 @@
     const courseRecordHtml = crCount ? `
       <div style="margin:0 0 14px;">
         <span class="clickable" id="legend-course-records" style="cursor:pointer; display:inline-block; background:var(--accent-soft); border:1px solid var(--accent); border-radius:14px; padding:4px 12px; font-size:12.5px;">
-          🏆 <strong>Course Record Holder</strong> — ${crCount} Course${crCount > 1 ? 's' : ''} <span style="color:var(--accent-hover);">▸</span>
+          <span data-keep-emoji>🏆</span> <strong>Course Record Holder</strong> — ${crCount} Course${crCount > 1 ? 's' : ''} <span style="color:var(--accent-hover);">▸</span>
         </span>
       </div>` : '';
 
@@ -477,7 +486,7 @@
       <div class="player-card-header">
         <div style="flex:0 0 auto; margin-right:14px;">${UI.avatar(rec, { size: 64, outfit: 'jersey' })}</div>
         <div class="who">
-          <h2>${rec.generational ? '⭐ ' : '🏛 '}${Utils.escapeHtml(rec.name)}</h2>
+          <h2>${rec.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '🏛 '}${Utils.escapeHtml(rec.name)}</h2>
           <div class="sub">
             ${rec.gender ? (rec.gender === 'M' ? "Men's • " : "Women's • ") : ''}
             <span class="${school ? 'clickable' : ''}" id="legend-school" ${school ? 'style="cursor:pointer; color:var(--accent-hover);"' : ''}>${Utils.escapeHtml(rec.school || '?')}</span>
@@ -493,11 +502,11 @@
       </div>
 
       ${badges.length ? `
-      <div style="display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px;">
+      <div class="pc-badges" style="display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px;">
         ${badges.map((b) => `
-          <span style="background:var(--accent-soft); border:1px solid var(--border); border-radius:14px; padding:4px 10px; font-size:12.5px;"
+          <span data-keep-emoji style="background:var(--accent-soft); border:1px solid var(--border); border-radius:14px; padding:4px 10px; font-size:12.5px;"
             title="${b.label}${b.years && b.years.length ? ' — ' + b.years.join(', ') : ''}">
-            ${b.icon} ${b.label}${b.years && b.years.length ? ` <span style="color:var(--text-dim);">${b.years.join(' · ')}</span>` : ''}
+            ${b.icon} <span class="pc-badge-label">${b.label}</span>${b.years && b.years.length ? ` <span class="pc-badge-years" style="color:var(--text-dim);">${b.years.join(' · ')}</span>` : ''}
           </span>`).join('')}
       </div>` : ''}
       ${courseRecordHtml}

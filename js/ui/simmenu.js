@@ -47,7 +47,10 @@
     const when = info.available
       ? (info.weeks === 0 ? 'this week' : `in ${info.weeks} week${info.weeks === 1 ? '' : 's'}`)
       : info.why;
-    const icon = UI.isMobile() && UI.lineIcon ? UI.lineIcon(LINE_ICONS[key] || 'ffwd', 18) : (ICONS[key] || '⏩');
+    const TROPHY = { conference: 'trophy-conference', regionals: 'trophy-regional', nationals: 'trophy-national' };
+    const icon = UI.isMobile() && UI.lineIcon
+      ? (TROPHY[key] && UI.icon ? `<span data-keep-emoji class="sim-trophy">${UI.icon(TROPHY[key])}</span>` : UI.lineIcon(LINE_ICONS[key] || 'ffwd', 18))
+      : (ICONS[key] || '⏩');
     return `<button class="sim-opt${disabled ? ' disabled' : ''}" data-sim-target="${key}" ${disabled ? 'disabled' : ''}>
       <span class="sim-opt-icon">${icon}</span>
       <span class="sim-opt-body">

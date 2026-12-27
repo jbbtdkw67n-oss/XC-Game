@@ -60,7 +60,7 @@
       ${rank}
       ${UI.avatar(person, { size: 30, gender: person.gender })}
       <div class="pc-body">
-        <div class="pc-name">${x.generational ? '⭐ ' : ''}${Utils.escapeHtml(x.name)}</div>
+        <div class="pc-name">${x.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${Utils.escapeHtml(x.name)}</div>
         <div class="pc-sub">${Utils.escapeHtml(sub)}</div>
       </div>
     </div>`;

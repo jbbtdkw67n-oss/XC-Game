@@ -151,7 +151,7 @@
       <div class="player-card-header">
         <div style="flex:0 0 auto; margin-right:14px;">${UI.avatar(rec, { size: 64, outfit: 'jersey' })}</div>
         <div class="who">
-          <h2>${rec.generational ? '⭐ ' : ''}${stars(rec.starRating)} ${Utils.escapeHtml(rec.fullName)}${rec.nxn && rec.nxn.champion ? ' <span title="NXN Champion">👟</span>' : rec.nxn && rec.nxn.allAmerican ? ' <span title="NXN All-American">🎽</span>' : ''}${rec.hsStateChampion ? ' <span title="HS State Champion">🥇</span>' : ''}</h2>
+          <h2>${rec.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${stars(rec.starRating)} ${Utils.escapeHtml(rec.fullName)}${rec.nxn && rec.nxn.champion ? ' <span data-keep-emoji title="NXN Champion">👟</span>' : rec.nxn && rec.nxn.allAmerican ? ' <span data-keep-emoji title="NXN All-American">🎽</span>' : ''}${rec.hsStateChampion ? ' <span data-keep-emoji title="HS State Champion">🥇</span>' : ''}</h2>
           ${rec.generational ? '<div class="sub" style="color:var(--gold, #d4af37); font-weight:700;">GENERATIONAL RECRUIT — the story of this class</div>' : ''}
           ${rec.nxn && (rec.nxn.champion || rec.nxn.allAmerican) ? `<div class="sub" style="color:var(--accent); font-weight:600;">${rec.nxn.champion ? '👟 NXN Champion' : '🎽 NXN All-American'} (${rec.nxn.champion || rec.nxn.allAmerican})${rec.nxn.finish ? ` — NXN finish: ${rec.nxn.finish === 1 ? '🥇 1st' : '#' + rec.nxn.finish}` : ''} — a decorated prep runner</div>` : rec.nxn && rec.nxn.finish ? `<div class="sub" style="color:var(--text-dim);">NXN finish: #${rec.nxn.finish} (${rec.nxn.year})</div>` : ''}
           ${rec.hsStateChampion ? `<div class="sub" style="color:var(--accent);">🥇 ${rec.hometownState} HS State Champion (${rec.hsStateTitle || rec.gradYear - 1})</div>` : ''}
@@ -339,8 +339,17 @@
       ${meterRow('Relationship', c.st.relationship)}
       ${meterRow('Interest', c.st.interest, 'green')}
       ${c.prob !== null ? meterRow('Commit chance', c.prob, 'yellow') : ''}
+      <div class="rc-sec"><span>Interest ranking · top ${Math.min(9, Math.max(c.rivals.length, 1))}</span></div>
+      <div class="rc-hint" style="margin:-2px 0 8px;">When recruiting closes, signing odds follow the final ranking: 1st ≈ 40%, 2nd ≈ 25%, 3rd ≈ 15%, then 10 / 5 / 3 / 1 / 0.5 / 0.5%.</div>
       <div class="rc-rank">
-        ${c.rivals.length ? c.rivals.slice(0, 5).map((r, i) => `<div class="rc-rank-row${r.school.id === c.school.id ? ' me' : ''}"><span class="n">${i + 1}</span><span class="s">${esc(r.school.name)}${r.school.id === c.school.id ? ' (You)' : ''}${rec.committedTo === r.school.id ? ' · committed' : r.st.offered ? ' · offered' : ''}</span><b>${r.appeal}</b></div>`).join('')
+        ${c.rivals.length ? c.rivals.map((r, i) => {
+          const me = r.school.id === c.school.id;
+          const tag = rec.committedTo === r.school.id ? '<span class="rc-tag warn">Committed</span>' : r.st.offered ? '<span class="rc-tag ok">Offered</span>' : '';
+          return `<div class="rc-rank-row${me ? ' me' : ''}">
+            <div class="rc-rank-top"><span class="n">${i + 1}</span><span class="s">${esc(r.school.name)}${me ? ' (You)' : ''}</span>${tag}<b>${r.appeal}</b></div>
+            <div class="rc-rank-bar">${UI.meter(r.appeal, me ? '' : 'yellow')}</div>
+          </div>`;
+        }).join('')
           : '<div class="rc-hint">No programs have made contact yet.</div>'}
       </div>
 
@@ -442,7 +451,7 @@
       return `
         <div class="m-head">
           ${UI.avatar(r, { size: 42 })}
-          <div class="m-title">${r.generational ? '⭐ ' : ''}${r.nxn && r.nxn.champion ? '👟 ' : r.nxn && r.nxn.allAmerican ? '🎽 ' : ''}${Utils.escapeHtml(r.fullName)}${r.source !== 'HS' ? ` <span style="font-size:10px; color:var(--warning);">${r.source}</span>` : ''}
+          <div class="m-title">${r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${r.nxn && r.nxn.champion ? '👟 ' : r.nxn && r.nxn.allAmerican ? '🎽 ' : ''}${Utils.escapeHtml(r.fullName)}${r.source !== 'HS' ? ` <span style="font-size:10px; color:var(--warning);">${r.source}</span>` : ''}
             <div class="m-sub">${stars(r.starRating)} • Natl #${r.nationalRank}${staffTag(r)}</div>
           </div>
           <div class="m-badge">${fogBadge(r.currentOverall, r.playerKnowledge.scout)}
@@ -475,7 +484,7 @@
       columns: [
         { key: 'starRating', label: 'Stars', numeric: true, align: 'left', render: (r) => stars(r.starRating) },
         { key: 'nationalRank', label: 'Natl', numeric: true, align: 'left', render: (r) => `#${r.nationalRank}` },
-        { key: 'lastName', label: 'Name', render: (r) => `${UI.avatar(r, { size: 24 })} ${r.generational ? '<span title="Generational Recruit">⭐</span> ' : ''}${r.nxn && r.nxn.champion ? '<span title="NXN Champion">👟</span> ' : r.nxn && r.nxn.allAmerican ? '<span title="NXN All-American">🎽</span> ' : ''}<strong>${Utils.escapeHtml(r.fullName)}</strong>${r.source !== 'HS' ? ` <span style="font-size:10px; color:var(--warning);">${r.source}</span>` : ''}${staffTag(r)}` },
+        { key: 'lastName', label: 'Name', render: (r) => `${UI.avatar(r, { size: 24 })} ${r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${r.nxn && r.nxn.champion ? '<span data-keep-emoji title="NXN Champion">👟</span> ' : r.nxn && r.nxn.allAmerican ? '<span data-keep-emoji title="NXN All-American">🎽</span> ' : ''}<strong>${Utils.escapeHtml(r.fullName)}</strong>${r.source !== 'HS' ? ` <span style="font-size:10px; color:var(--warning);">${r.source}</span>` : ''}${staffTag(r)}` },
         { key: 'hometownState', label: 'From', render: (r) => r.hometownState === 'INT' ? Utils.escapeHtml(r.country) : `${Utils.escapeHtml(r.hometownCity)}, ${r.hometownState}` },
         {
           key: 'dist', label: 'Dist', numeric: true,

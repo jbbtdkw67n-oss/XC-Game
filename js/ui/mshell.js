@@ -122,10 +122,10 @@
    * the swapping, asking here which icon fits and whether the phone layout
    * is on). Avatars and the title screen's runner crest are left alone. */
   const ICON_LINE = {
-    trophy: 'trophy', 'trophy-national': 'trophy', 'trophy-conference': 'trophy', 'trophy-regional': 'trophy', crown: 'trophy', goat: 'trophy',
+    trophy: 'trophy', crown: 'trophy', goat: 'trophy',
     star: 'star', 'star-glow': 'star', party: 'star', ticket: 'star',
-    'medal-gold': 'medal', 'medal-silver': 'medal', medal: 'medal', 'medal-honor': 'medal',
-    'finish-flag': 'flag', 'flag-red': 'flag', 'flag-us': 'flag', 'flag-no': 'flag',
+    medal: 'medal', 'medal-honor': 'medal',
+    'finish-flag': 'flag', 'flag-red': 'flag', 'flag-no': 'flag',
     target: 'target', runner: 'racer', shoe: 'shoe', singlet: 'shoe', stopwatch: 'clock', hourglass: 'clock', clock: 'clock',
     institution: 'bldg', school: 'bldg', house: 'bldg', stadium: 'bldg', crane: 'bldg', door: 'bldg', chair: 'bldg',
     'grad-cap': 'cap', teacher: 'cap', books: 'book', 'book-open': 'book', scroll: 'book', writing: 'clip',
@@ -152,7 +152,12 @@
     'money-bag': 'dollar', 'money-wings': 'dollar', dollar: 'dollar', dice: 'dice',
     palette: 'spark', puzzle: 'spark', bulb: 'bulb', telescope: 'eye', scales: 'scale',
     // status dots carry their colour: keep the art
-    'dot-orange': null, 'dot-green': null
+    'dot-orange': null, 'dot-green': null,
+    // Honours and championships keep their emoji on phones (as in the
+    // desktop game): the three championship trophies, the trophy, medals
+    // for winning and placing, and the All-American flag.
+    'trophy-national': null, 'trophy-conference': null, 'trophy-regional': null,
+    'medal-gold': null, 'medal-silver': null, 'flag-us': null
   };
   // Emoji the art set doesn't cover, by the character itself.
   const CHAR_LINE = {
@@ -161,7 +166,7 @@
     '📸': 'camera', '🎥': 'camera', '🎬': 'camera', '⌚': 'clock', '⏰': 'clock', '📨': 'mail', '💌': 'mail',
     '🏡': 'bldg', '🏢': 'bldg', '🏔': 'mountain', '🏕': 'mountain', '⛺': 'mountain', '🎁': 'gift', '💊': 'medic', '💉': 'medic',
     '🩸': 'medic', '🤕': 'medic', '💆': 'heart', '🧘': 'heart', '💕': 'heart', '💞': 'heart', '💛': 'heart', '🎤': 'mic',
-    '🎧': 'mic', '🛠': 'gear', '🧰': 'gear', '🥉': 'medal', '🎒': 'bag', '✨': 'spark', '💪': 'pulse', '🔍': 'search',
+    '🎧': 'mic', '🛠': 'gear', '🧰': 'gear', '🎒': 'bag', '✨': 'spark', '💪': 'pulse', '🔍': 'search',
     '🛡': 'lock', '🗞': 'news', '💻': 'tv', '📦': 'gift', '🔬': 'eye', '🧬': 'pulse', '🫀': 'heart', '🪪': 'user', '🍀': 'leaf',
     '🍂': 'leaf', '🌴': 'leaf'
   };
@@ -171,6 +176,7 @@
         const n = ICON_LINE[key];
         return n === null ? 'KEEP' : `<svg class="li li-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
       }
+      if (String(key).replace(/\uFE0F/g, '') === '🥉') return 'KEEP';
       const n = CHAR_LINE[String(key).replace(/\uFE0F/g, '')];
       if (!n) return '';
       return `<svg class="li li-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;

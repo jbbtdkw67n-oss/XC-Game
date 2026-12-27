@@ -522,7 +522,24 @@
               ? `Your recruiting has earned you head-coaching offers. Accept one to run your own program — you'll take full control of training, scheduling, and race strategy — stay an assistant, or wait (offers hold until Week ${game.jobOffers.expiresWeek}).`
               : `Every open chair in the country, all divisions. <strong>Interest</strong> is each school's interest in you — the chance they hire you if you apply. Fail the roll and they go another direction (final for the cycle). The market moves weekly and closes after Week ${game.jobOffers.expiresWeek}.`}
           </div>
-          <div class="table-wrap" style="max-height:340px; overflow-y:auto;"><table class="data">
+          ${UI.isMobile() ? `<div class="m-jobs">${game.jobOffers.offers.map((o) => {
+            const direct = promo || o.assistantRole;
+            const interest = o.interest ?? o.repFit ?? 50;
+            const iColor = interest >= 60 ? 'var(--success)' : interest >= 30 ? 'var(--warning)' : 'var(--danger)';
+            const kindCls = o.kind === 'Dream job' || o.kind === 'Jump to DI' || o.kind === 'Elite assistant post' ? 'r-elite' : o.kind === 'Step up' || o.kind === 'Bigger assistant job' ? 'r-great' : o.kind === 'Lateral move' ? 'r-avg' : 'r-poor';
+            const action = o.rejected
+              ? '<span class="m-job-gone">Went another way</span>'
+              : direct
+                ? `<button class="btn small primary" data-accept="${o.schoolId}">Accept</button>`
+                : `<button class="btn small primary" data-apply="${o.schoolId}" data-interest="${interest}">Apply</button>`;
+            return `<div class="m-job${o.rejected ? ' gone' : ''}">
+              <div class="m-job-main"><b>${Utils.escapeHtml(o.schoolName)}</b>
+                <span><span class="rating ${kindCls}" style="font-size:10px;">${o.kind}</span> ${o.division} · ${Utils.escapeHtml(o.conference || '')} · Prestige ${o.prestige}</span></div>
+              <div class="m-job-odds" style="color:${direct ? 'var(--success)' : iColor};">${direct ? 'Offer' : `${interest}%`}<small>${direct ? 'yours' : 'interest'}</small></div>
+              ${action}
+            </div>`;
+          }).join('')}</div>` : ''}
+          <div class="table-wrap desktop-only" style="max-height:340px; overflow-y:auto;"><table class="data">
             <thead><tr><th class="col-grow">School</th><th>Div</th><th class="hide-mobile">Conf</th><th class="num">Prestige</th><th class="num hide-mobile">Budget</th><th class="num hide-mobile">Facilities</th><th class="num hide-mobile">Recent</th><th class="num hide-mobile">Titles</th><th class="num">Interest</th><th></th></tr></thead>
             <tbody>${rows}</tbody>
           </table></div>

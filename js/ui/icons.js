@@ -990,7 +990,18 @@
     const codes = (text.match(RE_CODE) || []).filter((c) => BY_ID[c.slice(1, -1)]).map((c) => c.slice(1, -1));
     return codes.concat((text.match(RE_ANY) || []).filter((m) => !KEEP_CH.has(m.replace(/\uFE0F/g, ''))));
   }
-  function phoneStrip(text) {
+  // Honours and championships keep their emoji on phones too (mshell.js
+  // answers 'KEEP' for them): the trophies, medals and All-American flag.
+  const keeps = (m) => {
+    const key = BY_ID[m] ? m : (BY_EMOJI[strip(m)] || strip(m));
+    return lineMarkup(key) === 'KEEP';
+  };
+  function phoneStrip(text, keepHonours) {
+    if (keepHonours) {
+      text = text.replace(RE_CODE, (c) => (BY_ID[c.slice(1, -1)] && !keeps(c.slice(1, -1)) ? '\u0000' : c))
+        .replace(RE_ANY, (m) => (KEEP_CH.has(m.replace(/\uFE0F/g, '')) || keeps(m) ? m : '\u0000'));
+      return text.replace(/\s*\u0000+\s*/g, (m, off, all) => (off === 0 || off + m.length === all.length || !/\s/.test(m) ? '' : ' '));
+    }
     let out = text.replace(RE_CODE, (c) => (BY_ID[c.slice(1, -1)] ? '\u0000' : c)).replace(RE_ANY, (m) => (KEEP_CH.has(m.replace(/\uFE0F/g, '')) ? m : '\u0000'));
     out = out.replace(/\s*\u0000+\s*/g, (m, off, all) => (off === 0 || off + m.length === all.length || !/\s/.test(m) ? '' : ' '));
     return out;
@@ -1015,7 +1026,9 @@
       parent.innerHTML = m;
       return;
     }
-    node.data = phoneStrip(node.data);
+    const kept = phoneStrip(node.data, true);
+    if (kept !== node.data) node.data = kept;
+    if (hits.some(keeps)) paintArt(node, parent);
   }
   function phoneSvgs(root) {
     const list = root.matches && root.matches('svg.gi') ? [root] : [...(root.querySelectorAll ? root.querySelectorAll('svg.gi') : [])];
@@ -1024,9 +1037,9 @@
       if (!parent || !phoneOn(parent)) return;
       const use = el.querySelector('use');
       const id = use ? (use.getAttribute('href') || '').replace('#gi-', '') : '';
+      if (lineMarkup(id) === 'KEEP') return;
       if (soloIn(parent, el)) {
         const m = lineMarkup(id);
-        if (m === 'KEEP') return;
         if (!m) { el.remove(); parent.classList.add('li-gone'); return; }
         parent.classList.add('li-slot');
         el.insertAdjacentHTML('afterend', m);

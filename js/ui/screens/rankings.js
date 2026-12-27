@@ -233,7 +233,7 @@
             ${list.map((r) => `
               <tr class="clickable" data-ath="${r.athleteId}" ${r.schoolId === UI.homeId(game) ? 'style="background:var(--accent-soft);"' : ''}>
                 <td class="col-rank"><strong>#${r.rank}</strong></td>
-                <td class="col-grow">${UI.avatar(game.getAthlete(r.athleteId) || { name: r.name, gender: activeGender }, { size: 22 })} <strong>${r.generational ? '⭐ ' : ''}${Utils.escapeHtml(r.name)}</strong></td>
+                <td class="col-grow">${UI.avatar(game.getAthlete(r.athleteId) || { name: r.name, gender: activeGender }, { size: 22 })} <strong>${r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${Utils.escapeHtml(r.name)}</strong></td>
                 <td class="hide-mobile">${r.classYear}</td>
                 <td class="clickable-school" data-school="${r.schoolId}" style="cursor:pointer;">${Utils.escapeHtml(r.school)}</td>
                 <td class="num">${preseason ? r.proj : window.XCD.engine.Races.formatTime(r.pace)}</td>

@@ -469,14 +469,14 @@
       searchKeys: ['firstName', 'lastName', 'hometownState', 'hometownCity', 'region', 'source'],
       rowClass: (r) => (r.id === game.playerAthleteId ? 'me-row' : ''),
       onRowClick: (r) => UI.openAthlete(game, r.id),
-      mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${r.generational ? '⭐ ' : ''}${esc(r.fullName)}${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}
+      mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${esc(r.fullName)}${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}
           <div class="m-sub">${stars(r.starRating)} · Natl #${r.nationalRank} · ${r.hometownState === 'INT' ? esc(r.country || 'INT') : `${esc(r.hometownCity)}, ${r.hometownState}`}</div>
           <div class="m-sub">${typeof r.hsPB === 'number' ? `PB ${ft(r.hsPB)} · ` : ''}${statusOf(r)}</div></div>
           <div class="m-badge">${UI.ratingBadge(r.currentOverall)}</div></div>`,
       columns: [
         { key: 'nationalRank', label: 'Natl', numeric: true, align: 'left', render: (r) => `#${r.nationalRank}` },
         { key: 'starRating', label: 'Stars', numeric: true, align: 'left', render: (r) => `<span style="color:var(--gold);">${stars(r.starRating)}</span>` },
-        { key: 'lastName', label: 'Name', grow: true, render: (r) => `${UI.avatar(r, { size: 24 })} ${r.generational ? '<span title="Generational Recruit">⭐</span> ' : ''}${r.nxn && r.nxn.champion ? '<span title="NXN Champion">👟</span> ' : r.nxn && r.nxn.allAmerican ? '<span title="NXN All-American">🎽</span> ' : ''}<strong>${esc(r.fullName)}</strong>${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}${r.source !== 'HS' ? ` <span style="font-size:10px; color:var(--warning);">${r.source}</span>` : ''}` },
+        { key: 'lastName', label: 'Name', grow: true, render: (r) => `${UI.avatar(r, { size: 24 })} ${r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${r.nxn && r.nxn.champion ? '<span data-keep-emoji title="NXN Champion">👟</span> ' : r.nxn && r.nxn.allAmerican ? '<span data-keep-emoji title="NXN All-American">🎽</span> ' : ''}<strong>${esc(r.fullName)}</strong>${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}${r.source !== 'HS' ? ` <span style="font-size:10px; color:var(--warning);">${r.source}</span>` : ''}` },
         { key: 'hometownState', label: 'From', render: (r) => (r.hometownState === 'INT' ? esc(r.country || 'INT') : `${esc(r.hometownCity)}, ${r.hometownState}`) },
         { key: 'stateRank', label: 'State', numeric: true, render: (r) => (r.hometownState === 'INT' ? '—' : `#${r.stateRank}`) },
         { key: 'hsPB', label: '5K PB', numeric: true, sortValue: (r) => r.hsPB ?? 9999, render: (r) => (typeof r.hsPB === 'number' ? ft(r.hsPB) : '—') },

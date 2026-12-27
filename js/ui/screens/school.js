@@ -378,7 +378,7 @@
         <span class="attr-name" style="flex:0 1 auto;">${label}</span>
         <span style="text-align:right; flex:1; min-width:0;">
           <strong>${value}</strong>
-          ${holder ? `<div style="font-size:12px;">${UI.personName(game, kind === 'coach' ? 'coach' : 'ath', kind === 'coach' ? holder.coachId : holder.athleteId, holder.name, { link: false, prefix: holder.generational ? '⭐ ' : '', extra: { gender: holder.gender, schoolId: school.id } })}</div>
+          ${holder ? `<div style="font-size:12px;">${UI.personName(game, kind === 'coach' ? 'coach' : 'ath', kind === 'coach' ? holder.coachId : holder.athleteId, holder.name, { link: false, prefix: holder.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '', extra: { gender: holder.gender, schoolId: school.id } })}</div>
           <div style="font-size:11px; color:var(--text-faint);">${Utils.escapeHtml(holder.tenure || holder.years || '')}</div>` : ''}
         </span>
       </div>`;
@@ -459,7 +459,7 @@
           <div style="color:var(--text-faint); font-size:11.5px; margin-bottom:6px;">Counting only accomplishments earned while representing ${Utils.escapeHtml(school.name)}.</div>
           ${athRows[0] ? `
             <div class="attr-row clickable" data-ath="${athRows[0].athleteId || ''}" data-ath-name="${Utils.escapeHtml(athRows[0].name)}" style="cursor:pointer;">
-              <span>${UI.personName(game, 'ath', athRows[0].athleteId, athRows[0].name, { link: false, size: 24, prefix: athRows[0].generational ? '⭐ ' : '', extra: { gender: athRows[0].gender, schoolId: school.id } })}
+              <span>${UI.personName(game, 'ath', athRows[0].athleteId, athRows[0].name, { link: false, size: 24, prefix: athRows[0].generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '', extra: { gender: athRows[0].gender, schoolId: school.id } })}
                 <div style="font-size:12px; color:var(--text-dim);">${athRows[0].natTitles} natl • ${athRows[0].allAmerican} AA • ${athRows[0].confChamps} conf • ${athRows[0].wins} wins</div></span>
               <span style="text-align:right;"><strong>${athRows[0].score}</strong><div style="font-size:11px; color:var(--text-faint);">legacy here</div></span>
             </div>` : '<div style="color:var(--text-dim); font-size:13px;">No decorated athletes yet.</div>'}
@@ -835,7 +835,7 @@
         <div class="cr-home-head">
           <div>
             <h3 style="margin:0;">What ${Utils.escapeHtml(assistant.fullName)} adds</h3>
-            <div class="cr-home-sub">${asstRep.icon || ''} ${Utils.escapeHtml(asstRep.label || '')} · reputation ${Math.round(assistant.reputation || 0)}${assistant.origin ? ` · ${Utils.escapeHtml(assistant.origin)}` : ''}</div>
+            <div class="cr-home-sub"><span data-keep-emoji>${asstRep.icon || ''}</span> ${Utils.escapeHtml(asstRep.label || '')} · reputation ${Math.round(assistant.reputation || 0)}${assistant.origin ? ` · ${Utils.escapeHtml(assistant.origin)}` : ''}</div>
           </div>
         </div>
         ${crafts(assistant)}
@@ -1021,13 +1021,17 @@
     container.innerHTML = `
       ${UI.sectionLabel('At a Glance')}
       <div class="grid cols-4" style="margin-bottom:16px;">
-        <div class="stat-tile"><div class="label">Prestige</div><div class="value">${school.prestige}</div><div class="sub">${Utils.ratingGrade(school.prestige)} • ${(() => {
+        <div class="stat-tile"><div class="label">Prestige</div><div class="value">${school.prestige}${(() => {
+          const ph = school.prestigeHistory || [];
+          const d = ph.length < 2 ? 0 : ph[ph.length - 1].prestige - ph[Math.max(0, ph.length - 4)].prestige;
+          return d > 1 ? '<span class="mobile-only trend-mark" data-keep-emoji title="Rising">📈</span>' : d < -1 ? '<span class="mobile-only trend-mark" data-keep-emoji title="Falling">📉</span>' : '';
+        })()}</div><div class="sub">${Utils.ratingGrade(school.prestige)} • ${(() => {
           const ph = school.prestigeHistory || [];
           if (ph.length < 2) return 'new era';
           const d = ph[ph.length - 1].prestige - ph[Math.max(0, ph.length - 4)].prestige;
-          return d > 1 ? '📈 rising' : d < -1 ? '📉 falling' : 'steady';
+          return d > 1 ? '<span data-keep-emoji>📈</span> rising' : d < -1 ? '<span data-keep-emoji>📉</span> falling' : 'steady';
         })()}</div></div>
-        <div class="stat-tile"><div class="label">Coach Reputation</div><div class="value">${Math.round(coach.reputation || 0)}</div><div class="sub">${repLevel.icon} ${repLevel.label}</div></div>
+        <div class="stat-tile"><div class="label">Coach Reputation</div><div class="value">${Math.round(coach.reputation || 0)}<span class="mobile-only trend-mark" data-keep-emoji title="${repLevel.label}">${repLevel.icon}</span></div><div class="sub"><span data-keep-emoji>${repLevel.icon}</span> ${repLevel.label}</div></div>
         <div class="stat-tile"><div class="label">Academics</div><div class="value">${school.academics}</div><div class="sub">${Utils.ratingGrade(school.academics)}</div></div>
         <div class="stat-tile"><div class="label">Weather</div><div class="value">${school.weather.tempBase}°F</div><div class="sub">${school.weather.altitude === 'High' ? '⛰ ' : ''}${school.weather.altitude} altitude • ${school.weather.humidity} humidity</div></div>
       </div>
@@ -1071,7 +1075,7 @@
             <span class="pts-pill ${coach.upgradePoints ? 'has' : ''}" title="Dynasty Points — earned through success. Spend on coach ratings below, or on facility upgrades.">🏆 ${coach.upgradePoints || 0} dynasty point${coach.upgradePoints === 1 ? '' : 's'}</span>
           </div>
           <div class="rep-line" title="National reputation — separate from school prestige. Feeds recruiting, the portal, and job offers.">
-            <span>${repLevel.icon} <strong>${repLevel.label}</strong></span>
+            <span><span data-keep-emoji>${repLevel.icon}</span> <strong>${repLevel.label}</strong></span>
             <span class="rep-num">${Math.round(coach.reputation || 0)}<small>/99 reputation</small></span>
           </div>
           ${tendencies.length || coach.careerRecord ? `<div class="chip-row">${tendencies.map((t) => `<span class="soft-chip">${Utils.escapeHtml(t)}</span>`).join('')}<span class="soft-chip">${coach.careerRecord.teamWins || 0} career team win${coach.careerRecord.teamWins === 1 ? '' : 's'}</span></div>` : ''}
@@ -1102,15 +1106,15 @@
               <div class="philo-choices">
                 ${list.map((x) => `
                   <button class="btn small ${current === x.key ? 'primary' : ''}" ${attr}="${x.key}"
-                    title="${[x.desc].concat((x.pros || []).map((t) => '+ ' + t), (x.cons || []).map((t) => '− ' + t)).join('\n').replace(/&amp;/g, '&').replace(/"/g, '&quot;')}">${x.icon} ${x.label}</button>`).join('')}
+                    title="${[x.desc].concat((x.pros || []).map((t) => '+ ' + t), (x.cons || []).map((t) => '− ' + t)).join('\n').replace(/&amp;/g, '&').replace(/"/g, '&quot;')}"><span data-keep-emoji>${x.icon}</span> ${x.label}</button>`).join('')}
               </div>`;
             return `
               <h2 style="margin:0 0 10px;">Philosophy</h2>
-              <div class="philo-head"><span class="philo-kicker">Training</span><strong>${tp.icon} ${tp.label}</strong><span class="philo-note">scales with Training (${coach.training})</span></div>
+              <div class="philo-head"><span class="philo-kicker">Training</span><strong><span data-keep-emoji>${tp.icon}</span> ${tp.label}</strong><span class="philo-note">scales with Training (${coach.training})</span></div>
               <div class="philo-desc">${tp.desc}</div>
               ${choices(D.TRAINING_PHILOSOPHIES, coach.trainingPhilosophy, 'data-train-philo')}
               ${UI.philosophyTradeoffs(tp)}
-              <div class="philo-head" style="margin-top:16px;"><span class="philo-kicker">Race</span><strong>${rp.icon} ${rp.label}</strong></div>
+              <div class="philo-head" style="margin-top:16px;"><span class="philo-kicker">Race</span><strong><span data-keep-emoji>${rp.icon}</span> ${rp.label}</strong></div>
               <div class="philo-desc">${rp.desc}</div>
               ${choices(D.RACE_PHILOSOPHIES, coach.racePhilosophy, 'data-race-philo')}
               ${UI.philosophyTradeoffs(rp)}`;
