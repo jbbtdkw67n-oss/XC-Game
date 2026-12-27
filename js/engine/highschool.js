@@ -635,20 +635,39 @@
   function seedRecord(gs, m) {
     const h = st(gs);
     const key = slug(m.courseMeta.course);
-    if (!h.records[key]) {
+    const old = h.records[key];
+    // v2: a made-up record sits a little ahead of the times real winners run
+    // on that course (tier = the rating of a record-level run). The first
+    // version rated record holders far above any prep runner, which put the
+    // NXN record near 13:10; seeded records from older saves are redone.
+    if (!old || (old.seeded && !old.v)) {
       const rng = rngFor(gs, `rec:${key}`);
-      const tier = { local: 56, invite: 63, league: 60, regional: 63, big: 72, state: 70, nxr: 74, nxn: 79 }[m.hsKind] || 62;
+      const tier = { local: 59, invite: 62, league: 61, regional: 62, big: 67, state: 66, nxr: 66, nxn: 68 }[m.hsKind] || 61;
       const names = D.namesFor('USA');
       const c = h.calib[h.gender];
-      let time = (c.a + c.b * (tier + rng.gaussian(0, 3))) * 0.985;
+      let time = c.a + c.b * (tier + Math.max(-3, Math.min(3, rng.gaussian(0, 1.5))));
       time *= 1 + ((m.courseMeta.hilliness || 40) - 40) * 0.0005 + Math.max(0, (m.courseMeta.altitudeFt || 0) - 1000) / 1000 * 0.004;
-      h.records[key] = {
+      const rec = {
         course: m.courseMeta.course, time: Math.round(time * 10) / 10,
         name: `${rng.choice(h.gender === 'M' ? names.M : names.W)} ${rng.choice(names.last)}`,
-        year: rng.int(1998, h.year - 1), seeded: true
+        year: rng.int(1998, h.year - 1), seeded: true, v: 2
       };
+      // Keep the holder an older save already showed; only the time changes.
+      if (old) Object.assign(rec, { name: old.name, year: old.year });
+      h.records[key] = rec;
     }
     return h.records[key];
+  }
+
+  // Older saves: redo the made-up course records (not ones a runner set).
+  function fixSeededRecords(gs) {
+    const h = st(gs);
+    if (!h || !h.records || !h.meets) return;
+    Object.values(h.meets).forEach((m) => {
+      if (!m || !m.courseMeta) return;
+      const rec = h.records[slug(m.courseMeta.course)];
+      if (rec && rec.seeded && !rec.v) seedRecord(gs, m);
+    });
   }
 
   function stampRecords(gs, m, res) {
@@ -1039,6 +1058,7 @@
   // Old saves (from before the senior season) keep the old recruitment flow.
   function migrate(gs) {
     const ac = gs.athleteCareer;
+    if (ac && ac.hs && !ac.hs.skipped && ac.hs.meets) { fixSeededRecords(gs); return; }
     if (!ac || ac.hs) return;
     if (ac.phase === 'recruiting' && gs.week <= 2 && gs.world.recruits && gs.world.recruits[gs.playerAthleteId]) {
       try { build(gs); } catch (e) { ac.hs = { skipped: true }; }

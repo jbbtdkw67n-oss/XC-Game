@@ -557,7 +557,7 @@
       ${(res.finishers.some((f) => f.cr) || res.finishers.some((f) => f.nr)) ? `<div style="color:var(--text-faint); font-size:11.5px; margin-bottom:6px;">${res.finishers.some((f) => f.cr) ? '<span class="cr-badge">CR</span> Course Record' : ''}${res.finishers.some((f) => f.nr) ? `${res.finishers.some((f) => f.cr) ? ' · ' : ''}<span class="cr-badge nr">NR</span> National Record` : ''}</div>` : ''}
       <div class="table-wrap" style="max-height:420px; overflow-y:auto;">
         <table class="data">
-          <thead><tr><th class="col-rank">Pl</th><th class="col-grow">Runner</th><th>School</th><th class="num">Time</th></tr></thead>
+          <thead><tr><th class="col-rank">Pl</th><th class="col-grow">Runner</th><th class="hide-mobile">School</th><th class="num">Time</th></tr></thead>
           <tbody>
             ${res.finishers.map((f) => {
               const honored = honor && f.place <= honor.count;
@@ -565,8 +565,8 @@
               return `
               <tr class="${isMe(f.athleteId) ? 'me-row' : ''}" ${mine || isMe(f.athleteId) ? 'style="background:var(--accent-soft);"' : ''}>
                 <td>${f.place}</td>
-                <td class="clickable${isMe(f.athleteId) ? ' me-name' : mine && VIEW.me ? ' rc-mate' : ''}" data-ath="${f.athleteId}" style="cursor:pointer; color:var(--accent-hover);">${UI.avatar(game.getAthlete(f.athleteId) || (game.world.recruits || {})[f.athleteId] || { name: f.name, gender: activeGender }, { size: 20 })} ${Utils.escapeHtml(f.name)}${meTag(f.athleteId)}${honored ? ` <span data-keep-emoji class="honor-mark" title="${honor.label}">${honor.icon}</span>` : ''}${indivQualBadge(f)}${f.pb && isMe(f.athleteId) ? ' <span class="pb-chip" title="Personal best">PB</span>' : ''}</td>
-                <td class="clickable" data-school="${f.schoolId}" style="font-size:12px; cursor:pointer;">${Utils.escapeHtml(game.getSchool(f.schoolId)?.name || '?')}</td>
+                <td class="clickable${isMe(f.athleteId) ? ' me-name' : mine && VIEW.me ? ' rc-mate' : ''}" data-ath="${f.athleteId}" style="cursor:pointer; color:var(--accent-hover);">${UI.avatar(game.getAthlete(f.athleteId) || (game.world.recruits || {})[f.athleteId] || { name: f.name, gender: activeGender }, { size: 20 })} ${Utils.escapeHtml(f.name)}${meTag(f.athleteId)}${honored ? ` <span data-keep-emoji class="honor-mark" title="${honor.label}">${honor.icon}</span>` : ''}${indivQualBadge(f)}${f.pb && isMe(f.athleteId) ? ' <span class="pb-chip" title="Personal best">PB</span>' : ''}<div class="cell-sub mobile-only rk-ind-sub">${Utils.escapeHtml(game.getSchool(f.schoolId)?.name || '?')}</div></td>
+                <td class="clickable hide-mobile" data-school="${f.schoolId}" style="font-size:12px; cursor:pointer;">${Utils.escapeHtml(game.getSchool(f.schoolId)?.name || '?')}</td>
                 <td class="num">${ft(f.time)}${UI.crTag ? UI.crTag(f) : ''}${UI.nrTag ? UI.nrTag(f) : ''}</td>
               </tr>`;
             }).join('')}
@@ -575,8 +575,8 @@
               return `
               <tr ${mine ? 'style="background:var(--accent-soft); color:var(--text-faint);"' : 'style="color:var(--text-faint);"'}>
                 <td title="Did Not Finish">DNF</td>
-                <td class="clickable" data-ath="${d.athleteId}" style="cursor:pointer;">${UI.avatar(game.getAthlete(d.athleteId) || { name: d.name, gender: activeGender }, { size: 20 })} ${Utils.escapeHtml(d.name)}</td>
-                <td class="clickable" data-school="${d.schoolId}" style="font-size:12px; cursor:pointer;">${Utils.escapeHtml(game.getSchool(d.schoolId)?.name || '?')}</td>
+                <td class="clickable" data-ath="${d.athleteId}" style="cursor:pointer;">${UI.avatar(game.getAthlete(d.athleteId) || { name: d.name, gender: activeGender }, { size: 20 })} ${Utils.escapeHtml(d.name)}<div class="cell-sub mobile-only rk-ind-sub">${Utils.escapeHtml(game.getSchool(d.schoolId)?.name || '?')}</div></td>
+                <td class="clickable hide-mobile" data-school="${d.schoolId}" style="font-size:12px; cursor:pointer;">${Utils.escapeHtml(game.getSchool(d.schoolId)?.name || '?')}</td>
                 <td class="num" title="${d.reason === 'bonk' ? 'Ran out of energy' : 'Injury or mishap'}">DNF</td>
               </tr>`;
             }).join('')}
