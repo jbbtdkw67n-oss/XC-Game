@@ -69,7 +69,7 @@
         allAmerican: (hy.allAmerican || []).length, natChamp: (hy.natChamp || []).length,
         confChamp: (hy.confChamp || []).length, allConference: (hy.allConference || []).length
       },
-      accolades: (a.accolades || []).map((x) => ({ year: x.year, type: x.type, label: x.label })),
+      accolades: (a.accolades || []).map((x) => ({ year: x.year, type: x.type, label: x.label, division: x.division || null })),
       gpa: (() => { const AW = window.XCD.engine.AthleteWeek; try { return AW ? AW.academicsSummary(gs).cumulative : null; } catch (e) { return null; } })(),
       transfers: (ac.transfers || []).filter((t) => t.outcome === 'transferred').length
     };

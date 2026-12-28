@@ -82,6 +82,7 @@
   function schoolTable(game, el, rows) {
     return UI.renderSortableTable(el, {
       rows,
+      pageSize: 100, // 700+ rows: the first 100 open fast, the rest on tap
       cardsOnDesktop: false,
       defaultSort: 'division',
       defaultDir: 'asc',
@@ -143,6 +144,7 @@
   function athleteTable(game, el, rows) {
     return UI.renderSortableTable(el, {
       rows,
+      pageSize: 100, // 700+ rows: the first 100 open fast, the rest on tap
       cardsOnDesktop: false,
       maxRows: 200,
       defaultSort: 'currentOverall',
@@ -220,6 +222,7 @@
   function coachTable(game, el, rows) {
     return UI.renderSortableTable(el, {
       rows,
+      pageSize: 100, // 700+ rows: the first 100 open fast, the rest on tap
       cardsOnDesktop: false,
       maxRows: 200,
       defaultSort: 'reputation',
