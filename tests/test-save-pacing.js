@@ -2,8 +2,9 @@
 // Verifies:
 //   - a sim week no longer writes every time: autosaves are paced (every few
 //     weeks, a new season, the first save of a session), and `force` writes
-//   - saves are stored gzipped, far smaller than the plain object, and load
-//     back exactly (emoji and other non-ASCII text survive the piecewise gzip)
+//   - saves are stored gzipped (in pieces: see test-save-pieces), far smaller
+//     than the plain object, and load back exactly (emoji and other
+//     non-ASCII text survive the piecewise gzip)
 //   - while a gzipped write runs, the page keeps responding
 //   - writes land in order: a later save is never overwritten by an earlier one
 //   - leaving the page (visibilitychange → hidden) writes what is waiting
@@ -65,7 +66,8 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
     g.logNews('🏃‍♀️ Emoji round trip: 🥇🎖️👟 — “quotes” ✓');
     await SM.save(g, 'manual');
     const rec = await raw(key);
-    out.gzip = !!(rec && rec.dataGz && !rec.data && rec.enc === 'gzip-json');
+    // Saved in pieces (gzipped lines, history sections in records of their own).
+    out.gzip = !!(rec && rec.dataGz && !rec.data && rec.enc === 'gzip-parts');
     out.storedMB = rec && rec.dataGz ? rec.dataGz.byteLength / 1048576 : null;
     out.plainMB = JSON.stringify(g.toJSON()).length / 1048576;
     const back = await SM.load(g.dynastyId);

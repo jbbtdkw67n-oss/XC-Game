@@ -122,7 +122,7 @@
         overallHistory: [], // [{ year, overall }]
         generational: false, // ⭐ once-in-a-decade prospect (Part 12.5)
         genProfile: null,    // signature strength/weakness archetype key
-        raceLog: [],       // last 8 results: {y, w, m, p, t, d}
+        raceLog: [],       // recent results, newest first: {y, w, m, p, t, d} (8 for the player's team, 4 for others: Races.raceLogCap)
 
         schoolId: null,
         isRecruit: false,

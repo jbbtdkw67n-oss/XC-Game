@@ -33,15 +33,31 @@
   const BAK_SUFFIX = '__bak';
   const META_PREFIX = 'meta:';
   const isMetaKey = (k) => typeof k === 'string' && k.startsWith(META_PREFIX);
+  // History sections live in records of their own (`hist:<slot>:<section>`),
+  // rewritten only when that section changed (see writeRecord).
+  const HIST_PREFIX = 'hist:';
+  const isHistKey = (k) => typeof k === 'string' && k.startsWith(HIST_PREFIX);
+  // Index and history records are never a dynasty's main save.
+  const isAuxKey = (k) => isMetaKey(k) || isHistKey(k);
+  const histRecordKey = (slot, section) => HIST_PREFIX + slot + ':' + section;
   // In-memory marker so the rolling backup is written at most once per in-game
   // year per dynasty, without an extra IndexedDB read on the hot save path.
   const backupYears = {};
 
   // Autosave pacing and compression (phone performance pass).
-  const SAVE = { EVERY_WEEKS: 3, EVERY_MS: 120000, CHUNK: 256 * 1024 };
-  const ENC_GZIP = 'gzip-json';
+  // SLICE_MS: how long the save works before letting the screen draw.
+  // BATCH: people (or schools, coaches, meets…) per piece of a streamed save.
+  const SAVE = { EVERY_WEEKS: 3, EVERY_MS: 120000, CHUNK: 256 * 1024, SLICE_MS: 12, BATCH: 500 };
+  const ENC_GZIP = 'gzip-json';   // one gzipped JSON document (older builds)
+  const ENC_PARTS = 'gzip-parts'; // gzipped lines, one piece of the save each
   const CAN_GZIP = typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
   const lastWrite = {};          // dynastyId → { year, week, at } of the last write
+  // A write streaming in pieces, per dynasty: { stale }. A newer save of
+  // the same dynasty, or a week advanced under it, makes it stale; a stale
+  // write is dropped before anything is stored, and a fresh one follows.
+  const inflight = new Map();
+  const forceNext = new Set();   // a dropped write: the next autosave writes
+  const ABORT = { stale: true };
   const pending = new Map();     // dynastyId → game with changes not yet written
   const dynOf = (g) => g.dynastyId || 'legacy';
   const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -75,13 +91,247 @@
     return new Response(stream).text();
   }
 
+  /*
+   * Saving in pieces (phone performance pass, part 2). The save is never
+   * built as one big copy or one big string: each piece (a top-level field,
+   * a batch of 500 athletes compacted on the spot, a batch of schools…) is
+   * turned into one line of JSON, gzipped and dropped before the next, with
+   * a pause every few milliseconds so the screen keeps drawing. A line is
+   * [op, path, value]: 's' sets the value at path, 'm' merges its entries
+   * into the object there. Loading reads the lines back one at a time.
+   * Every piece must come from the same moment: if the week advances or the
+   * game is saved again while one runs, that write is dropped (see
+   * inflight) and the newer state is written instead.
+   */
+  const PARTS_HEADER = JSON.stringify({ fmt: 'xcd-parts', v: 1 });
+  // Containers whose children are saved one by one; a child with more than
+  // BATCH entries is saved in batches.
+  const SPLIT = { world: true, season: true };
+  const skipValue = (v) => v === undefined || typeof v === 'function' || typeof v === 'symbol';
+  const plainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && typeof v.toJSON !== 'function';
+
+  function* bodyLines(gameState) {
+    const shell = gameState.saveShell();
+    const people = window.XCD.engine.GameState.SAVE_PEOPLE || {};
+    const line = (op, path, v) => JSON.stringify([op, path, v]) + '\n';
+    yield PARTS_HEADER + '\n';
+    for (const k of Object.keys(shell)) {
+      const v = shell[k];
+      if (skipValue(v)) continue;
+      // History is saved section by section in records of its own; a
+      // placeholder keeps its place in the save's field order.
+      if (k === 'history') { yield line('s', [k], null); continue; }
+      if (!SPLIT[k] || !plainObject(v)) { yield line('s', [k], v); continue; }
+      yield line('s', [k], {});
+      for (const c of Object.keys(v)) {
+        const cv = v[c];
+        if (skipValue(cv)) continue;
+        const compact = k === 'world' && people[c] ? people[c]() : null;
+        if (!compact && (!plainObject(cv) || Object.keys(cv).length <= SAVE.BATCH)) { yield line('s', [k, c], cv); continue; }
+        if (!cv || typeof cv !== 'object') { yield line('s', [k, c], cv); continue; }
+        yield line('s', [k, c], {});
+        const ids = Object.keys(cv);
+        for (let i = 0; i < ids.length; i += SAVE.BATCH) {
+          const batch = {};
+          const end = Math.min(ids.length, i + SAVE.BATCH);
+          for (let j = i; j < end; j++) {
+            const x = cv[ids[j]];
+            if (skipValue(x)) continue;
+            batch[ids[j]] = compact ? compact(x) : x;
+          }
+          yield line('m', [k, c], batch);
+        }
+      }
+    }
+  }
+
+  // A pause for the screen every SLICE_MS of work (none when `fast`, or
+  // once the page is hidden, where timers are slowed).
+  // A message to ourselves comes back right after the screen's turn,
+  // without the ~4 ms browsers add to chained zero-delay timers.
+  const yieldNow = (function () {
+    if (typeof MessageChannel === 'undefined') return () => new Promise((r) => setTimeout(r, 0));
+    const ch = new MessageChannel();
+    const waiting = [];
+    ch.port1.onmessage = () => { const r = waiting.shift(); if (r) r(); };
+    return () => new Promise((r) => { waiting.push(r); ch.port2.postMessage(0); });
+  })();
+  function slicer(fast) {
+    let last = performance.now();
+    return async () => {
+      if (fast || isHidden() || performance.now() - last < SAVE.SLICE_MS) return;
+      await yieldNow();
+      last = performance.now();
+    };
+  }
+
+  // gzip what a generator of strings produces, piece by piece. `live()`
+  // false (the game moved on) stops it: the write is dropped.
+  async function gzipLines(gen, fast, live) {
+    const cs = new CompressionStream('gzip');
+    const out = new Response(cs.readable).arrayBuffer();
+    const w = cs.writable.getWriter();
+    const enc = new TextEncoder();
+    const tick = slicer(fast);
+    for (const piece of gen) {
+      await w.write(enc.encode(piece));
+      await tick();
+      if (live && !live()) {
+        w.abort().catch(() => {});
+        out.catch(() => {});
+        throw ABORT;
+      }
+    }
+    await w.close();
+    return out;
+  }
+
+  function setKey(o, k, v) {
+    if (k === '__proto__') Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+    else o[k] = v;
+  }
+  function applyLine(root, rec) {
+    const op = rec[0], path = rec[1], v = rec[2];
+    let o = root;
+    for (let i = 0; i < path.length - 1; i++) {
+      if (!o[path[i]] || typeof o[path[i]] !== 'object') setKey(o, path[i], {});
+      o = o[path[i]];
+    }
+    const k = path[path.length - 1];
+    if (op === 'm') {
+      if (!o[k] || typeof o[k] !== 'object') setKey(o, k, {});
+      const t = o[k];
+      // People arrive built (current-version saves), batch by batch.
+      const GS = window.XCD.engine.GameState;
+      const build = path.length === 2 && path[0] === 'world' && root.saveVersion === GS.SAVE_VERSION &&
+        GS.LOAD_PEOPLE && GS.LOAD_PEOPLE[k];
+      for (const id of Object.keys(v)) setKey(t, id, build ? build(v[id]) : v[id]);
+    } else {
+      setKey(o, k, v);
+    }
+  }
+
+  // Read a pieces save back: unzip as a stream, parse one line at a time.
+  async function readParts(buf, fast) {
+    const reader = new Blob([buf]).stream()
+      .pipeThrough(new DecompressionStream('gzip'))
+      .pipeThrough(new TextDecoderStream())
+      .getReader();
+    const root = {};
+    const tick = slicer(fast);
+    let rest = '';
+    let first = true;
+    const take = (text) => {
+      if (first) {
+        const h = JSON.parse(text);
+        if (!h || h.fmt !== 'xcd-parts') throw new Error('Not a pieces save');
+        first = false;
+        return;
+      }
+      applyLine(root, JSON.parse(text));
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      rest += value;
+      let nl = rest.indexOf('\n');
+      if (nl < 0) continue;
+      let start = 0;
+      while (nl >= 0) {
+        if (nl > start) take(rest.slice(start, nl));
+        start = nl + 1;
+        nl = rest.indexOf('\n', start);
+      }
+      rest = rest.slice(start);
+      await tick();
+    }
+    if (rest) take(rest);
+    if (first) throw new Error('Empty save');
+    return root;
+  }
+
+  /*
+   * A fingerprint of one history section: a hash over every value in it.
+   * Walking the section costs far less than packing, gzipping and writing
+   * it, so each save rewrites only the sections whose fingerprint changed.
+   */
+  function fingerprint(v) {
+    const P = 16777619;
+    let h = 0x811c9dc5 | 0;
+    let n = 0;
+    const stack = [v];
+    while (stack.length) {
+      const x = stack.pop();
+      n++;
+      if (x === null || x === undefined) { h = Math.imul(h ^ 7, P); continue; }
+      const t = typeof x;
+      if (t === 'function' || t === 'symbol') { h = Math.imul(h ^ 7, P); continue; } // null in arrays, like JSON
+      if (t === 'string') {
+        h = Math.imul(h ^ (x.length + 11), P);
+        for (let i = 0; i < x.length; i++) h = Math.imul(h ^ x.charCodeAt(i), P);
+        continue;
+      }
+      if (t === 'number') { h = Math.imul(h ^ (x | 0), P); h = Math.imul(h ^ ((x * 4096) | 0), P); continue; }
+      if (t === 'boolean') { h = Math.imul(h ^ (x ? 3 : 5), P); continue; }
+      if (t !== 'object') continue;
+      if (Array.isArray(x)) {
+        h = Math.imul(h ^ (x.length + 101), P);
+        for (let i = x.length - 1; i >= 0; i--) stack.push(x[i]);
+        continue;
+      }
+      // Like JSON: fields holding undefined or a function don't count.
+      const ks = Object.keys(x);
+      let m = 0;
+      for (let i = ks.length - 1; i >= 0; i--) {
+        const k = ks[i];
+        const y = x[k];
+        if (y === undefined || typeof y === 'function' || typeof y === 'symbol') continue;
+        m++;
+        h = Math.imul(h ^ (k.length + (k.charCodeAt(0) << 8)), P);
+        stack.push(y);
+      }
+      h = Math.imul(h ^ (m + 211), P);
+    }
+    return (h >>> 0).toString(36) + '.' + n;
+  }
+
+  // What each dynasty's stored history sections hold right now:
+  // dynastyId → Map(section → { fp, stamp, gz }). Filled by saves and loads;
+  // a section whose fingerprint matches is not written again.
+  const histCache = {};
+  let stampSeq = 0;
+  const newStamp = () => Date.now().toString(36) + '.' + (++stampSeq).toString(36);
+
   // A stored record's game data, plain or gzipped. A gzipped record's
   // top-level name wins (renaming a dynasty updates only the record).
   const hasData = (r) => !!(r && (r.data || r.dataGz));
-  async function recordData(r) {
+  // `out.hist` (pieces saves) receives the sections read: section → { stamp, gz }.
+  // `lenient` loads a save even if a history section is missing or from
+  // another write (the last resort when the backup won't load either).
+  async function recordData(r, db, opts) {
+    const o = opts || {};
     if (r.data) return r.data;
     if (!r.dataGz) return null;
-    const obj = JSON.parse(await gunzipText(r.dataGz));
+    let obj;
+    if (r.enc === ENC_PARTS) {
+      obj = await readParts(r.dataGz);
+      if (r.hist) {
+        const history = {};
+        for (const section of Object.keys(r.hist)) {
+          const hr = await getRecord(db, histRecordKey(r.slotId, section)).catch(() => null);
+          if (!hr || hr.stamp !== r.hist[section] || !hr.gz) {
+            if (o.lenient) continue;
+            throw new Error('History section out of step: ' + section);
+          }
+          const SC = window.XCD.engine.GameState.SaveCodec;
+          history[section] = SC.unpack(JSON.parse(await gunzipText(hr.gz)));
+          if (o.out) o.out[section] = { stamp: hr.stamp, fp: hr.fp, gz: hr.gz };
+        }
+        obj.history = history;
+      }
+    } else {
+      obj = JSON.parse(await gunzipText(r.dataGz));
+    }
     if (r.dynastyName) obj.dynastyName = r.dynastyName;
     return obj;
   }
@@ -242,62 +492,156 @@
   // without reading any record; legacy key shapes fall back to a full scan.
   async function keysForDynasty(db, dynId) {
     const keys = await getAllKeys(db);
-    const legacy = keys.some((k) => !isMetaKey(k) && !String(k).startsWith('dyn_'));
+    const canon = canonicalKey(dynId);
+    const histOf = (k) => isHistKey(k) && (k.startsWith(HIST_PREFIX + canon + ':') || k.startsWith(HIST_PREFIX + canon + BAK_SUFFIX + ':'));
+    const legacy = keys.some((k) => !isAuxKey(k) && !String(k).startsWith('dyn_'));
     if (!legacy) {
-      const canon = canonicalKey(dynId);
       const want = new Set([canon, canon + BAK_SUFFIX, META_PREFIX + canon, dynId, dynId + BAK_SUFFIX]);
-      return keys.filter((k) => want.has(k));
+      return keys.filter((k) => want.has(k) || histOf(k));
     }
     const all = await getAllRecords(db);
-    return all.filter((r) => belongsToDynasty(r, dynId) ||
-      (isMetaKey(r.slotId) && belongsToDynasty({ slotId: r.forSlot, dynastyId: r.dynastyId }, dynId)))
+    return all.filter((r) => histOf(r.slotId) || (!isHistKey(r.slotId) && (belongsToDynasty(r, dynId) ||
+      (isMetaKey(r.slotId) && belongsToDynasty({ slotId: r.forSlot, dynastyId: r.dynastyId }, dynId)))))
       .map((r) => r.slotId);
   }
 
   /*
-   * Write one record: the world is turned into JSON at once (a consistent
-   * snapshot), then gzipped in small pieces so the screen keeps drawing.
-   * Browsers without CompressionStream store the plain object as before.
+   * Write one save. With CompressionStream (Safari 16.4+, every current
+   * browser): the main record is streamed in pieces (bodyLines), and the
+   * history goes into one record per section, written only when the section
+   * changed since it was last stored. The main record lists the stamp of
+   * every section it goes with; all of it lands in one transaction, so the
+   * two can never get out of step. Without CompressionStream the plain
+   * object is stored as before.
    */
   async function writeRecord(gameState, type, opts) {
     const dynId = dynOf(gameState);
     const o = opts || {};
     const at = { year: gameState.year, week: gameState.week, at: Date.now() };
-    let record;
-    if (CAN_GZIP) {
-      record = buildRecord(gameState, type, { noData: true });
-      const json = JSON.stringify(gameState.toJSON());
-      record.enc = ENC_GZIP;
-      record.dataGz = await gzipText(json, !!o.fast);
-    } else {
-      record = buildRecord(gameState, type);
+    if (!CAN_GZIP) {
+      const record = buildRecord(gameState, type);
+      await withStore('readwrite', (store) => {
+        store.put(record);
+        store.put(buildMeta(record));
+        store.delete('auto_' + dynId);
+        store.delete('auto_' + dynId + BAK_SUFFIX);
+        store.delete(META_PREFIX + 'auto_' + dynId);
+      });
+      lastWrite[dynId] = at;
+      return record;
     }
+    const token = { stale: false, rev: gameState._rev };
+    inflight.set(dynId, token);
+    const live = () => !token.stale && gameState._rev === token.rev;
+    try {
+      return await writePieces(gameState, type, o, dynId, at, live);
+    } catch (e) {
+      if (e !== ABORT) throw e;
+      // Dropped: the game moved on mid-write. What's waiting gets written by
+      // the next save (due at once), or shortly if nothing else saves.
+      pending.set(dynId, gameState);
+      forceNext.add(dynId);
+      setTimeout(() => {
+        const g = pending.get(dynId);
+        if (g && !inflight.has(dynId)) SaveManager.autoSave(g).catch(() => { /* the next save retries */ });
+      }, 1500);
+      return null;
+    } finally {
+      if (inflight.get(dynId) === token) inflight.delete(dynId);
+    }
+  }
+
+  async function writePieces(gameState, type, o, dynId, at, live) {
+    const record = buildRecord(gameState, type, { noData: true });
+    const slot = record.slotId;
+    const SC = window.XCD.engine.GameState.SaveCodec;
+    const tick = slicer(!!o.fast);
+
+    // History: fingerprint every section now (the same moment as the rest
+    // of the save), then pack and gzip only the ones that changed.
+    const cache = histCache[dynId] || new Map();
+    const next = new Map();
+    const dirty = [];
+    const history = gameState.history;
+    if (history) {
+      // One section at a time: fingerprint it, and if it changed, pack it
+      // at once (the same moment), then gzip it. Anything that changes the
+      // game in a pause makes this write stale (see live).
+      for (const k of Object.keys(history)) {
+        if (skipValue(history[k])) continue;
+        const fp = fingerprint(history[k]);
+        const had = cache.get(k);
+        if (had && had.fp === fp) { next.set(k, had); await tick(); continue; }
+        let text = JSON.stringify(SC.pack(history[k]));
+        next.set(k, { fp, stamp: newStamp(), gz: null });
+        if (!live()) throw ABORT;
+        const gz = await gzipText(text, !!o.fast);
+        text = null;
+        next.get(k).gz = gz;
+        dirty.push(k);
+        await tick();
+        if (!live()) throw ABORT;
+      }
+      record.hist = {};
+      next.forEach((e, k) => { record.hist[k] = e.stamp; });
+    }
+    record.enc = ENC_PARTS;
+    record.dataGz = await gzipLines(bodyLines(gameState), !!o.fast, live);
+    if (!live()) throw ABORT;
+
+    const histRec = (slotId, k, e) => ({ slotId: histRecordKey(slotId, k), forSlot: slotId, dynastyId: dynId, section: k, stamp: e.stamp, fp: e.fp, gz: e.gz });
     await withStore('readwrite', (store) => {
       store.put(record);
       store.put(buildMeta(record));
+      dirty.forEach((k) => store.put(histRec(slot, k, next.get(k))));
+      // Sections the history no longer has.
+      cache.forEach((e, k) => { if (!next.has(k)) store.delete(histRecordKey(slot, k)); });
       // Retire the old separate autosave slot (and its backup) so a dynasty
       // never shows both an autosave and a main save again.
       store.delete('auto_' + dynId);
       store.delete('auto_' + dynId + BAK_SUFFIX);
       store.delete(META_PREFIX + 'auto_' + dynId);
     });
+    histCache[dynId] = next;
     lastWrite[dynId] = at;
-    // A rolling backup once per in-game year (fire-and-forget).
+    forceNext.delete(dynId);
+    // Nothing changed while this write ran (it would be stale), so it covers
+    // whatever an earlier dropped write left waiting.
+    if (pending.get(dynId) === gameState) pending.delete(dynId);
+    // A rolling backup once per in-game year (fire-and-forget), with its own
+    // copy of every history section.
     if (type === 'auto' && backupYears[dynId] !== gameState.year) {
       backupYears[dynId] = gameState.year;
-      const copy = Object.assign({}, record, { slotId: canonicalKey(dynId) + BAK_SUFFIX });
-      withStore('readwrite', (store) => store.put(copy)).catch(() => { /* best-effort */ });
+      const bak = slot + BAK_SUFFIX;
+      const copy = Object.assign({}, record, { slotId: bak });
+      withStore('readwrite', (store) => {
+        store.put(copy);
+        next.forEach((e, k) => store.put(histRec(bak, k, e)));
+      }).catch(() => { /* best-effort */ });
     }
     return record;
   }
 
   // Rebuild a game from a stored record. Loading counts as saved: the next
-  // autosave is paced from here.
-  async function loadGame(rec) {
-    const data = await recordData(rec);
+  // autosave is paced from here. A dynasty's own main record also tells the
+  // history cache what is stored, so the next save rewrites only what changes.
+  async function loadGame(rec, db, opts) {
+    const read = {};
+    const data = await recordData(rec, db, Object.assign({ out: read }, opts));
     if (!data) return null;
     const game = window.XCD.engine.GameState.fromJSON(data);
-    lastWrite[dynOf(game)] = { year: game.year, week: game.week, at: Date.now() };
+    const dynId = dynOf(game);
+    lastWrite[dynId] = { year: game.year, week: game.week, at: Date.now() };
+    const cache = new Map();
+    if (rec.enc === ENC_PARTS && rec.slotId === canonicalKey(dynId) && game.history) {
+      // The fingerprint stored with each section (no walk over the history
+      // on load). If loading changed a section, the next save sees a
+      // different fingerprint and rewrites it.
+      Object.keys(read).forEach((k) => {
+        if (game.history[k] !== undefined) cache.set(k, { fp: read[k].fp || fingerprint(game.history[k]), stamp: read[k].stamp, gz: read[k].gz });
+      });
+    }
+    histCache[dynId] = cache;
     return game;
   }
 
@@ -312,6 +656,7 @@
 
   // Is an autosave due now, or can it wait for the next one?
   function autosaveDue(gameState) {
+    if (forceNext.has(dynOf(gameState))) return true;    // a dropped write
     const lw = lastWrite[dynOf(gameState)];
     if (!lw) return true;                                    // never saved this session
     if (gameState.year !== lw.year) return true;             // a new season (rollover)
@@ -327,7 +672,10 @@
      * slot so exactly one record remains going forward.
      */
     async save(gameState, type, opts) {
-      pending.delete(dynOf(gameState)); // this write covers anything waiting
+      const dynId = dynOf(gameState);
+      pending.delete(dynId); // this write covers anything waiting
+      const cur = inflight.get(dynId);
+      if (cur) cur.stale = true; // a write under way is now out of date
       return enqueue(() => writeRecord(gameState, type || 'manual', opts));
     },
 
@@ -346,6 +694,9 @@
     async autoSave(gameState, opts) {
       const o = opts || {};
       pending.set(dynOf(gameState), gameState);
+      // Something changed: a write under way no longer matches the game.
+      const cur = inflight.get(dynOf(gameState));
+      if (cur) { cur.stale = true; forceNext.add(dynOf(gameState)); }
       if (!o.force && !autosaveDue(gameState)) return null;
       return this.save(gameState, 'auto', o);
     },
@@ -361,6 +712,9 @@
     },
 
     hasUnsaved() { return pending.size > 0; },
+
+    // Resolves once no save is queued or being written.
+    idle() { return queue; },
     SETTINGS: SAVE,
 
     /*
@@ -374,20 +728,22 @@
       try {
         const bases = [canonicalKey(dynId), 'auto_' + dynId, dynId];
         for (const base of bases) {
-          let rec = await getRecord(db, base).catch(() => null);
-          let game = rec && hasData(rec) ? await loadGame(rec).catch(() => null) : null;
+          const rec = await getRecord(db, base).catch(() => null);
+          let game = rec && hasData(rec) ? await loadGame(rec, db).catch(() => null) : null;
           if (!game) {
-            rec = await getRecord(db, base + BAK_SUFFIX).catch(() => null);
-            game = rec && hasData(rec) ? await loadGame(rec).catch(() => null) : null;
+            const bak = await getRecord(db, base + BAK_SUFFIX).catch(() => null);
+            game = bak && hasData(bak) ? await loadGame(bak, db).catch(() => null) : null;
           }
+          // Last resort: the main save with whatever history it can find.
+          if (!game && rec && rec.enc === ENC_PARTS) game = await loadGame(rec, db, { lenient: true }).catch(() => null);
           if (game) return game;
         }
         // Last resort: newest non-backup record that belongs to this dynasty.
         const all = await getAllRecords(db);
         const match = all
-          .filter((r) => !r.slotId.endsWith(BAK_SUFFIX) && hasData(r) && belongsToDynasty(r, dynId))
+          .filter((r) => !isAuxKey(r.slotId) && !r.slotId.endsWith(BAK_SUFFIX) && hasData(r) && belongsToDynasty(r, dynId))
           .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
-        if (match) return loadGame(match);
+        if (match) return loadGame(match, db, { lenient: true });
         return null;
       } finally {
         db.close();
@@ -405,7 +761,7 @@
         // Fast path: every save already has its index record — list from the
         // index alone, without reading a single world.
         const keys = await getAllKeys(db);
-        const primaries = keys.filter((k) => !isMetaKey(k) && !String(k).endsWith(BAK_SUFFIX));
+        const primaries = keys.filter((k) => !isAuxKey(k) && !String(k).endsWith(BAK_SUFFIX));
         const metas = await getMetaRecords(db);
         const metaFor = {};
         metas.forEach((m) => { metaFor[m.forSlot] = m; });
@@ -419,7 +775,7 @@
         const all = await getAllRecords(db);
         const groups = {};
         all.forEach((r) => {
-          if (isMetaKey(r.slotId)) return;          // index records
+          if (isAuxKey(r.slotId)) return;           // index + history records
           if (r.slotId.endsWith(BAK_SUFFIX)) return; // backups are silent
           const dynId = recordDynId(r);
           (groups[dynId] = groups[dynId] || []).push(r);
@@ -487,6 +843,9 @@
         db.close();
       }
       await withStore('readwrite', (store) => { keys.forEach((k) => store.delete(k)); });
+      delete histCache[dynId];
+      delete lastWrite[dynId];
+      delete backupYears[dynId];
       return keys.length;
     },
 
@@ -498,7 +857,7 @@
       const db = await openDB();
       let matches;
       try {
-        const keys = await keysForDynasty(db, dynId);
+        const keys = (await keysForDynasty(db, dynId)).filter((k) => !isHistKey(k));
         matches = (await Promise.all(keys.map((k) => getRecord(db, k).catch(() => null)))).filter(Boolean);
       } finally {
         db.close();
