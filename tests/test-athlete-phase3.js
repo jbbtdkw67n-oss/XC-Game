@@ -18,7 +18,7 @@
 //   - Grades, ineligibility and the Top 7 call reach the Inbox; the state
 //     survives a save round-trip; the My Runner hub drives it all
 const { chromium } = require('playwright');
-const { wireErrors, launchOpts, pinRandom, settlePopups } = require('./helpers');
+const { wireErrors, launchOpts, pinRandom, settlePopups, settleAdvance } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -267,7 +267,7 @@ async function run() {
   ok(ui.preset === 'grind' && ui.b.social === 5 && ui.b.academics + ui.b.running + ui.b.social === 100, 'a preset sets the week: ' + JSON.stringify(ui.b));
   ok(await page.$$eval('.ac-preset', (els) => els.length === 5 && els.every((e) => /\d+ h/.test(e.textContent) && /Dev \d+%/.test(e.textContent))), 'every preset shows its hours and effects');
   ok(ui.t.choice === 'own' && ui.t.focus === 'hills' && ui.r === 'aggressive', 'training and race choices stick: ' + JSON.stringify(ui));
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   // Close any pop-up the week brought (they open on timers, one after another).
   await settlePopups(page);
   if (await page.evaluate(() => window.XCD.ui.state.currentScreen) !== 'athlete') await page.evaluate(() => window.XCD.ui.navigate('athlete'));

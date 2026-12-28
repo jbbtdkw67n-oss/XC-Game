@@ -18,7 +18,7 @@
 
     container.innerHTML = `
       <div class="screen-header">
-        ${UI.screenTitle('Save / Load', 'Autosaves every week')}
+        ${UI.screenTitle('Save / Load', 'Autosaves every few weeks, each new season, and when you leave')}
         <div class="actions">
           <button class="btn primary" id="btn-save-now">💾 Save Game</button>
           <button class="btn" id="btn-export">📤 Export JSON</button>
@@ -46,12 +46,12 @@
       <div class="card">
         ${slots.length ? `
           <div class="table-wrap"><table class="data">
-            <thead><tr><th class="col-grow">Dynasty</th><th>School</th><th class="hide-mobile">Coach</th><th class="num hide-mobile">Team Wins</th><th>Season</th><th class="hide-mobile">Last Saved</th><th class="col-actions"></th></tr></thead>
+            <thead><tr><th class="col-grow">Dynasty</th><th class="hide-mobile">School</th><th class="hide-mobile">Coach</th><th class="num hide-mobile">Team Wins</th><th>Season</th><th class="hide-mobile">Last Saved</th><th class="col-actions"></th></tr></thead>
             <tbody>
               ${slots.map((s) => `
                 <tr>
-                  <td class="col-grow"><strong>${Utils.escapeHtml(s.dynastyName)}</strong>${(game && s.dynastyId === game.dynastyId) ? ' <span style="color:var(--accent);font-size:11px;">(current)</span>' : ''}</td>
-                  <td>${Utils.escapeHtml(s.schoolName)}</td>
+                  <td class="col-grow"><strong>${Utils.escapeHtml(s.dynastyName)}</strong>${(game && s.dynastyId === game.dynastyId) ? ' <span style="color:var(--accent);font-size:11px;">(current)</span>' : ''}<div class="mobile-only cell-sub" style="color:var(--text-dim); font-size:12px; margin-top:2px;">${Utils.escapeHtml(s.schoolName)}</div></td>
+                  <td class="hide-mobile">${Utils.escapeHtml(s.schoolName)}</td>
                   <td class="hide-mobile">${Utils.escapeHtml(s.coachName)}</td>
                   <td class="num hide-mobile">${s.teamWins != null ? s.teamWins : '—'}</td>
                   <td>Wk ${s.week}, ${s.year}</td>
@@ -143,12 +143,21 @@
         const dynId = btn.dataset.del;
         const current = slots.find((s) => s.dynastyId === dynId);
         const label = (current && current.dynastyName) || 'this dynasty';
-        if (!window.confirm(`Delete “${label}”? This cannot be undone.`)) return;
+        const isCurrent = !!(game && dynId === game.dynastyId);
+        if (!window.confirm(isCurrent
+          ? `Delete “${label}”? This is the dynasty you're playing — you'll return to the main menu. This cannot be undone.`
+          : `Delete “${label}”? This cannot be undone.`)) return;
         try {
-          await SaveManager().deleteDynasty(dynId);
+          await SaveManager().deleteDynasty(dynId, isCurrent ? game : null);
           UI.toast('Dynasty deleted.');
         } catch (err) {
           UI.toast('Delete failed: ' + err.message, 'error');
+        }
+        if (isCurrent) {
+          // Nothing left to play or save: back to the main menu.
+          UI.state.game = null;
+          UI.renderShell();
+          return;
         }
         render(container);
       });

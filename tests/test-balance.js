@@ -140,24 +140,46 @@ async function run() {
   });
 
   // ---- 5) Pack running really runs as a pack: a tighter 1-5 spread ----
+  // Paired: every team runs the same races twice, once under each strategy
+  // (the same random draws both times), so the comparison is the strategy
+  // alone. Splitting the world's teams into two groups instead compares
+  // different teams, whose natural spreads differ by more than the effect.
   const pack = await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
+    const R = window.XCD.engine.Races;
+    const RNG = window.XCD.core.SeededRNG;
     const weeks = window.XCD.data.CALENDAR;
     let guard = 0;
     while (guard++ < 12 && !(g.season.byWeek[g.week] || []).length) g.advanceWeek();
+    const coaches = Object.values(g.world.schools).map((s) => g.getCoach(s.coachId)).filter(Boolean);
+    const saved = coaches.map((c) => c.racePhilosophy);
     const spreads = { pack: [], aggressive: [] };
-    for (let round = 0; round < 6 && g.week < weeks.CONFERENCE_WEEK; round++) {
-      const coaches = Object.values(g.world.schools).map((s) => g.getCoach(s.coachId)).filter(Boolean);
-      coaches.forEach((c, i) => { c.racePhilosophy = i % 2 ? 'pack' : 'aggressive'; });
-      const philo = {}; Object.values(g.world.schools).forEach((s) => { const c = g.getCoach(s.coachId); philo[s.id] = c && c.racePhilosophy; });
+    for (let round = 0; round < 3 && g.week < weeks.CONFERENCE_WEEK; round++) {
       const ids = (g.season.byWeek[g.week] || []).slice();
+      const run = (philo) => {
+        coaches.forEach((c) => { c.racePhilosophy = philo; });
+        const out = {};
+        ids.forEach((id, mi) => {
+          const m = g.season.meets[id];
+          if (!m || m.type !== 'invite') return;
+          ['M', 'W'].forEach((gd, gi) => {
+            const res = R.simulateRace(g, m, gd, new RNG(7919 * (round + 1) + mi * 31 + gi), false);
+            const by = {};
+            res.finishers.forEach((f) => { (by[f.schoolId] = by[f.schoolId] || []).push(f.time); });
+            Object.entries(by).forEach(([sid, ts]) => { if (ts.length >= 5) out[id + '|' + gd + '|' + sid] = ts[4] - ts[0]; });
+          });
+        });
+        return out;
+      };
+      const P = run('pack');
+      const A = run('aggressive');
+      Object.keys(P).forEach((k) => { if (A[k] != null) { spreads.pack.push(P[k]); spreads.aggressive.push(A[k]); } });
+      coaches.forEach((c, i) => { c.racePhilosophy = saved[i]; });
       g.advanceWeek();
-      ids.forEach((id) => { const m = g.season.meets[id]; ['M', 'W'].forEach((gd) => {
-        const res = m && m.results && m.results[gd]; if (!res) return;
-        const by = {}; res.finishers.forEach((f) => { (by[f.schoolId] = by[f.schoolId] || []).push(f.time); });
-        Object.entries(by).forEach(([sid, ts]) => { if (ts.length >= 5 && spreads[philo[sid]]) spreads[philo[sid]].push(ts[4] - ts[0]); });
-      }); });
+      guard = 0;
+      while (guard++ < 6 && !(g.season.byWeek[g.week] || []).length && g.week < weeks.CONFERENCE_WEEK) g.advanceWeek();
     }
+    coaches.forEach((c, i) => { c.racePhilosophy = saved[i]; });
     const avg = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
     return { n: spreads.pack.length, pack: avg(spreads.pack), aggressive: avg(spreads.aggressive) };
   });

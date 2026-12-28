@@ -170,7 +170,7 @@
       const athlete = game.isAthlete && game.isAthlete();
       const AR = window.XCD.engine.AthleteRaces;
       const myMeet = athlete && AR ? AR.meetThisWeek(game) : null;
-      game.advanceWeek();
+      await UI.advanceOneWeek(game);
       result.weeks += 1;
       const meet = athlete ? myMeet : game.lastPlayerMeetId && game.season && game.season.meets[game.lastPlayerMeetId];
       raced = !!(meet && meet.week === wk && (athlete ? UI.athleteMeetRan(game, meet) : meet.results.M));

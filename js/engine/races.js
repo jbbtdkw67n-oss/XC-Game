@@ -2258,7 +2258,15 @@
   /* ================================================================ *
    * Weekly driver
    * ================================================================ */
+  // The week's races as a generator that pauses after each meet, so the UI
+  // can run a week in slices (GameState.advanceWeekAsync). processWeek runs
+  // the same steps straight through — identical results either way.
   function processWeek(gameState, rng) {
+    const it = processWeekSteps(gameState, rng);
+    while (!it.next().done) { /* run every step */ }
+  }
+
+  function* processWeekSteps(gameState, rng) {
     const season = gameState.season;
     if (!season || season.year !== gameState.year) return;
     const week = gameState.week;
@@ -2268,9 +2276,10 @@
     const meetIds = season.byWeek[week];
     if (!meetIds || !meetIds.length) return;
 
-    meetIds.forEach((meetId) => {
+    for (const meetId of meetIds) {
+      yield;
       const meet = season.meets[meetId];
-      if (!meet) return;
+      if (!meet) continue;
       const isPlayerMeet = meet.schoolIds.includes(gameState.playerSchoolId) ||
         (meet.type === 'national' &&
           (season.nationalsFieldIds.M?.includes(gameState.playerSchoolId) ||
@@ -2337,7 +2346,8 @@
           }
         });
       }
-    });
+    }
+    yield;
 
     // Upset headlines from around the country
     meetIds.slice(0, 4).forEach((meetId) => {
@@ -2409,6 +2419,7 @@
     RACE_LOG,
     newSeason,
     processWeek,
+    processWeekSteps,
     postWeekHousekeeping,
     simulateRace,
     scoreRace,

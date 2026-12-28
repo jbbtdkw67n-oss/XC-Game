@@ -147,7 +147,7 @@
       if (o.beforeWeek) o.beforeWeek(game);
       const mark = window.XCD.engine.Events.mark(game);
       const yearBefore = game.year;
-      game.advanceWeek();
+      yield ADVANCE; // the driver runs the week (all at once, or in slices)
       weeks += 1;
       const fired = window.XCD.engine.Events.since(game, mark).filter(stops);
       if (fired.length) {
@@ -164,10 +164,16 @@
     return { weeks, reason: reachedNow() ? 'target' : 'maxWeeks', events: seen };
   }
 
+  // What `steps` yields when the driver should run one week.
+  const ADVANCE = { advance: true };
+
   Sim.advanceUntil = function (game, target, opts) {
     const it = steps(game, target, opts);
     let r = it.next();
-    while (!r.done) r = it.next();
+    while (!r.done) {
+      if (r.value === ADVANCE) game.advanceWeek();
+      r = it.next();
+    }
     return r.value;
   };
 
@@ -184,6 +190,13 @@
     const it = steps(game, target, o);
     let r = it.next();
     while (!r.done) {
+      if (r.value === ADVANCE) {
+        // Each week runs in time slices too, so even one long week (the
+        // year rollover) never freezes the screen.
+        if (game.advanceWeekAsync) await game.advanceWeekAsync(); else game.advanceWeek();
+        r = it.next();
+        continue;
+      }
       if (o.onWeek) o.onWeek(r.value);
       const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
       if (!hidden) await new Promise((res) => setTimeout(res, 0));

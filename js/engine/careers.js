@@ -1580,6 +1580,8 @@
     };
     gameState.training.M = D.DEFAULT_WEEK_PLAN.slice();
     gameState.training.W = D.DEFAULT_WEEK_PLAN.slice();
+    // A new program starts on plans that follow the calendar (until edited).
+    window.XCD.engine.Training.startAutoPlans(gameState);
     gameState.training.overrides = {};
     gameState.training.mileage = { M: D.MILEAGE.DEFAULT.M, W: D.MILEAGE.DEFAULT.W };
     gameState.training.mileageOverrides = {};

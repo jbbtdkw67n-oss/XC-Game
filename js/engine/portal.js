@@ -1022,6 +1022,10 @@
   }
 
   function aiPortalOffers(gameState, rng) {
+    return drain(aiPortalOffersSteps(gameState, rng));
+  }
+
+  function* aiPortalOffersSteps(gameState, rng) {
     const portal = gameState.portal;
     if (!portal || !portal.open) return;
 
@@ -1031,10 +1035,11 @@
     const weeksLeft = Math.max(1, (summer ? SUMMER_FINAL_WEEK : DECISION_WEEK) - week + 1);
     const divRank = (d) => (d === 'DI' ? 3 : d === 'DII' ? 2 : 1);
 
-    portal.entries.forEach((entry) => {
-      if (entry.destination) return;
+    for (const entry of portal.entries) {
+      yield;
+      if (entry.destination) continue;
       const a = gameState.getAthlete(entry.athleteId);
-      if (!a) return;
+      if (!a) continue;
 
       const quality = a.currentOverall * 0.7 + a.potential * 0.3;
       if (entry.suitorCap === undefined) {
@@ -1046,7 +1051,7 @@
         if (quality < 52 && rng.bool(0.4)) entry.suitorCap = 0;
       }
       const cap = entry.suitorCap;
-      if (entry.offers.length >= cap) return;
+      if (entry.offers.length >= cap) continue;
       // Offers roll in across the window rather than landing all at once, but
       // the bigger bidding wars (Update 16) need a higher weekly throughput to
       // actually materialize before the deadline — so the per-week cap scales
@@ -1071,7 +1076,7 @@
         if (movingUp && divRank(prof.school.division || 'DI') > divRank(fromSchool.division || 'DI')) s += 10;
         scored.push({ prof, s });
       }
-      if (!scored.length) return;
+      if (!scored.length) continue;
       // Sorting is stable, so sorting only the schools that clear the bar
       // gives the same order as sorting the whole market and filtering
       // (~700 schools down to a handful): same picks, a fraction of the work.
@@ -1093,7 +1098,7 @@
         // could add uncontested. Occasionally a low-key suitor still bites.
         pool = rng.bool(0.35) ? scored.sort(bySc).slice(0, 1) : [];
       }
-      if (!pool.length) return;
+      if (!pool.length) continue;
       for (let i = 0; i < additions && pool.length; i++) {
         const pick = rng.weightedChoice(pool, (c) => Math.max(1, c.s - bar + 8));
         pool.splice(pool.indexOf(pick), 1);
@@ -1103,7 +1108,7 @@
         entry.cpuPoints = entry.cpuPoints || {};
         entry.cpuPoints[pick.prof.school.id] = cpuTransferPoints(gameState, pick.prof.school, a, entry, rng);
       }
-    });
+    }
   }
 
   /*
@@ -1176,7 +1181,8 @@
       gameState.logNews(`✅ TRANSFER COMMIT: ${a.fullName} (${a.currentOverall} OVR) is coming to ${to.name} from ${fromSchool?.name}${moveNote}${locked ? ' — your points locked it in' : ''}!`);
     } else if (a.currentOverall >= 72 || entry.fromSchoolId === gameState.playerSchoolId ||
                entry.offers.includes(gameState.playerSchoolId) || crossDiv) {
-      gameState.logNews(`Transfer: ${a.fullName} picks ${to.name}${moveNote} over ${entry.offers.length - 1} other offer${entry.offers.length > 2 ? 's' : ''}.`);
+      const others = Math.max(0, entry.offers.length - 1);
+      gameState.logNews(`Transfer: ${a.fullName} picks ${to.name}${moveNote}${others ? ` over ${others} other offer${others > 1 ? 's' : ''}` : ''}.`);
     }
   }
 
@@ -1295,6 +1301,7 @@
     if (!hasRoom(to, a)) { entry.destination = null; entry.decidedWeek = null; return false; }
     to[key].push(a.id);
     a.schoolId = to.id;
+    releaseSurplusWalkOns(gameState, to, key, a.id); // a real arrival takes a surplus walk-on's spot
     a.morale = 72;
     a.coachRelationship = 55;
     a.teamRelationship = 50;
@@ -1324,15 +1331,20 @@
   }
 
   function resolveSummerDecisions(gameState, rng, final) {
+    return drain(resolveSummerDecisionsSteps(gameState, rng, final));
+  }
+
+  function* resolveSummerDecisionsSteps(gameState, rng, final) {
     const portal = gameState.portal;
     if (!portal || !portal.summer || !portal.open) return;
     let moved = 0;
 
-    portal.entries.forEach((entry) => {
-      if (entry.destination || !entry.offers.length) return;
+    for (const entry of portal.entries) {
+      yield;
+      if (entry.destination || !entry.offers.length) continue;
       const a = gameState.getAthlete(entry.athleteId);
       const fromSchool = gameState.getSchool(entry.fromSchoolId);
-      if (!a) return;
+      if (!a) continue;
 
       // A DII/DIII player's summer pursuits run on transfer points too
       // (Update 15): locked cuts commit immediately, the rest resolve by
@@ -1343,16 +1355,16 @@
         if (entry.destination && entry.destination !== before) {
           if (applySummerMove(gameState, entry, rng)) moved++;
         }
-        return;
+        continue;
       }
 
       // Rolling commitments across the window; everyone decides at the end.
-      if (!final && !rng.bool(0.3)) return;
+      if (!final && !rng.bool(0.3)) continue;
       // Only suitors that still have room under their roster limit — offers
       // went out before others committed, so a squad may have filled since.
       const ranked = rankedOffers(gameState, entry, a, fromSchool).filter((o) => hasRoom(gameState.getSchool(o.sid), a));
-      if (!ranked.length) return; // the close of the window places them
-      if (!final && ranked[0].appeal < 45) return;
+      if (!ranked.length) continue; // the close of the window places them
+      if (!final && ranked[0].appeal < 45) continue;
       const choice = chooseSuitor(gameState, ranked, rng, 3);
       entry.destination = choice.sid;
       entry.decidedWeek = gameState.week;
@@ -1365,13 +1377,17 @@
           gameState.logNews(`Summer window: ${a.fullName} (cut by ${fromSchool?.name}) lands at ${to.name} (${to.division}).`);
         }
       }
-    });
+    }
 
-    if (final) closeSummerWindow(gameState, rng);
+    if (final) yield* closeSummerWindowSteps(gameState, rng);
     return moved;
   }
 
   function closeSummerWindow(gameState, rng) {
+    return drain(closeSummerWindowSteps(gameState, rng));
+  }
+
+  function* closeSummerWindowSteps(gameState, rng) {
     const portal = gameState.portal;
     if (!portal || !portal.summer) return;
     let placed = 0;
@@ -1380,14 +1396,15 @@
     // room and fit (DI is full post-trim, so this is DII/DIII by
     // construction) — cut athletes continue their careers, they don't
     // vanish. A few walk away from the sport, as some always did.
-    portal.entries.forEach((entry) => {
-      if (entry.destination) { placed++; return; }
+    for (const entry of portal.entries) {
+      yield;
+      if (entry.destination) { placed++; continue; }
       const a = gameState.getAthlete(entry.athleteId);
-      if (!a) return;
+      if (!a) continue;
       const to = placeCutAthlete(gameState, a, gameState.getSchool(entry.fromSchoolId), rng);
       if (to) { entry.destination = to.id; placed++; }
       else walkedAway++;
-    });
+    }
     gameState.history.summerPortals = gameState.history.summerPortals || {};
     gameState.history.summerPortals[portal.year] = {
       entries: portal.entries.length, placed, walkedAway
@@ -1527,6 +1544,7 @@
     const to = rng.weightedChoice(ranked, (o) => Math.pow(Math.max(o.appeal, 5), 2)).s;
     to[key].push(a.id);
     a.schoolId = to.id;
+    releaseSurplusWalkOns(gameState, to, key, a.id); // a real arrival takes a surplus walk-on's spot
     a.morale = 68;
     a.coachRelationship = 55;
     a.teamRelationship = 50;
@@ -1589,6 +1607,13 @@
    */
   function trimRosters(gameState, rng) {
     const cuts = [];
+    // Surplus walk-ons step away first: walk-ons exist to fill a squad to
+    // 14, so above that a walk-on outside the squad's top 10 gives up the
+    // spot — rather than being cut onto the summer market, where other
+    // programs would only take them on as dead weight.
+    Object.values(gameState.world.schools).forEach((school) => {
+      ['rosterM', 'rosterW'].forEach((key) => releaseSurplusWalkOns(gameState, school, key));
+    });
     Object.values(gameState.world.schools).forEach((school) => {
       const playerRuns = school.id === gameState.playerSchoolId &&
         !(gameState.isAssistant && gameState.isAssistant());
@@ -1608,24 +1633,110 @@
         }
       });
     });
-    if (cuts.length) openSummerWindow(gameState, cuts);
+    // Division I squads short of 14 claim the best-fitting scholarship
+    // runners other DI programs just cut, before rollover fills the gap with
+    // walk-ons — a released DI runner beats a fresh walk-on. Everyone else
+    // goes on to the DII/DIII summer window as before.
+    const left = backfillDIFromCuts(gameState, cuts);
+    if (left.length) openSummerWindow(gameState, left);
     return cuts.length;
   }
+
+  // DI squads under 14 take the best-fitting DI scholarship cuts (never a
+  // walk-on cut, never into a program the player runs). Returns the cuts
+  // still unplaced.
+  function backfillDIFromCuts(gameState, cuts) {
+    let pool = cuts.filter((c) => !c.athlete.isWalkOn && (c.from.division || 'DI') === 'DI');
+    if (!pool.length) return cuts;
+    const placed = new Set();
+    const assistant = gameState.isAssistant && gameState.isAssistant();
+    Object.values(gameState.world.schools).forEach((school) => {
+      if ((school.division || 'DI') !== 'DI') return;
+      if (school.id === gameState.playerSchoolId && !assistant) return;
+      ['rosterM', 'rosterW'].forEach((key) => {
+        const gender = key === 'rosterM' ? 'M' : 'W';
+        while (school[key].length < WALKON_FLOOR && pool.length) {
+          // A program takes runners near its own level (the same band
+          // recruiting works in), never its own cuts back.
+          const level = 30 + (school.prestige || 50) * 0.55;
+          const fit = pool.filter((c) => c.athlete.gender === gender && c.from.id !== school.id &&
+            Math.abs(level - c.athlete.currentOverall) <= 30);
+          if (!fit.length) break;
+          const pick = fit.sort((x, y) => keepScore(y.athlete) - keepScore(x.athlete))[0];
+          pool = pool.filter((c) => c !== pick);
+          placed.add(pick);
+          const a = pick.athlete;
+          school[key].push(a.id);
+          a.schoolId = school.id;
+          a.morale = 68;
+          a.coachRelationship = 55;
+          a.teamRelationship = 50;
+          const head = gameState.getCoach(school.coachId);
+          if (head) { a.coachBondId = head.id; a.coachRapport = window.XCD.engine.Followers.rapport(a, head); }
+          window.XCD.engine.Followers.recordTransfer(gameState, a, pick.from, school, { cut: true });
+          a.transferGraceYear = gameState.year;
+        }
+      });
+    });
+    return cuts.filter((c) => !placed.has(c));
+  }
+
+  const WALKON_FLOOR = 14;     // walk-ons only ever fill a squad up to this
+  const WALKON_KEEP_TOP = 10;  // a walk-on in the top 10 has earned the spot
+
+  // Release walk-ons ranked outside the squad's top 10 while the squad is
+  // above 14. They step away from the sport (recorded as alumni). CPU
+  // programs only — the player's roster is the player's call — and never
+  // the athlete just arriving (`keepId`).
+  function releaseSurplusWalkOns(gameState, school, key, keepId) {
+    if (!school) return 0;
+    if (school.id === gameState.playerSchoolId && !(gameState.isAssistant && gameState.isAssistant())) return 0;
+    let released = 0;
+    while (school[key].length > WALKON_FLOOR) {
+      const ranked = school[key].map((id) => gameState.world.athletes[id]).filter(Boolean)
+        .sort((x, y) => keepScore(y) - keepScore(x));
+      const out = ranked.slice(WALKON_KEEP_TOP).filter((x) => x.isWalkOn && !x.isPlayerAthlete && x.id !== keepId)
+        .sort((x, y) => keepScore(x) - keepScore(y))[0];
+      if (!out) break;
+      school[key] = school[key].filter((id) => id !== out.id);
+      window.XCD.engine.Legacy.recordAlumni(gameState, out);
+      out.schoolId = null;
+      out.health = 'Graduated';
+      delete gameState.world.athletes[out.id];
+      released++;
+    }
+    return released;
+  }
+
 
   /* ================================================================ *
    * Weekly driver (called after the week increments)
    * ================================================================ */
+  // Run a step generator to the end; its return value comes back.
+  function drain(it) {
+    let r = it.next();
+    while (!r.done) r = it.next();
+    return r.value;
+  }
+
+  // The portal's week, pausing between athletes in the heavy summer-window
+  // passes so the UI can run it in slices (GameState.advanceWeekAsync).
+  // processWeek runs the same steps straight through — identical results.
   function processWeek(gameState, rng) {
+    drain(processWeekSteps(gameState, rng));
+  }
+
+  function* processWeekSteps(gameState, rng) {
     const week = gameState.week;
 
     // The summer window (Update 11): DII/DIII pursue Division I roster cuts
     // across Summer Training, everything resolved before the racing starts.
     if (gameState.portal && gameState.portal.summer) {
       if (week <= SUMMER_FINAL_WEEK) {
-        aiPortalOffers(gameState, rng);
-        resolveSummerDecisions(gameState, rng, week === SUMMER_FINAL_WEEK);
+        yield* aiPortalOffersSteps(gameState, rng);
+        yield* resolveSummerDecisionsSteps(gameState, rng, week === SUMMER_FINAL_WEEK);
       } else {
-        closeSummerWindow(gameState, rng); // safety net — never lose an athlete
+        yield* closeSummerWindowSteps(gameState, rng); // safety net — never lose an athlete
       }
       return; // summer weeks never overlap the fall portal
     }
@@ -1667,6 +1778,7 @@
 
   window.XCD.engine.Portal = {
     processWeek,
+    processWeekSteps,
     seasonFreshStart,
     resetPlayerPortal,
     playerOffer,

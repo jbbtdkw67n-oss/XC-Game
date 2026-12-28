@@ -10,7 +10,7 @@
 //     cut athletes move on through the portal, CPU programs self-trim
 //   - assistants are never gated; the checklist resets every rollover
 const { chromium } = require('playwright');
-const { newDynasty, wireErrors, launchOpts } = require('./helpers');
+const { newDynasty, wireErrors, launchOpts, settleAdvance } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -27,7 +27,7 @@ async function run() {
     const g = window.XCD.ui.state.game;
     g.weeklyFlow = { trainingConfirmed: true, recruitingDone: true };
   });
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await page.waitForTimeout(150);
   const gate = await page.evaluate(() => ({
     week: window.XCD.ui.state.game.week,
@@ -106,7 +106,7 @@ async function run() {
   await page.waitForSelector('#w1-confirm');
   await page.click('#w1-confirm');
   await page.evaluate(() => { window.XCD.ui.state.game.weeklyFlow = { trainingConfirmed: true, recruitingDone: true }; });
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await page.waitForTimeout(250);
   const advanced = await page.evaluate(() => window.XCD.ui.state.game.week);
   ok(advanced === 2, 'completing the checklist must unlock Week 2: week=' + advanced);

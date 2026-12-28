@@ -235,6 +235,7 @@
             </button>
           </div>
         </div>
+ ${TE().planIsAuto(game, activeGender) ? `<div class="soft-note" style="margin:8px 0 0; font-size:12.5px; color:var(--text-dim);">📅 This plan follows the calendar (the Ideal plan for each phase) until you change a day.</div>` : ''}
         <div id="phase-banner" style="margin:8px 0 0; padding:8px 12px; background:var(--bg-tile, rgba(128,128,128,0.08)); border-radius:8px; font-size:13px; border-left:3px solid var(--warning);"></div>
         ${raceThisWeek ? `<div style="margin:8px 0 0; padding:8px 12px; background:var(--accent-soft); border-radius:8px; font-size:13px;">
           🏁 RACE WEEK — your runners race this week. This week's plan takes effect after the race, so a taper now peaks the squad for NEXT week.
@@ -572,6 +573,7 @@
       sel.addEventListener('change', () => {
         const i = Number(sel.dataset.day);
         game.training[activeGender][i] = sel.value;
+        TE().setPlanAuto(game, activeGender, false); // the coach took the plan over
         sel.classList.toggle('hard', !!D.WORKOUTS[sel.value].hard);
         sel.classList.toggle('easy', !D.WORKOUTS[sel.value].hard);
         const hint = container.querySelector(`#hint-${i}`);
@@ -597,13 +599,15 @@
 
     container.querySelector('#btn-balanced').addEventListener('click', () => {
       game.training[activeGender] = TE().idealPlanForPhase(game);
+      TE().setPlanAuto(game, activeGender, true); // follows the calendar again
       render(container);
       const phase = D.trainingPhaseForWeek(game.week);
-      UI.toast(`Ideal training generated for the ${phase.label}. Customize any day you like.`);
+      UI.toast(`Ideal training generated for the ${phase.label}. It updates with each phase until you change a day.`);
     });
     container.querySelector('#btn-copy-plan').addEventListener('click', () => {
       const other = activeGender === 'M' ? 'W' : 'M';
       game.training[other] = game.training[activeGender].slice();
+      TE().setPlanAuto(game, other, false);
       UI.toast(`Plan copied to the ${other === 'M' ? "men's" : "women's"} squad.`, 'success');
     });
 

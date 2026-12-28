@@ -2308,15 +2308,26 @@
   /* ================================================================ *
    * Weekly hook, called by GameState.advanceWeek (pre-increment)
    * ================================================================ */
+  // The recruiting week, pausing between its passes so the UI can run it
+  // in slices (GameState.advanceWeekAsync). processWeek runs the same steps
+  // straight through — identical results either way.
   function processWeek(gameState, rng) {
+    const it = processWeekSteps(gameState, rng);
+    while (!it.next().done) { /* run every step */ }
+  }
+
+  function* processWeekSteps(gameState, rng) {
     if (gameState.week > D.RECRUITING.SIGNING_WEEK) return;
     if (gameState.week === D.RECRUITING.STATE_MEET_WEEK) {
       const HSe = window.XCD.engine.HighSchool;
       if (!(HSe && HSe.active && HSe.active(gameState))) crownStateChampions(gameState, rng);
     }
     const ctx = buildWeekContext(gameState);
+    yield;
     aiRecruitWeek(gameState, rng, ctx);
+    yield;
     processDecisions(gameState, rng, ctx);
+    yield;
     if (gameState.week === D.RECRUITING.SIGNING_WEEK) signingDay(gameState, rng, ctx);
   }
 
@@ -2330,6 +2341,7 @@
     scoutNotesFor,
     resetForNewYear,
     processWeek,
+    processWeekSteps,
     crownStateChampions,
     startNewWeek,
     doAction,

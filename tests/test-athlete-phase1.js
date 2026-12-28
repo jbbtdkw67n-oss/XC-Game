@@ -19,7 +19,7 @@
 //   - A full career runs: a committed runner enrolls, races, progresses
 //     and graduates with the stop recorded, with no errors
 const { chromium } = require('playwright');
-const { wireErrors, launchOpts, pinRandom } = require('./helpers');
+const { wireErrors, launchOpts, pinRandom, settleAdvance } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -245,7 +245,7 @@ async function run() {
       await page.waitForTimeout(60);
     }
   };
-  for (let i = 0; i < 3; i++) { await closeModals(); await page.click('#btn-advance-week'); await page.waitForTimeout(150); }
+  for (let i = 0; i < 3; i++) { await closeModals(); await page.click('#btn-advance-week'); await settleAdvance(page); await page.waitForTimeout(150); }
   await closeModals();
   ok(await page.evaluate(() => window.XCD.ui.state.game.week) === 4, 'advance week works for an athlete');
 
@@ -276,7 +276,7 @@ async function run() {
   ok(hold.week === hold.sign && hold.reason === 'athleteDecision', 'sim must hold at Signing Day: ' + JSON.stringify(hold));
   await page.evaluate(() => window.XCD.ui.renderShell());
   await closeModals();
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await page.waitForTimeout(150);
   ok(await page.evaluate(() => window.XCD.ui.state.game.week) === hold.sign, 'advance button holds at Signing Day too');
 

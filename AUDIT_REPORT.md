@@ -81,7 +81,7 @@ misleading · **Low** = cosmetic or an edge case.
 
 ### B. Awards and history
 
-#### B1. Academic All-Americans are never awarded — **Medium · CONFIRMED**
+#### B1. Academic All-Americans are never awarded — **Medium · CONFIRMED · FIXED** (see §8)
 - **System:** `js/engine/awards.js:284`
 - **Repro:** Complete any season, then open News → Awards. The Academic All-American list is always empty, and no athlete ever gets the accolade.
 - **Expected:** Up to 10 per gender per division.
@@ -91,7 +91,7 @@ misleading · **Low** = cosmetic or an edge case.
 
 ### C. Save system
 
-#### C1. Deleting the current dynasty can bring it back — **Medium · CONFIRMED**
+#### C1. Deleting the current dynasty can bring it back — **Medium · CONFIRMED · FIXED** (see §8)
 - **System:** `js/engine/savemanager.js:837` (`deleteDynasty`), `js/ui/screens/saves.js:148`
 - **Repro:**
   1. Open the in-game Save/Load screen.
@@ -102,7 +102,7 @@ misleading · **Low** = cosmetic or an edge case.
 - **Root cause:** `deleteDynasty` clears `histCache`, `lastWrite` and `backupYears`, but not the module-level `pending` map (line 61) or `inflight`. The game object is still referenced and gets re-saved.
 - **Recommended fix:** In `deleteDynasty`, add `pending.delete(dynId)` and mark any inflight write as stale/aborted. In `saves.js`, also clear `UI.state.game` when the deleted dynasty is the current one.
 
-#### C2. Save screen says "Autosaves every week" — **Low · CONFIRMED**
+#### C2. Save screen says "Autosaves every week" — **Low · CONFIRMED · FIXED**
 - **System:** `js/ui/screens/saves.js:21`
 - **Actual:** Autosave is paced to every few sim weeks or about 2 minutes, plus season changes and leaving the app (`autosaveDue`).
 - **Fix:** Change the subtitle to "Autosaves every few weeks and when you leave".
@@ -111,7 +111,7 @@ misleading · **Low** = cosmetic or an edge case.
 - **Actual:** If the primary record is corrupted, recovery from `__bak` works (verified), but it can lose up to a season of progress.
 - **Recommended fix:** Optionally keep a second backup at mid-season (e.g. after nationals).
 
-#### C4. A rename through SaveManager on a stale in-memory game gets overwritten — **Low · CONFIRMED (edge case)**
+#### C4. A rename through SaveManager on a stale in-memory game gets overwritten — **Low · CONFIRMED (edge case) · FIXED**
 - **Actual:** Renaming via `SaveManager` while another in-memory copy of that dynasty is pending: the next autosave writes the old name back.
 - **Note:** `saves.js` already handles the current dynasty, so players are unlikely to hit this.
 
@@ -123,7 +123,7 @@ misleading · **Low** = cosmetic or an edge case.
 
 ### D. Training and balance
 
-#### D1. The untouched default training setup is a trap for new players — **Medium · CONFIRMED**
+#### D1. The untouched default training setup is a trap for new players — **Medium · CONFIRMED · FIXED** (root cause corrected; see §8)
 - **System:** `js/engine/training.js` (`chronicMileage` starts at 0; default plan is balanced at 75 mpw)
 - **Repro:** Start a new dynasty and advance through the season without touching Training.
 - **Actual:** Over the season with the default setup:
@@ -133,7 +133,7 @@ misleading · **Low** = cosmetic or an edge case.
   - **worse than resting every week**
 
   With the built-in Ideal plan + Ideal mileage tools: fatigue 35, 3 injuries, development +2.23. The CPU staff on the same squad: +2.23, fatigue 27.
-- **Root cause:** Week 1 mileage jumps from a chronic load of 0 to 75 mpw, so the acute:chronic ratio flags an overload spike for several weeks.
+- **Root cause (corrected during the fix):** Not the mileage. World generation already seeds `chronicMileage`. The cause is the plan: the static `DEFAULT_WEEK_PLAN` stays in force every week, all season, with no recovery block and no taper. An A/B run on the same squad isolated it: the Ideal *plan* alone at the default 75 mpw gave +1.00 OVR, fatigue 26, 6 injuries; Ideal *mileage* alone on the default plan gave −1.92, fatigue 61, 12 injuries.
 - **Recommended fix:** Pick one:
   - seed `chronicMileage` from the athlete's prior volume at world generation and rollover; or
   - default new games to the "Ideal" settings.
@@ -145,7 +145,7 @@ misleading · **Low** = cosmetic or an edge case.
 - **Actual:** The code and docs describe DNFs as rare. At a field of 300, that is about 9 DNFs per race.
 - **Recommendation:** Confirm whether this is the intended rate.
 
-#### D4. The "pack" race philosophy doesn't tighten a team's 1–5 spread — **Medium · CONFIRMED (pre-existing test failure)**
+#### D4. The "pack" race philosophy doesn't tighten a team's 1–5 spread — **Medium · NOT A GAME BUG: the test was flawed · test FIXED** (see §8)
 - **System:** Race sim (`js/engine/races.js`), coach `racePhilosophy`
 - **Repro:** `node tests/test-balance.js` (seeded; deterministic). It fails identically on the original code and on this branch.
 - **Expected:** Per the test and the design, pack-running teams finish with a tighter 1–5 gap than aggressive teams.
@@ -169,7 +169,7 @@ misleading · **Low** = cosmetic or an edge case.
 
 ### F. Performance
 
-#### F1. Week sim blocks the UI for 0.5–2.3 s (rollover about 4.7 s) on a desktop CPU — **High · CONFIRMED**
+#### F1. Week sim blocks the UI for 0.5–2.3 s (rollover about 4.7 s) on a desktop CPU — **High · CONFIRMED · FIXED** (see §8)
 - **System:** `GameState.advanceWeek()` is fully synchronous.
 - **Per-season cost breakdown:**
 
@@ -192,14 +192,14 @@ misleading · **Low** = cosmetic or an edge case.
 
 ### G. UI / responsive
 
-#### G1. Phone: Save/Load table action buttons are cut off — **Medium · CONFIRMED**
+#### G1. Phone: Save/Load table action buttons are cut off — **Medium · CONFIRMED · FIXED**
 - **Repro:** At 390×844, the Load / Rename / Delete buttons on the Save/Load screen are clipped off the right edge.
 - **Fix:** Stack the actions under each row, or let the table scroll horizontally, below about 480px.
 
-#### G2. Phone: pill-tab rows need horizontal scroll, and History's "Hall of Fame" pill is clipped — **Low · CONFIRMED**
+#### G2. Phone: pill-tab rows need horizontal scroll, and History's "Hall of Fame" pill is clipped — **Low · CONFIRMED · FIXED** (see §8)
 - **Fix:** Add a fade or scroll affordance, or let the pills wrap.
 
-#### G3. Phone: the floating "Training first" flow pill overlaps the bottom of screen content — **Low · CONFIRMED**
+#### G3. Phone: the floating "Training first" flow pill overlaps the bottom of screen content — **Low · NOT REPRODUCED on re-check · no change** (see §8)
 - **Fix:** Add bottom padding to the content equal to the pill's height.
 
 #### G4. Roster-limit text said "Division I" — **Low · FIXED** (part of §6)
@@ -280,7 +280,7 @@ misleading · **Low** = cosmetic or an edge case.
 - Real UI check: a DII squad of 26 shows the cut banner, the dashboard warning and 26 cut buttons, with no errors.
 - **Limitation:** the cap removes the bloated 40–80 squads, but overall DII/DIII walk-on share is about the same (about 6% by year 5, before and after). Most walk-ons sit on squads of 14–24 (see A3).
 
-## 7. Prioritized fix list (awaiting approval)
+## 7. Prioritized fix list (approved — see §8 for what was done)
 
 1. **F1** — keep the UI responsive during week sim (chunk or yield `advanceWeek`). *High.*
 2. **C1** — clear `pending`/`inflight` on delete so a deleted dynasty stays deleted. *Medium, small fix.*
@@ -291,3 +291,90 @@ misleading · **Low** = cosmetic or an edge case.
 7. **G1** — phone Save/Load action buttons. *Medium, CSS.*
 8. **C2, G2, G3** — copy and CSS polish. *Low.*
 9. **C3, C5, D2, D3, E1** — review whether these are intended balance. *Low.*
+
+## 8. Fixes made after approval ("fix all the bugs")
+
+Each fix was checked with a probe or a test, listed below. Items not fixed, and why, are at the end.
+
+### F1 — the UI no longer freezes during a week sim
+- **What changed:**
+  - `GameState.advanceWeek()` is now built from steps: `weekSteps()` and `rolloverSteps()`, plus `processWeekSteps` in Races, Training, Recruiting and Portal. The steps pause between meets, between schools in training, between recruiting phases, between portal entries and between rollover stages.
+  - The plain `advanceWeek()` runs every step at once, so it behaves exactly as before for the engine, the tests and sim-to-date.
+  - The new `advanceWeekAsync()` runs the steps in 30 ms slices and lets the browser paint between them. The Advance button and Race & Advance use it, and show a "Simulating…" bar if the week takes longer than 120 ms.
+  - Saving while a week is running waits for the week to finish, or finishes it at once for a fast save on page exit. A half-simulated week is never saved.
+- **Checked:**
+  - Same game state, sync vs sliced, over 24 weeks including a rollover: identical once random draws and IDs are pinned.
+  - Longest time the page goes without painting: about 445 ms (worst single step), down from 1.3–3.0 s per week and about 4.7 s at rollover.
+  - UI tests that click Advance now wait for the week to finish (`settleAdvance` in `tests/helpers.js`). The click returns at once.
+
+### C1 / C2 / C4 — save system
+- **C1:** Deleting a dynasty now also drops its queued and in-flight writes, and blocks any later save of that game object. Deleting the dynasty you're playing asks for confirmation and returns to the main menu, so it can't be written back.
+- **C2:** The Save/Load subtitle now reads "Autosaves every few weeks, each new season, and when you leave".
+- **C4:** Renaming also renames any open copy waiting to be saved, so the old name isn't written back.
+
+### B1 — Academic All-Americans are awarded again
+- The list now comes from the individual rankings (athletes, filtered by division and `academics >= 80`), not the team polls.
+- **Checked:** after a full season, DI 10 men / 10 women, DII 4 / 3, DIII 10 / 10. Before the fix, every list was empty.
+
+### D1 — the untouched training plan follows the calendar
+- **Corrected root cause:** the plan, not the mileage (see D1 above).
+- **What changed:**
+  - A new program's plan is the Ideal plan for the current phase. Each new week, while the coach hasn't changed it, it moves to that week's Ideal plan: base, build, peak, taper.
+  - Changing any day, or copying a plan onto a squad, hands that plan to the coach for good. Pressing "Ideal" hands it back to the calendar. The Training screen shows a note while a plan follows the calendar.
+  - Saves from before this change have no flag, so their plans stay exactly as they were.
+  - The same applies when the player takes a new head-coaching job.
+- **Checked (same squad, one season, never touching Training):**
+
+  | | In-season OVR | Fatigue | Injuries |
+  |---|---|---|---|
+  | Before | −0.54 | 55.9 | 11 |
+  | After | +1.15 | 28.9 | 3 |
+
+  This is in line with using both Ideal tools by hand.
+
+### D4 — pack running works; the test was wrong
+- **Finding:**
+  - The race sim tightens pack teams as designed. The 1–5 gap is smaller for pack teams at every segment from the second on (seed 13: 81 s vs 89 s at the finish).
+  - Run as a paired comparison (the same team and race under each strategy, same random draws), pack is tighter in 70–86% of team-races, by 7–10 s on average, across 4 world seeds.
+  - The old test split the world's teams into two groups and compared *different* teams. Natural differences between teams outweighed the effect, so it failed on the original code too.
+- **What changed:** test section 5 of `tests/test-balance.js` now runs the paired comparison. Result: 73.6 s pack vs 81.4 s aggressive over 73 team-races. No engine change. `test-balance` passes.
+
+### A2 / A3 — walk-on build-up
+- **What changed** (CPU programs only; the player's roster is never touched):
+  1. At rollover, before the roster trim, walk-ons outside a squad's top 10 leave when the squad is above 14 (recorded as alumni). They are no longer cut onto the summer market, where DII/DIII programs picked them up.
+  2. Division I squads short of 14 claim the best-fitting scholarship runners other DI programs just cut, before walk-ons are generated. This is option 2 from A2. The other cuts go to the DII/DIII summer window as before.
+  3. When a transfer or a cut runner joins a squad above 14, a surplus walk-on outside the top 10 makes room.
+- **Not done:** option 1 from A2 (counting fall-portal departures in `signingTarget`). I tried it and measured no effect. Portal departures are known only from week 16, three weeks before Signing Day, too late to change a class. I reverted it.
+- **Checked (4 seasons, same seed; "before" is the 24-cap commit `fbd43b5`, run the same way):**
+
+  | | Before | After |
+  |---|---|---|
+  | DI walk-ons | 1,314 (on 402 of 708 squads) | 253 (on 64 squads) |
+  | DII walk-ons | 374 | 292 |
+  | DIII walk-ons | 316 | 186 |
+  | DI walk-ons who moved down to DII/DIII | 78 / 84 | 0 / 0 |
+  | Walk-ons on squads above 14 | 229 DII, 228 DIII | 0 DII, 1 DIII |
+  | DI scholarship runners now on DII/DIII rosters | 1,366 | 663 |
+
+  Runs of the same code vary by about 7% (ID order affects some sorts), so small differences mean little. The big ones are well outside that.
+- **Trade-off to review:** the DI backfill keeps about half of the scholarship runners who used to drop to DII/DIII (1,366 → 663). DII/DIII still get a steady flow, but a thinner one. If you want more drop-downs back, the knob is the backfill: for example, let short DI squads claim only cuts below their own level, or cap claims at one per squad.
+
+### G1 / G2 / G3 — phone layout
+- **G1:** On phones, the Save/Load table moves the school under the dynasty name. Load / Rename / Delete now sit inside the card (buttons at 268–345 px, card edge at 376 px; before, they ran to 386 px and were clipped).
+- **G2:** Tab rows already scroll sideways with an edge shade. The real bug: picking a tab near the end (History → Hall of Fame) re-drew the row scrolled back to the start, so the chosen tab was out of sight. Each newly drawn tab row now scrolls to show its active tab (`js/main.js`). Rows already on screen aren't moved. Checked: Hall of Fame is visible after selection.
+- **G3:** **Not reproduced on re-check, so no change.** Scrolled to the bottom, content clears the floating button on all six screens checked (gaps of 30–324 px), thanks to the 132 px bottom padding already there. Mid-scroll, content passes under the button, which is normal for a floating button. My original "confirmed" was wrong.
+
+### Also fixed
+- **Transfer news grammar:** "picks X over 0 other offer." now reads "picks X." The count is never negative, and "offer(s)" is pluralized correctly.
+
+### Not changed (design calls or not bugs)
+C3, C5, D2, D3, E1, E2 and H are unchanged; see each item.
+
+### Test results after the fixes
+- **Full suite with soaks** (`--soak --jobs 4`, 57 min): **97 of 98 passed**, including `test-100seasons`, `test-20seasons`, `test-update15-balance`, `test-prestige-longrun` and `test-balance` (failing before D4's test fix).
+- **The one failure, `test-phase4`:** it judges "too deterministic" from one fixed-seed race (0.971 against a 0.965 ceiling; 0.961 on the old code).
+  - Over many races, the new code is no more predictable than the old: mean rank correlation 0.957–0.963 vs 0.958–0.965 across 3 seeds.
+  - The old code itself lands above 0.965 in 7 of 18 single races.
+  - The test now averages every race of that meet week, with the same thresholds. It passes on both the new code (0.958) and the old (0.955).
+- **UI tests that click Advance:** fixed to wait for the sliced week, and all pass.
+- **UI sweep:** 18 screens × desktop/tablet/phone × 4 points in the season, with no console errors, no screen-error cards and no page overflow.

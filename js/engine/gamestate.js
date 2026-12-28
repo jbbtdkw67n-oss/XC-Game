@@ -479,6 +479,8 @@
       gs.capturePreseasonRanks();
       // An assistant never plans training — that step is pre-confirmed.
       if (!gs.controlsTraining()) gs.weeklyFlow.trainingConfirmed = true;
+      // The starting plan follows the calendar until the coach edits it.
+      if (!gs.isAthlete()) window.XCD.engine.Training.startAutoPlans(gs);
 
       // The first coach of a dynasty gets the origin story + optional
       // tutorial on their first screen (Update 15). Successor coaches
@@ -687,7 +689,70 @@
     }
 
     // --- Game loop -------------------------------------------------
+    // One week of the game loop. advanceWeek() runs it straight through;
+    // advanceWeekAsync() runs the very same steps in time slices, handing the
+    // browser a moment between them so the screen can draw and stay
+    // responsive (a week is seconds of work on a phone). Same steps, same
+    // order, same random draws: the two always produce the identical world.
     advanceWeek() {
+      if (this._weekIt) { this.finishAdvanceNow(); return; } // an async week is under way: finish that one
+      const it = this.weekSteps();
+      while (!it.next().done) { /* run every step */ }
+    }
+
+    // `onSlice(fraction)` (optional) is called at each pause for progress UI.
+    async advanceWeekAsync(opts) {
+      const o = opts || {};
+      if (this._weekIt) return this._weekDone; // already advancing
+      const it = this.weekSteps();
+      this._weekIt = it;
+      const run = (async () => {
+        try {
+          const SLICE_MS = o.sliceMs || 30;
+          let t0 = performance.now();
+          while (this._weekIt === it) {
+            const r = it.next();
+            if (r.done) break;
+            if (performance.now() - t0 >= SLICE_MS) {
+              if (o.onSlice) { try { o.onSlice(); } catch (e) { /* progress UI is best-effort */ } }
+              await GameState.nextTick();
+              t0 = performance.now();
+            }
+          }
+        } finally {
+          if (this._weekIt === it) this._weekIt = null;
+        }
+      })();
+      this._weekDone = run;
+      return run;
+    }
+
+    // True while advanceWeekAsync is between slices: the world is part-way
+    // through a week, so nothing should save or read it as settled.
+    isAdvancing() { return !!this._weekIt; }
+
+    // Finish an in-progress async week right now, synchronously (the app is
+    // being hidden or closed and must save a settled world).
+    finishAdvanceNow() {
+      const it = this._weekIt;
+      if (!it) return;
+      this._weekIt = null; // the async loop sees this and stops
+      while (!it.next().done) { /* run the rest */ }
+    }
+
+    // A macrotask hop that lets the browser paint (MessageChannel avoids the
+    // 4 ms clamp nested setTimeouts get; hidden pages fall back to a timer).
+    static nextTick() {
+      return new Promise((res) => {
+        if (typeof MessageChannel !== 'undefined') {
+          const ch = new MessageChannel();
+          ch.port1.onmessage = () => { ch.port1.close(); res(); };
+          ch.port2.postMessage(0);
+        } else setTimeout(res, 0);
+      });
+    }
+
+    *weekSteps() {
       // Counts weeks played this session: a save streaming in pieces checks
       // it and is dropped (then written again) if the week moved under it.
       this._rev = (this._rev || 0) + 1;
@@ -707,14 +772,16 @@
       }
 
       // Recruiting: AI schools work their boards, recruits decide.
-      window.XCD.engine.Recruiting.processWeek(this, rng);
+      yield* window.XCD.engine.Recruiting.processWeekSteps(this, rng);
+      yield;
       // Athlete Career: the runner's own recruitment (offers, visits, NXN,
       // signing) rides on top of the shared recruiting economy.
       if (this.isAthlete()) window.XCD.engine.AthleteRecruiting.processWeek(this, rng);
 
       // Race day: every meet in the country runs this week's races.
       const meetBefore = this.season && this.season.playerMeetByWeek[this.week];
-      window.XCD.engine.Races.processWeek(this, rng);
+      yield* window.XCD.engine.Races.processWeekSteps(this, rng);
+      yield;
       // Athlete Career: the senior high-school season races the same week.
       if (this.isAthlete() && window.XCD.engine.HighSchool) window.XCD.engine.HighSchool.processWeek(this);
       this.lastPlayerMeetId = meetBefore ||
@@ -740,7 +807,8 @@
 
       // Training & development: every athlete in the world trains,
       // develops, fatigues, and risks injury.
-      window.XCD.engine.Training.processWeek(this, rng);
+      yield* window.XCD.engine.Training.processWeekSteps(this, rng);
+      yield;
       // Athlete Career: the runner's week (time budget, grades, social life).
       if (this.isAthlete() && window.XCD.engine.AthleteWeek) window.XCD.engine.AthleteWeek.processWeek(this, rng);
       // Athlete Career: life off the course (dilemmas, NIL money, fame).
@@ -758,7 +826,7 @@
       if (this.week > WEEKS_PER_YEAR) {
         this.week = 1;
         this.year += 1;
-        this.rolloverYear();
+        yield* this.rolloverSteps();
         // A coach who chose to retire into an Athlete Career: the runner's
         // senior fall starts now, in the same world.
         if (this.pendingAthlete && !this.isAthlete()) window.XCD.engine.Careers.retireIntoAthlete(this);
@@ -771,6 +839,7 @@
         if (Events) Events.emit(this, 'season:started', { year: this.year });
       }
 
+      yield;
       // Post-week: build the nationals field once regionals wrap.
       window.XCD.engine.Races.postWeekHousekeeping(this);
       // Athlete Career: accomplishment pop-ups from last week's college races
@@ -810,14 +879,18 @@
         window.XCD.engine.Careers.evolveJobMarket(this, rng);
       }
 
+      yield;
       // The transfer portal window.
-      window.XCD.engine.Portal.processWeek(this, rng);
+      yield* window.XCD.engine.Portal.processWeekSteps(this, rng);
 
       // Beat writers file their stories.
       window.XCD.engine.News.processWeek(this, rng);
 
       // Fresh weekly recruiting points/limits for the player.
       window.XCD.engine.Recruiting.startNewWeek(this);
+
+      // Untouched training plans move with the calendar's phases.
+      window.XCD.engine.Training.refreshAutoPlans(this);
 
       // A new week begins: plan training first, then recruit, then advance.
       // An assistant coach doesn't control training, so that step is already
@@ -841,7 +914,15 @@
       }
     }
 
+    // The year change as a generator that pauses between its steps, so the
+    // UI can run it in slices (advanceWeekAsync). rolloverYear runs the same
+    // steps straight through — identical results either way.
     rolloverYear() {
+      const it = this.rolloverSteps();
+      while (!it.next().done) { /* run every step */ }
+    }
+
+    *rolloverSteps() {
       const D_ORDER = D.CLASS_YEARS; // Freshman..Graduate
       const rng = new window.XCD.core.SeededRNG((this.seed + this.year) >>> 0);
 
@@ -859,6 +940,7 @@
       // An unanswered follow-the-coach pitch expires with the window.
       this.coachFollowers = null;
 
+      yield;
       // 1) Age everyone one season (Update 20 — redshirts removed): every
       //    athlete gets five straight years of eligibility, and each season on
       //    campus burns one of them — no redshirts, no banked years, no
@@ -905,6 +987,7 @@
         });
       });
 
+      yield;
       // 2) Signed recruits enroll as freshmen (JUCOs as sophomores).
       const enrolled = window.XCD.engine.Recruiting.enrollSignees(this);
       const playerClass = enrolled[this.playerSchoolId] || [];
@@ -915,10 +998,12 @@
         this.logNews(`${playerClass.length} signees arrive on campus: ${playerClass.map((r) => r.fullName).join(', ')}.`);
       }
 
+      yield;
       // 2b) Offseason development (Part 12): every athlete in the world
       //     progresses or regresses between seasons.
       window.XCD.engine.Training.offseasonDevelopment(this, rng);
 
+      yield;
       // 2c) Roster limits (spec Part 2, Section 15): CPU programs over their
       //     division's limit (DI 14, DII/DIII 24 per squad) make intelligent
       //     cuts; cut athletes move on through the portal to programs with
@@ -930,6 +1015,7 @@
       // 2d) A new season brings a fresh Week 1 administrative checklist.
       this.week1 = GameState.freshWeek1();
 
+      yield;
       // 3) Every program must field 14 men and 14 women. If recruiting
       //    left a roster short, walk-ons fill the gap — weak, low-ceiling
       //    runners, except the ~0.1% hidden legend.
@@ -949,20 +1035,24 @@
         this.logNews(`${playerWalkOns} walk-on${playerWalkOns > 1 ? 's' : ''} join your program to fill the roster to 14 per squad.`);
       }
 
+      yield;
       // 4) Coaches age, progress or decline, and reputations move with
       //    results (Parts 1-2) — before the carousel judges anyone.
       window.XCD.engine.Coaching.yearlyProgression(this, rng);
 
+      yield;
       // 4a) The coaching carousel (Part 11): retirements (75+), poaching
       //     chains, and the rehiring pool — schools only hire when a coach
       //     retires, is fired, or leaves.
       window.XCD.engine.Careers.runCarousel(this, rng);
 
+      yield;
       // 4a2) The assistant-coach carousel (Update 6, Phase 3): assistants
       //      retire, move up, get promoted or let go, and every program
       //      keeps a full staff — a living assistant ecosystem.
       window.XCD.engine.Careers.runAssistantCarousel(this, rng);
 
+      yield;
       // 4b) Program prestige rises and falls on the year's evidence (Part 3).
       window.XCD.engine.Prestige.yearlyUpdate(this, rng);
 
@@ -974,12 +1064,15 @@
         this.culture.captains[g] = this.culture.captains[g].filter((id) => this.world.athletes[id]);
       });
 
+      yield;
       // 5) Budgets refresh, boosters reward success, AI programs build.
       window.XCD.engine.Finances.yearlyRefresh(this, rng);
 
+      yield;
       // 5b) A brand-new national recruiting class appears.
       window.XCD.engine.Recruiting.resetForNewYear(this, rng);
 
+      yield;
       // 6) Season development counters reset; stale training overrides clear.
       //    Every new season starts with a clean bill of health: the summer
       //    heals any injury still on the books, and the Recovering phase
@@ -1018,6 +1111,7 @@
         if (lu && Array.isArray(lu.ids)) lu.ids = lu.ids.filter((id) => roster.includes(id));
       });
 
+      yield;
       // 7) Archive last season's player results, then build the new season.
       if (this.season) {
         const summary = [];
@@ -1259,7 +1353,9 @@
         lineup: savedTraining.lineup || { M: { mode: 'season', ids: [], v: 2 }, W: { mode: 'season', ids: [], v: 2 } },
         // The Down Week (user request): this week's flag + the cooldown clock.
         downWeek: savedTraining.downWeek || { M: null, W: null },
-        lastDownWeek: savedTraining.lastDownWeek || {}
+        lastDownWeek: savedTraining.lastDownWeek || {},
+        // Plans that follow the calendar until edited; older saves: none.
+        planAuto: savedTraining.planAuto || {}
       };
       gs.season = obj.season || null;
       gs.rankings = obj.rankings || null;

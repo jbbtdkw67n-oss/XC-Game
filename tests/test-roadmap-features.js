@@ -4,7 +4,7 @@
 // real NCAA selection (Kolas at-large teams + DI individual rules), and
 // pack stats in race results.
 const { chromium } = require('playwright');
-const { newDynasty, wireErrors, launchOpts } = require('./helpers');
+const { newDynasty, wireErrors, launchOpts, settleAdvance } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -182,7 +182,7 @@ async function run() {
   /* ---------- 5) Job popup: once, on the advance from Week 16 to 17 ---------- */
   await unlock();
   await page.evaluate(() => window.XCD.ui.navigate('dashboard'));
-  await page.click('#btn-advance-week'); // runs nationals (week 15 -> 16)
+  await page.click('#btn-advance-week'); await settleAdvance(page); // runs nationals (week 15 -> 16)
   await page.waitForTimeout(150);
   let jp = await page.evaluate(() => ({
     week: window.XCD.ui.state.game.week,
@@ -195,7 +195,7 @@ async function run() {
   ok(!(await page.$('.job-popup')), 'the popup never covers the nationals broadcast');
   await unlock();
   await page.evaluate(() => window.XCD.ui.navigate('dashboard'));
-  await page.click('#btn-advance-week'); // week 16 -> 17
+  await page.click('#btn-advance-week'); await settleAdvance(page); // week 16 -> 17
   await page.waitForSelector('.job-popup', { timeout: 4000 }).catch(() => {});
   jp = await page.evaluate(() => ({ week: window.XCD.ui.state.game.week, popup: !!document.querySelector('.job-popup'), yr: window.XCD.ui.state.game.jobPopupYear, year: window.XCD.ui.state.game.year }));
   ok(jp.week === 17 && jp.popup && jp.yr === jp.year, 'the Available Jobs popup appears on the advance into Week 17: ' + JSON.stringify(jp));
@@ -203,7 +203,7 @@ async function run() {
   let again = 0;
   for (let i = 0; i < 3; i++) {
     await unlock();
-    await page.click('#btn-advance-week');
+    await page.click('#btn-advance-week'); await settleAdvance(page);
     await page.waitForTimeout(120);
     if (await page.$('.job-popup')) { again++; await page.evaluate(() => window.XCD.ui.closeModal()); }
   }
