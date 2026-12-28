@@ -26,7 +26,7 @@ async function run() {
   const ok = (c, m) => { if (!c) fails.push(m); };
   page.setDefaultTimeout(120000);
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 145 });
 
   // ---- 1) Top 7 engine ----
   const lineup = await page.evaluate(() => {

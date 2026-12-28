@@ -13,7 +13,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page);
+  await newDynasty(page, { seed: 123 });
   await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
     g.week1 = { progressionReviewed: true, rosterConfirmed: true, scheduleFinalized: true, staffConfirmed: true, setupConfirmed: true };

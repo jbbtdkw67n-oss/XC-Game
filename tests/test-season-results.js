@@ -16,7 +16,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   wireErrors(page, errors);
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
-  await newDynasty(page);
+  await newDynasty(page, { seed: 129 });
   page.setDefaultTimeout(300000);
 
   // ---- Two full seasons, then the stamp itself ----

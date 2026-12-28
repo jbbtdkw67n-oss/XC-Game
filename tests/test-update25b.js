@@ -20,7 +20,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
   page.setDefaultTimeout(180000);
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 147 });
 
   // ---- 1) Spike math ----
   const spike = await page.evaluate(() => {

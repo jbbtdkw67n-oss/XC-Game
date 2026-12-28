@@ -10,7 +10,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message + '\n' + (e.stack || '')));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('CONSOLE: ' + m.text()); });
 
-  await newDynasty(page);
+  await newDynasty(page, { seed: 118 });
 
   // Advance through the early season (at least six weeks, as before) until the
   // player's most recent race is a men's 8K. Schedules are random: the opener

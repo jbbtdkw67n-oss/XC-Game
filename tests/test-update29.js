@@ -22,7 +22,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
   page.setDefaultTimeout(600000);
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 151 });
 
   // ---- 1) Scouting notes + generational + phenom ----
   const rec = await page.evaluate(() => {

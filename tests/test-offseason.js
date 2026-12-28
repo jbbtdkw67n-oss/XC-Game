@@ -20,7 +20,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 116 });
 
   // ---- 1) One full season, snapshotting the world before the rollover ----
   const season = await page.evaluate(() => {

@@ -18,7 +18,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 132 });
 
   // ---- 1) The level scale + reasons/anchors on live athletes ----
   const scale = await page.evaluate(() => {
