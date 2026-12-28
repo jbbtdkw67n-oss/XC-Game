@@ -60,6 +60,71 @@ async function run() {
   });
   ok(screenOk, 'the Course Records screen must render');
 
+  // 3b) The screen is organized into tabs under a summary: My Program (home
+  //     course, this season's schedule, records held), Featured, All Courses,
+  //     Record Log. Every tab renders, and a course opens its record book.
+  const tabs = await page.evaluate(async () => {
+    const UI = window.XCD.ui;
+    const c = document.querySelector('#screen-container');
+    const out = { tabs: [...c.querySelectorAll('[data-cr-tab]')].map((b) => b.dataset.crTab), tiles: c.querySelectorAll('#cr-root .stat-tile').length,
+      active: (c.querySelector('[data-cr-tab].active') || {}).dataset.crTab,
+      mineSections: [...c.querySelectorAll('.section-label')].map((e) => e.textContent.trim()) };
+    for (const t of out.tabs) {
+      c.querySelector(`[data-cr-tab="${t}"]`).click();
+      await new Promise((r) => setTimeout(r, 30));
+      out[t] = document.querySelector('#cr-body').children.length;
+    }
+    UI.navigate('courses', 'featured');
+    await new Promise((r) => setTimeout(r, 30));
+    out.featuredCards = document.querySelectorAll('#cr-body .m-card[data-course]').length;
+    document.querySelector('#cr-body .m-card[data-course]').click();
+    await new Promise((r) => setTimeout(r, 60));
+    out.modal = !!document.querySelector('[data-modal-close]');
+    UI.closeModal();
+    UI.navigate('dashboard'); UI.navigate('courses');
+    out.resetTo = (document.querySelector('[data-cr-tab].active') || {}).dataset.crTab;
+    UI.navigate('courses', 'all');
+    await new Promise((r) => setTimeout(r, 30));
+    return out;
+  });
+  ok(JSON.stringify(tabs.tabs) === JSON.stringify(['mine', 'featured', 'all', 'log']), 'Course Records tabs: ' + tabs.tabs);
+  ok(tabs.active === 'mine' && tabs.resetTo === 'mine', 'Course Records opens on (and resets to) My Program: ' + JSON.stringify(tabs));
+  ok(tabs.tiles >= 4, 'Course Records shows its summary tiles: ' + tabs.tiles);
+  ok(['Home Course', 'On Your Schedule'].every((l) => tabs.mineSections.includes(l)), 'My Program is grouped into sections: ' + tabs.mineSections);
+  ok(tabs.tabs.every((t) => tabs[t] > 0), 'every Course Records tab renders content: ' + JSON.stringify(tabs));
+  ok(tabs.featuredCards > 0 && tabs.modal, 'a featured course opens its record book: ' + JSON.stringify(tabs));
+
+  // 4) Course Records filters (All Courses tab): only search, division, and
+  //    state remain, and the State filter genuinely narrows the list.
+  const filt = await page.evaluate(async () => {
+    const c = document.querySelector('#screen-container');
+    const sel = c.querySelector('#cr-state');
+    const count = () => c.querySelector('#cr-count').textContent;
+    const out = {
+      selects: [...c.querySelectorAll('select')].map((x) => x.id).filter(Boolean).sort(),
+      hasState: !!sel, before: count()
+    };
+    if (!sel) return out;
+    const opt = [...sel.options].find((o) => o.value);
+    sel.value = opt.value;
+    sel.dispatchEvent(new Event('change'));
+    out.stateName = opt.textContent;
+    out.after = count();
+    const book = window.XCD.engine.Courses.list(window.XCD.ui.state.game);
+    out.expected = book.filter((e) => e.state === opt.value).length;
+    sel.value = '';
+    sel.dispatchEvent(new Event('change'));
+    out.reset = count();
+    return out;
+  });
+  ok(filt.hasState, 'Course Records must offer a State filter');
+  ok(JSON.stringify(filt.selects) === JSON.stringify(['cr-div', 'cr-state']),
+    'only the division and state filters should remain: ' + filt.selects);
+  ok(filt.after === `${filt.expected} of ${filt.before.split(' of ')[1]}` && filt.expected > 0,
+    'the State filter must show exactly that state\'s courses: ' + JSON.stringify(filt));
+  ok(filt.reset === filt.before, '"All States" must restore the full list: ' + JSON.stringify(filt));
+  console.log('course record filters:', JSON.stringify(filt));
+
   ok(errors.length === 0, 'page errors: ' + errors.slice(0, 4).join(' | '));
 
   await browser.close();

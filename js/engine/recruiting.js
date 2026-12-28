@@ -236,6 +236,13 @@
     if (motivations.includes('title-chaser') || motivations.includes('spotlight')) {
       importance.prestige = Utils.clamp(importance.prestige + 30, 15, 100);
     }
+    if (motivations.includes('philosophy-fit')) importance.development = Utils.clamp(importance.development + 15, 15, 100);
+    if (motivations.includes('pro-pipeline')) importance.development = Utils.clamp(importance.development + 15, 15, 100);
+    // A philosophy believer wants one specific style (never Balanced, which
+    // is the absence of a style).
+    const philosophyPref = motivations.includes('philosophy-fit')
+      ? rng.choice((D.TRAINING_PHILOSOPHIES || []).filter((p) => p.key !== 'balanced').map((p) => p.key)) || null
+      : null;
 
     const decisionStyleRoll = rng.next();
     const decisionWeek = decisionStyleRoll < 0.2 ? rng.int(D.RECRUITING.EARLY_COMMIT_WEEK, 8)
@@ -261,12 +268,15 @@
       major: rng.choice(D.MAJORS),
 
       academics: rng.gaussianRange(62, 16, 25, 99),
-      leadership: rng.gaussianRange(45, 15, 15, 99),
+      leadership: rng.gaussianRange(57, 14, 20, 99),
       confidence: rng.gaussianRange(58, 15, 15, 99),
       consistency: rng.gaussianRange(55, 14, 15, 99),
       workEthic: rng.gaussianRange(62, 14, 20, 99),
-      mentalToughness: statFor(),
-      raceIQ: rng.gaussianRange(statMean - 8, 10, 10, 95),
+      // Mental makeup follows ability only loosely, and race IQ is mostly
+      // experience a high-schooler hasn't banked yet (it grows with every
+      // college race).
+      mentalToughness: rng.gaussianRange(statMean * 0.65 + 12, 12, 8, 92),
+      raceIQ: rng.gaussianRange((statMean - 8) * 0.45 + 14, 13, 8, 92),
       personality: rng.choice(D.ATHLETE_PERSONALITIES),
 
       preferredDistance: rng.choice(D.PREFERRED_DISTANCES),
@@ -284,18 +294,21 @@
       fatigue: rng.int(0, 15),
       fitness: Math.round(Utils.clamp(statMean - rng.int(0, 10), 10, 85)),
       morale: rng.int(60, 90),
-      devProfile: rng.weightedChoice(D.DEV_PROFILES, (p) => p.weight).type,
+      // Phenom: a very rare ordinary recruit develops fast every year.
+      devProfile: rng.bool(D.PHENOM_RATE) ? 'legend' : rng.weightedChoice(D.DEV_PROFILES, (p) => p.weight).type,
       eligibilityRemaining: source === 'JUCO' ? 4 : 5,
 
       source,
       country,
       gradYear,
       motivations,
+      philosophyPref,
       parentsInfluence: rng.gaussianRange(50, 22, 5, 99),
       importance,
       decisionWeek,
       breakout: rng.bool(0.05)
     });
+    M.Athlete.rollBuild(rng, recruit, 8, 92); // a clear strength and weakness
     recruit.recalculateOverall();
     // A ceiling never sits below today's ability: the deepest bust simply
     // plateaus at their current level (no growth), never regresses on paper.
@@ -314,7 +327,9 @@
    */
   function elevateToGenerational(rng, rec) {
     const G = D.GENERATIONAL;
-    rec.potential = rng.int(96, 99);
+    // Every generational talent owns the highest ceiling there is, and the
+    // Phenom curve to chase it: fast development every single year.
+    rec.potential = 99;
     rec.peakOverall = rec.potential;
 
     // Capable of contending for the NCAA title as a freshman.
@@ -327,8 +342,7 @@
     rec.injuryResistance = rng.int(40, 95); // durability is NOT guaranteed
     rec.hillAdaptation = rng.int(40, 75);
     rec.fitness = rng.int(70, 85);
-    rec.devProfile = rng.weightedChoice(
-      [{ t: 'normal', w: 60 }, { t: 'early', w: 25 }, { t: 'late', w: 15 }], (p) => p.w).t;
+    rec.devProfile = 'legend';
 
     // The signature: incredible somewhere, mortal somewhere else.
     const profile = rng.choice(G.PROFILES);
@@ -342,10 +356,44 @@
     rec.generational = true;
     rec.genProfile = profile.key;
     rec.breakout = false;
+    rec.scoutNotes = null; // the headline says it all — no notebook hints
+    delete rec.hiddenGem;
+    delete rec.perceivedPotential;
     // National recruitments run long — the circus follows them all fall.
     rec.decisionWeek = rng.int(9, D.RECRUITING.SIGNING_WEEK);
     rec.recalculateOverall();
     return rec;
+  }
+
+  /*
+   * The scout's notebook (scouting-notes rework). A line is praise of real
+   * upside, so it is reserved for recruits whose TRUE ceiling sits well
+   * above their current ability and is genuinely high — never for a runner
+   * already at (or near) their potential.
+   */
+  function hasScoutableUpside(r) {
+    const H = D.HIDDEN_GEMS;
+    return !r.generational && r.potential >= H.MIN_CEILING &&
+      r.potential - r.currentOverall >= H.MIN_HEADROOM;
+  }
+
+  // The lines that are actually TRUE of this recruit: "Late bloomer." only
+  // for a Late Bloomer, the work-ethic lines only for a real grinder.
+  function scoutHintsFor(r) {
+    const H = D.HIDDEN_GEMS;
+    return H.HINTS.filter((h) => {
+      if (H.LATE_HINTS.includes(h)) return r.devProfile === 'late';
+      if (H.WORK_HINTS.includes(h)) return r.workEthic >= H.WORK_ETHIC_MIN;
+      return true;
+    });
+  }
+
+  // The notebook lines the UI may show (also cleans up notes carried by
+  // saves from before the rework).
+  function scoutNotesFor(r) {
+    if (!r || !r.scoutNotes || !r.scoutNotes.length || !hasScoutableUpside(r)) return [];
+    const ok = scoutHintsFor(r);
+    return r.scoutNotes.filter((n) => ok.includes(n));
   }
 
   function generateClass(gameState, rng) {
@@ -409,18 +457,24 @@
         pick.hiddenGem = true;
         pick.perceivedPotential = pick.potential; // what every scout believes
         pick.potential = Utils.clamp(pick.potential + rng.int(12, 32), 72, 96);
+        // A gem's upside is real by definition: its true ceiling always sits
+        // well clear of today's ability.
+        pick.potential = Utils.clamp(Math.max(pick.potential,
+          pick.currentOverall + D.HIDDEN_GEMS.MIN_HEADROOM + rng.int(0, 10)), 72, 99);
         pick.peakOverall = pick.potential;
         pick.workEthic = Math.max(pick.workEthic, rng.int(82, 99));
         pick.consistency = Math.max(pick.consistency, rng.int(66, 92));
         pick.devProfile = rng.bool(0.6) ? 'late' : 'normal'; // late physical growth
-        pick.scoutNotes = rng.shuffle(D.HIDDEN_GEMS.HINTS.slice()).slice(0, 2);
+        pick.scoutNotes = rng.shuffle(scoutHintsFor(pick)).slice(0, 2);
       }
-      // The tells are noisy on purpose: plenty of ordinary grinders earn the
-      // same scouting lines, so a note never outs a gem by itself.
+      // The tells are noisy on purpose: ordinary recruits with genuinely big
+      // upside earn the same scouting lines, so a note never outs a gem by
+      // itself — but nobody without real headroom ever gets one.
       pool.forEach((r) => {
-        if (r.scoutNotes || r.generational) return;
-        if ((r.workEthic >= 84 && rng.bool(0.5)) || rng.bool(0.04)) {
-          r.scoutNotes = [rng.choice(D.HIDDEN_GEMS.HINTS)];
+        if (r.scoutNotes || r.generational || !hasScoutableUpside(r)) return;
+        if (rng.bool(r.workEthic >= D.HIDDEN_GEMS.WORK_ETHIC_MIN ? 0.7 : 0.33)) {
+          const hints = scoutHintsFor(r);
+          if (hints.length) r.scoutNotes = [rng.choice(hints)];
         }
       });
 
@@ -515,8 +569,16 @@
     return Math.round(score);
   }
 
+  // A generational talent is the top of the class, whatever its current
+  // ability (a phenom can still be raw as a senior). Ahead of them all is
+  // the player's own generational runner (Athlete Career), so picking
+  // Generational Talent always makes you #1.
+  function generationalTier(r) {
+    return r.generational ? (r.isPlayerAthlete ? 2 : 1) : 0;
+  }
+
   function rankPool(pool) {
-    pool.sort((a, b) => recruitComposite(b) - recruitComposite(a));
+    pool.sort((a, b) => generationalTier(b) - generationalTier(a) || recruitComposite(b) - recruitComposite(a));
     const n = pool.length;
     const byState = {};
     const byRegion = {};
@@ -587,25 +649,64 @@
   }
 
   /*
-   * Stamp the class's permanent prep credentials: the 5K PB for everyone,
-   * and a State Championship for the best high-school senior in each state
-   * — history that follows the athlete through college and into the alumni
-   * ledger forever.
+   * Stamp the class's prep credentials: the 5K PB for everyone. State titles
+   * are NOT handed out here: they're won at the state meets in week 12
+   * (crownStateChampions below, or the raced senior season in
+   * js/engine/highschool.js), never given to the best-rated senior.
    */
   function assignHsCredentials(pool, rng) {
-    const Legacy = window.XCD.engine.Legacy;
-    const stateChampTaken = {};
     pool.forEach((r) => {
       if (r.hsPB === undefined) r.hsPB = generateHsPB(rng, r);
-      const st = r.hometownState;
-      if (r.source !== 'HS' || !st || st === 'INT' || stateChampTaken[st]) return;
-      stateChampTaken[st] = true;
-      r.hsStateChampion = true;
-      r.honorYears = r.honorYears || {};
-      r.honorYears.hsStateChamp = [r.gradYear];
-      Legacy.recordAccolade(r, {
-        year: r.gradYear, division: null, conference: null,
-        type: 'hsStateChamp', label: `${st} HS State Champion`
+    });
+  }
+
+  /*
+   * Athlete Career: prep credentials for a recruit added after the class was
+   * built (the player's own runner): a 5K PB. A state title, as for everyone,
+   * waits for the state meet.
+   */
+  function assignHsCredentialsFor(rec, pool, rng) {
+    rec.hsPB = generateHsPB(rng, rec);
+  }
+
+  /*
+   * The state championships (week 12). When the Athlete Career's senior
+   * season is being raced, js/engine/highschool.js runs every state meet for
+   * real. Otherwise (coach mode, or a runner whose senior season isn't
+   * raced) each state's seniors race it here on ability plus race-day form,
+   * so the best-rated senior usually, but not always, wins. The winner is
+   * the state champion; anyone else holding the title (an older save) gives
+   * it up.
+   */
+  function crownStateChampions(gameState, rng) {
+    const Legacy = window.XCD.engine.Legacy;
+    ['M', 'W'].forEach((G) => {
+      const byState = {};
+      Object.values(gameState.world.recruits || {}).forEach((r) => {
+        if (r.gender !== G || r.source !== 'HS' || !r.hometownState || r.hometownState === 'INT') return;
+        (byState[r.hometownState] = byState[r.hometownState] || []).push(r);
+      });
+      Object.entries(byState).forEach(([S, group]) => {
+        const race = (r) => (r.currentOverall || 0) + rng.gaussian(0, 3) + ((r.mentalToughness || 60) - 60) * 0.05;
+        const champ = group.map((r) => ({ r, score: race(r) })).sort((a, b) => b.score - a.score)[0].r;
+        group.forEach((r) => {
+          if (r === champ) return;
+          r.hsStateChampion = false;
+          if (r.honorYears) delete r.honorYears.hsStateChamp;
+          if (r.accolades) r.accolades = r.accolades.filter((x) => x.type !== 'hsStateChamp');
+        });
+        if (champ.hsStateChampion && champ.hsStateTitle === gameState.year) return;
+        champ.hsStateChampion = true;
+        champ.hsStateTitle = gameState.year;
+        champ.honorYears = champ.honorYears || {};
+        // Stamped with the year the meet was raced, like NXN.
+        champ.honorYears.hsStateChamp = [gameState.year];
+        if (!(champ.accolades || []).some((x) => x.type === 'hsStateChamp')) {
+          Legacy.recordAccolade(champ, {
+            year: gameState.year, division: null, conference: null,
+            type: 'hsStateChamp', label: `${S} HS State Champion`
+          });
+        }
       });
     });
   }
@@ -647,6 +748,19 @@
     return t > 52 && t < 70 ? 85 : 55; // Temperate
   }
 
+  /*
+   * Pro pipeline (Version 15.16): how reliably a program turns out
+   * All-Americans and national champions lately — a rolling score kept on
+   * the school by Prestige.yearlyUpdate (each All-American adds 1, each
+   * individual national title 3, and the score keeps 70% a year). Schools
+   * without a record yet start from their heritage.
+   */
+  function pipelineScore(school) {
+    if (typeof school.pipeline === 'number') return school.pipeline;
+    const h = school.heritage || 0;
+    return h >= 82 ? 10 : h >= 55 ? 4 : 1;
+  }
+
   function fitScore(gameState, school, recruit, ctx) {
     const coach = gameState.getCoach(school.coachId);
     const division = D.divisionFor(school);
@@ -683,9 +797,34 @@
     if (mot.includes('warm-weather')) fit += school.weather.tempBase >= 68 ? 8 : school.weather.tempBase <= 52 ? -8 : 0;
     if (mot.includes('cold-weather')) fit += school.weather.tempBase <= 55 ? 8 : school.weather.tempBase >= 70 ? -8 : 0;
     if (mot.includes('altitude-seeker')) fit += school.weather.altitude === 'High' ? 12 : school.weather.altitude === 'Medium' ? 5 : -3;
-    if (mot.includes('spotlight')) fit += school.conferenceTier === 1 ? 10 : school.conferenceTier >= 3 ? -6 : 0;
+    if (mot.includes('spotlight')) { const et = D.effectiveTier(school); fit += et === 1 ? 10 : et >= 3 ? -6 : 0; }
     if (mot.includes('underdog')) fit += school.prestige < 55 ? 8 : school.prestige > 80 ? -5 : 0;
     if (mot.includes('facilities-hound')) fit += school.facilitiesOverall >= 75 ? 6 : 0;
+    // Version 15.16 motivations.
+    // A stable staff: a long-tenured head coach with a safe seat. A staff
+    // that just turned over, a hot seat, or a coach near retirement all
+    // read as a coach who may not be there for four years.
+    if (mot.includes('stability')) {
+      const yrs = coach ? (coach.yearsAtSchool || 0) : 0;
+      let f = yrs >= 8 ? 9 : yrs >= 4 ? 5 : yrs >= 2 ? 1 : -6;
+      if (school.coachChangedYear === gameState.year) f = Math.min(f, -8);
+      const seat = coach ? D.seatStatus(coach.hotSeat || 0).key : 'stable';
+      if (seat === 'hot') f -= 9;
+      else if (seat === 'warm') f -= 3;
+      if (coach && (coach.age || 0) >= 66) f -= 4;
+      fit += f;
+    }
+    // A believer in one training philosophy wants the coach who runs it;
+    // a Balanced program is neutral, any other style is a mismatch.
+    if (mot.includes('philosophy-fit') && recruit.philosophyPref) {
+      const tp = (coach && coach.trainingPhilosophy) || 'balanced';
+      fit += tp === recruit.philosophyPref ? 11 : tp === 'balanced' ? 0 : -5;
+    }
+    // Where runners become All-Americans: the school's recent record.
+    if (mot.includes('pro-pipeline')) {
+      const p = pipelineScore(school);
+      fit += p >= 12 ? 12 : p >= 6 ? 7 : p >= 2.5 ? 3 : p >= 1 ? 0 : -6;
+    }
     // "Wants to play for an elite coach" (Update 13, Phase 4): coach
     // reputation IS the pitch. A Legend on the door is a decisive draw; an
     // unknown assistant with a modest name struggles to compete for this kid —
@@ -846,6 +985,8 @@
   }
 
   function weeklyPoints(gameState) {
+    // Athlete Career mode: no player program, no player recruiting budget.
+    if (!gameState.getPlayerSchool() || !gameState.getPlayerCoach()) return 0;
     let pts = schoolWeeklyPoints(gameState, gameState.getPlayerSchool(), gameState.getPlayerCoach());
     // As an assistant, recruiting is the player's entire remit — a focused
     // coordinator works the board harder than a head coach juggling everything.
@@ -944,6 +1085,23 @@
     if (dev > 0.25) {
       if (actionKey === 'campusVisit') int *= 1 + dev * ((school.facilities.trainingCenter - 50) / 130);
       if (actionKey === 'call' || actionKey === 'assistantVisit') int *= 1 + dev * (((coach.training ?? 55) - 55) / 150);
+    }
+    // Stability: a long-tenured head coach's word carries; a brand-new
+    // staff has to earn the kid's trust first.
+    if (mot.includes('stability') && ['call', 'homeVisit', 'hostOvernight'].includes(actionKey)) {
+      const yrs = coach.yearsAtSchool || 0;
+      if (yrs >= 5) rel *= 1.15;
+      else if (yrs <= 1) int *= 0.85;
+    }
+    // Philosophy believers light up when the coach talks their language.
+    if (mot.includes('philosophy-fit') && rec.philosophyPref &&
+        (coach.trainingPhilosophy || 'balanced') === rec.philosophyPref &&
+        ['call', 'assistantVisit', 'campusVisit', 'homeVisit'].includes(actionKey)) {
+      int *= 1.25;
+    }
+    // The pro-pipeline kid wants to see the All-Americans on the team.
+    if (mot.includes('pro-pipeline') && (actionKey === 'campusVisit' || actionKey === 'meetTeam')) {
+      int *= 1 + Utils.clamp(pipelineScore(school) / 40, 0, 0.3);
     }
     return {
       rel: Utils.clamp(rel, 0.5, 1.8),
@@ -1132,8 +1290,8 @@
     let message = messages[actionKey];
     delete st._swayOutcome; // transient — never persist into saves
     if (discovered) {
-      const label = D.MOTIVATIONS.find((m) => m.key === discovered)?.label || discovered;
-      message += ` You learned something: ${label.toLowerCase()}.`;
+      const label = D.motivationLabel(discovered, rec);
+      message += ` You learned something: ${label.charAt(0).toLowerCase() + label.slice(1)}.`;
     }
     return { ok: true, message, discovered };
   }
@@ -1152,16 +1310,21 @@
     return lo;
   }
 
-  function ensureAIBoard(gameState, school, rng, ctx) {
+  // `pinned` (Auto Recruiting only): the player's own picks. The staff's
+  // board never duplicates them (or re-adds a pick the player removed), and
+  // shrinks to leave room for the ones still being worked.
+  function ensureAIBoard(gameState, school, rng, ctx, pinned = null) {
     const R = gameState.recruiting;
     R.aiBoards[school.id] = R.aiBoards[school.id] || { M: [], W: [] };
     const board = R.aiBoards[school.id];
 
     ['M', 'W'].forEach((gender) => {
       const week = gameState.week;
+      const exclude = pinned ? pinned.exclude[gender] : null;
       board[gender] = board[gender].filter((id) => {
         const r = gameState.world.recruits[id];
         if (!r || r.signed) return false;
+        if (exclude && exclude.has(id)) return false;
         // A recruit committed elsewhere normally drops off the board — but a
         // staff holding an offer and a real commitment chance keeps them on
         // as a Sway (flip) target for a while.
@@ -1189,6 +1352,7 @@
       const coach = gameState.getCoach(school.coachId);
       ctx.pools[gender].slice(-6).forEach((r) => {
         if (!r.generational || r.committedTo || board[gender].includes(r.id)) return;
+        if (exclude && exclude.has(r.id)) return;
         const gambler = coach && coach.hasTendency &&
           (coach.hasTendency('aggressive') || coach.hasTendency('elite-recruiter'));
         if (school.prestige >= 72 || (gambler && rng.bool(0.35)) || rng.bool(0.04)) {
@@ -1204,9 +1368,10 @@
       const committed = (ctx.commitCounts[school.id] && ctx.commitCounts[school.id][gender]) || 0;
       const need = ctx.needs[school.id][gender];
       const elite = school.prestige >= 75;
-      const boardCap = elite && committed === 0 && week <= D.RECRUITING.SIGNING_WEEK - 3
+      let boardCap = elite && committed === 0 && week <= D.RECRUITING.SIGNING_WEEK - 3
         ? 4
         : Utils.clamp(need.target * 2, 6, 16);
+      if (pinned) boardCap = Math.max(0, boardCap - pinned.live[gender].length);
       if (board[gender].length >= boardCap) return;
 
       // Target recruits whose composite matches the program's level, with
@@ -1236,6 +1401,7 @@
         attempts++;
         const r = pool[lo + rng.int(0, windowSize - 1)];
         if (!r || r.signed || r.committedTo || onBoard.has(r.id)) continue;
+        if (exclude && exclude.has(r.id)) continue;
         // Regional bias: nearby recruits usually make the board; far ones sometimes.
         const dist = r.hometownState === 'INT' ? 1000 : distanceMiles(r.hometownState, school.state);
         let keepChance = Utils.clamp(1.05 - dist / 1600, 0.25, 1);
@@ -1286,7 +1452,10 @@
     // CPU programs: a yearly budget ledger that persists across the cycle.
     R.aiBudgets = R.aiBudgets || {};
     if (R.aiBudgets[school.id] === undefined) R.aiBudgets[school.id] = school.budget.recruiting;
-    const box = { pts: schoolWeeklyPoints(gameState, school, coach) };
+    // Difficulty: CPU recruiting strength scales every CPU staff's weekly points.
+    const S = window.XCD.engine.Settings;
+    const strength = S ? S.mult(gameState, 'recruitingCompetition') : 1;
+    const box = { pts: Math.round(schoolWeeklyPoints(gameState, school, coach) * strength) };
     return {
       get points() { return box.pts; }, set points(v) { box.pts = v; },
       get budget() { return R.aiBudgets[school.id]; }, set budget(v) { R.aiBudgets[school.id] = v; },
@@ -1317,6 +1486,17 @@
       const oc = (ctx.offerCounts[school.id] = ctx.offerCounts[school.id] || { M: 0, W: 0 });
       oc[rec.gender] += 1;
     }
+    // Auto Recruiting keeps a weekly report of what the staff did.
+    const report = school.id === gameState.playerSchoolId && gameState.recruiting.autoReport;
+    if (report) {
+      report.actions += 1;
+      report.points += action.points;
+      report.spent += action.cost;
+      if (report.worked.indexOf(rec.id) < 0) report.worked.push(rec.id);
+      if (actionKey === 'offer') report.offers.push(rec.fullName);
+      if (actionKey === 'sway' && st._swayOutcome === 'flip') report.flips.push(rec.fullName);
+    }
+    delete st._swayOutcome; // transient — never persist into saves
     return true;
   }
 
@@ -1344,27 +1524,7 @@
     }
 
     // 1) The close: offer when the AI believes in the match and slots remain.
-    //    Late in the cycle programs behind on their class lower the bar —
-    //    empty roster spots trigger aggressive recruiting, and the final two
-    //    weeks are a genuine closing sweep so no class goes unsigned for
-    //    want of paperwork.
-    const talentBar = 34 + school.prestige * 0.62 + o.urgency * 12;
-    // Quality over quantity (Update 11.1): a high-prestige program doesn't
-    // spend offers on recruits well beneath its level — a blue blood chases
-    // blue-chips, not depth pieces — unless it's genuinely desperate late in
-    // the cycle. The floor rises with prestige and lifts once the closing
-    // sweep begins, so a strong roster ends up with a small, elite class.
-    const talentFloor = school.prestige >= 72 && o.urgency < 2 ? school.prestige * 0.5 : 0;
-    // In the closing sweep a program short on bodies offers on contact —
-    // a roster spot in hand beats an empty locker. Bars start low so offers
-    // move early rather than a season of letters followed by a panic.
-    const interestBar = o.urgency >= 2 ? -1 : o.urgency === 1 ? 10 : 20;
-    const composite = recruitComposite(rec);
-    if (!st.offered && st.interest > interestBar &&
-        composite <= talentBar && composite >= talentFloor && affordable('offer')) {
-      const oc = ctxOfferCount(o.ctx, school.id, rec.gender);
-      if (oc < offerCap(school, rec.gender, o.need.target)) return 'offer';
-    }
+    if (aiWouldOffer(gameState, school, rec, st, o) && affordable('offer')) return 'offer';
     // 1b) Scouting: fog of war is the player's problem alone, so an Auto
     //     Recruiting staff sends a scout to a race before it commits real
     //     money to a name it can't read. (CPU programs carry no fog — a
@@ -1386,8 +1546,242 @@
     return null;
   }
 
+  /*
+   * Does the AI believe in this match enough to put an offer down (with a
+   * slot still open under the offer cap)? Late in the cycle programs behind
+   * on their class lower the bar — empty roster spots trigger aggressive
+   * recruiting, and the final two weeks are a genuine closing sweep so no
+   * class goes unsigned for want of paperwork.
+   */
+  function aiWouldOffer(gameState, school, rec, st, o) {
+    if (st.offered) return false;
+    const talentBar = 34 + school.prestige * 0.62 + o.urgency * 12;
+    // Quality over quantity (Update 11.1): a high-prestige program doesn't
+    // spend offers on recruits well beneath its level — a blue blood chases
+    // blue-chips, not depth pieces — unless it's genuinely desperate late in
+    // the cycle. The floor rises with prestige and lifts once the closing
+    // sweep begins, so a strong roster ends up with a small, elite class.
+    const talentFloor = school.prestige >= 72 && o.urgency < 2 ? school.prestige * 0.5 : 0;
+    // In the closing sweep a program short on bodies offers on contact —
+    // a roster spot in hand beats an empty locker. Bars start low so offers
+    // move early rather than a season of letters followed by a panic.
+    const interestBar = o.urgency >= 2 ? -1 : o.urgency === 1 ? 10 : 20;
+    const composite = recruitComposite(rec);
+    if (st.interest <= interestBar || composite > talentBar || composite < talentFloor) return false;
+    return offerSlotOpen(school, rec, o);
+  }
+
+  function offerSlotOpen(school, rec, o) {
+    return ctxOfferCount(o.ctx, school.id, rec.gender) < offerCap(school, rec.gender, o.need.target);
+  }
+
   function ctxOfferCount(ctx, schoolId, gender) {
     return (ctx.offerCounts[schoolId] && ctx.offerCounts[schoolId][gender]) || 0;
+  }
+
+  /* ================================================================ *
+   * Auto Recruiting staff (Update 23): the player's board comes first.
+   *
+   * The visible board holds the player's own picks plus the staff's
+   * fill-in targets. R.staffAdded marks the fill-ins — any board entry NOT
+   * marked is the player's pick, and the staff works every one of those
+   * before it spends a point on anyone else. R.boardSkip remembers fill-ins
+   * the player removed so the staff never puts them back.
+   * ================================================================ */
+  const AUTO_CONTACTS = ['campusVisit', 'hostOvernight', 'homeVisit', 'assistantVisit', 'meetTeam', 'call', 'letter'];
+  const AUTO_MAX_SWAYS = 3;
+
+  function ensureBoardMarks(gameState) {
+    const R = gameState.recruiting;
+    R.board = R.board || { M: [], W: [] };
+    if (!R.staffAdded) {
+      R.staffAdded = { M: [], W: [] };
+      // Saves from before Update 23 mirrored the staff's board straight onto
+      // the player's — treat those mirrored names as staff picks, not orders.
+      const mirrored = R.auto && R.aiBoards && R.aiBoards[gameState.playerSchoolId];
+      if (mirrored) {
+        ['M', 'W'].forEach((g) => {
+          const ai = new Set(mirrored[g] || []);
+          R.staffAdded[g] = (R.board[g] || []).filter((id) => ai.has(id));
+        });
+      }
+    }
+    R.boardSkip = R.boardSkip || { M: [], W: [] };
+    return R;
+  }
+
+  // The player's own picks for one gender, in board order.
+  function playerPicks(gameState, gender) {
+    const R = ensureBoardMarks(gameState);
+    const staff = new Set(R.staffAdded[gender]);
+    return (R.board[gender] || []).filter((id) => !staff.has(id));
+  }
+
+  function isStaffPick(gameState, rec) {
+    const R = ensureBoardMarks(gameState);
+    return R.staffAdded[rec.gender].includes(rec.id);
+  }
+
+  // The player adds a recruit (or acts on one): it becomes THEIR target.
+  function boardAdd(gameState, rec) {
+    const R = ensureBoardMarks(gameState);
+    const g = rec.gender;
+    R.staffAdded[g] = R.staffAdded[g].filter((id) => id !== rec.id);
+    R.boardSkip[g] = R.boardSkip[g].filter((id) => id !== rec.id);
+    if (!R.board[g].includes(rec.id)) R.board[g].push(rec.id);
+  }
+
+  // The player removes a recruit: a removed staff pick stays off for good.
+  function boardRemove(gameState, rec) {
+    const R = ensureBoardMarks(gameState);
+    const g = rec.gender;
+    R.board[g] = R.board[g].filter((id) => id !== rec.id);
+    if (R.staffAdded[g].includes(rec.id)) {
+      R.staffAdded[g] = R.staffAdded[g].filter((id) => id !== rec.id);
+      if (!R.boardSkip[g].includes(rec.id)) R.boardSkip[g].push(rec.id);
+    }
+    // Drop it from the staff's working list too, so it stops being worked now.
+    const ai = R.aiBoards && R.aiBoards[gameState.playerSchoolId];
+    if (ai && ai[g]) ai[g] = ai[g].filter((id) => id !== rec.id);
+  }
+
+  /*
+   * The player's picks the staff can still do something about this week:
+   * open recruits, plus ones committed elsewhere while a flip is still on
+   * the table. `exclude` (picks + removed staff picks) keeps the staff's
+   * fill-in board from duplicating or re-adding any of them.
+   */
+  function autoPriority(gameState, school) {
+    const R = ensureBoardMarks(gameState);
+    const out = { live: { M: [], W: [] }, exclude: { M: null, W: null } };
+    ['M', 'W'].forEach((g) => {
+      const picks = playerPicks(gameState, g);
+      out.exclude[g] = new Set([...picks, ...R.boardSkip[g]]);
+      picks.forEach((id) => {
+        const r = gameState.world.recruits[id];
+        if (!r || r.signed || r.committedTo === school.id) return;
+        if (r.committedTo) {
+          const st = r.interests[school.id];
+          if ((st && st.swayAttempts || 0) >= AUTO_MAX_SWAYS) return;
+        }
+        out.live[g].push(r);
+      });
+    });
+    return out;
+  }
+
+  // Mirror the staff's fill-ins onto the visible board, behind the player's picks.
+  function syncPlayerBoard(gameState, school) {
+    const R = ensureBoardMarks(gameState);
+    const ai = R.aiBoards[school.id] || { M: [], W: [] };
+    ['M', 'W'].forEach((g) => {
+      const picks = playerPicks(gameState, g);
+      const mine = new Set(picks);
+      const fill = (ai[g] || []).filter((id) => !mine.has(id));
+      R.staffAdded[g] = fill.slice();
+      R.board[g] = [...picks, ...fill];
+    });
+  }
+
+  /*
+   * The staff's read on one contact action for one recruit: the appeal it
+   * actually buys (relationship and interest weighted as appeal weighs
+   * them, with diminishing returns near the cap, plus the campus-visit
+   * bonus), shaped by who this recruit is — then divided by what it costs
+   * in points and money. Personality-aware, so an academics kid gets the
+   * classroom pitch and a homebody gets the in-home visit.
+   */
+  function contactValue(gameState, school, coach, rec, st, key) {
+    const A = D.RECRUIT_ACTIONS[key];
+    const p = personalityEffect(gameState, school, coach, rec, key);
+    let rel = A.relationship * p.rel;
+    let int = A.interest * p.int;
+    if (key === 'campusVisit') int *= 0.6 + (school.campusAppeal + school.facilitiesOverall) / 250;
+    if (key === 'homeVisit') rel *= 0.8 + (rec.parentsInfluence || 50) / 250;
+    if (key === 'assistantVisit') {
+      const asst = gameState.getCoach(school.assistantId);
+      const m = asst ? 0.7 + asst.recruiting / 160 : 0.8;
+      rel *= m; int *= m;
+    }
+    rel = Math.min(rel, 100 - (st.relationship || 0));
+    int = Math.min(int, 100 - (st.interest || 0));
+    let gain = rel * 0.25 + int * 0.20;
+    if (key === 'campusVisit' && !st.visited) gain += 5;
+    if (key === 'hostOvernight' && !st.overnight) gain += 1.5;
+    return gain / (Math.sqrt(A.points) + A.cost / 1000);
+  }
+
+  /*
+   * What the player's Auto Recruiting staff does with one recruit. Board
+   * picks (o.priority) get the full treatment: an offer on first contact,
+   * one scouting trip so the player can see the truth, real flip attempts
+   * if a rival lands the verbal, and a looser spending leash. Fill-ins use
+   * the CPU's offer judgement. Everything else is the best-value contact.
+   */
+  function chooseAutoAction(gameState, school, coach, rec, st, o) {
+    const A = D.RECRUIT_ACTIONS;
+    const leash = o.priority ? o.weekSpend * 1.5 + 1000 : o.weekSpend + 400;
+    const affordable = (k, cap = leash) =>
+      o.econ.points >= A[k].points && o.econ.budget >= A[k].cost && A[k].cost <= cap;
+
+    if (rec.committedTo && rec.committedTo !== school.id) {
+      if (!o.priority) return chooseAIAction(gameState, school, rec, st, o);
+      // A board pick committed elsewhere: go for the flip — but never with
+      // more than half of what is left in the budget.
+      if ((st.swayAttempts || 0) < AUTO_MAX_SWAYS && affordable('sway', o.econ.budget / 2) &&
+          commitChance(gameState, school, rec) >= 0.10) return 'sway';
+      return null;
+    }
+    if (!st.offered && affordable('offer') &&
+        (o.priority ? offerSlotOpen(school, rec, o) : aiWouldOffer(gameState, school, rec, st, o))) {
+      return 'offer';
+    }
+    const scoutBar = o.priority ? 25 : 40;
+    if (rec.playerKnowledge.scout < scoutBar && affordable('watchRace') &&
+        (o.priority || (!st.offered && st.interest >= 10))) {
+      return 'watchRace';
+    }
+    let best = null, bestV = 0;
+    AUTO_CONTACTS.forEach((k) => {
+      if (!affordable(k)) return;
+      if (A[k].requires === 'interest30' && st.interest < 30) return;
+      if (A[k].requires === 'visited' && !st.visited) return;
+      const v = contactValue(gameState, school, coach, rec, st, k);
+      if (v > bestV) { bestV = v; best = k; }
+    });
+    return best;
+  }
+
+  // Work one recruit up to the weekly contact cap. Returns points spent.
+  function autoWork(gameState, school, coach, rec, o, rng, ctx, pointCap = Infinity) {
+    const st = rec.getSchoolState(school.id, true);
+    let spent = 0;
+    while ((o.econ.actions[rec.id] || 0) < D.MAX_ACTIONS_PER_RECRUIT_WEEK &&
+           o.econ.points > 0 && spent < pointCap) {
+      const key = chooseAutoAction(gameState, school, coach, rec, st, o);
+      if (!key) break;
+      if (!tryAIAction(gameState, school, coach, rec, key, o.econ, rng, ctx)) break;
+      spent += D.RECRUIT_ACTIONS[key].points;
+      o.weekSpend -= D.RECRUIT_ACTIONS[key].cost;
+    }
+    return spent;
+  }
+
+  // Board picks first, alternating squads so neither starves.
+  function autoPriorityPass(gameState, school, coach, pinned, econ, weekSpend, urgency, rng, ctx) {
+    const queue = [];
+    const n = Math.max(pinned.live.M.length, pinned.live.W.length);
+    for (let i = 0; i < n; i++) {
+      if (pinned.live.M[i]) queue.push(pinned.live.M[i]);
+      if (pinned.live.W[i]) queue.push(pinned.live.W[i]);
+    }
+    const o = { econ, weekSpend, urgency, ctx, rng, priority: true, coachRecruiting: coach.recruiting || 55 };
+    queue.forEach((rec) => {
+      if (econ.points <= 0) return;
+      o.need = ctx.needs[school.id][rec.gender];
+      autoWork(gameState, school, coach, rec, o, rng, ctx);
+    });
+    return o.weekSpend;
   }
 
   function aiRecruitWeek(gameState, rng, ctx) {
@@ -1405,13 +1799,12 @@
       const coach = gameState.getCoach(school.coachId);
       if (!coach) continue;
 
-      ensureAIBoard(gameState, school, rng, ctx);
-      // Mirror the AI's working board onto the player's visible board so
-      // they can follow along while the CPU runs their recruiting.
-      if (isPlayer) {
-        const aiBoard = R.aiBoards[school.id];
-        R.board = { M: aiBoard.M.slice(), W: aiBoard.W.slice() };
-      }
+      // Auto Recruiting (Update 23): the player's own board picks are the
+      // staff's orders — worked first, every week — and the staff's
+      // fill-in board only covers what those picks leave open.
+      const pinned = isPlayer ? autoPriority(gameState, school) : null;
+      ensureAIBoard(gameState, school, rng, ctx, pinned);
+      if (isPlayer) syncPlayerBoard(gameState, school);
       const board = R.aiBoards[school.id];
       const econ = makeEcon(gameState, school, coach);
       // Budget pacing: spend the year's budget evenly-but-confidently, the
@@ -1420,20 +1813,28 @@
       let weekSpend = Math.max(1500, Math.round((econ.budget / weeksLeft) * 1.7));
       const aggressive = coach.archetype === 'Recruiter' ||
         (coach.hasTendency && coach.hasTendency('elite-recruiter'));
+      // Urgency rises as signing day nears with the class still short:
+      // 1 = push harder and lower the bars, 2 = the final closing sweep.
+      // Update 11: both fire earlier — bigger classes need a longer close.
+      const urgency = weeksLeft <= 3 ? 2 : weeksLeft <= 8 ? 1 : 0;
+
+      if (isPlayer) {
+        R.autoReport = { week, actions: 0, points: 0, spent: 0, worked: [], offers: [], flips: [],
+          priority: pinned.live.M.length + pinned.live.W.length, priorityWorked: 0 };
+        weekSpend = autoPriorityPass(gameState, school, coach, pinned, econ, weekSpend, urgency, rng, ctx);
+        R.autoReport.priorityWorked = R.autoReport.worked.length;
+      }
 
       // Work genders in alternating priority so one squad never starves.
       const genders = week % 2 === 0 ? ['M', 'W'] : ['W', 'M'];
+      const fillIns = [];
       genders.forEach((gender) => {
         const need = ctx.needs[school.id][gender];
         const committedCount = (ctx.commitCounts[school.id] && ctx.commitCounts[school.id][gender]) || 0;
         // CPU coaches keep recruiting until roster needs are met — then stop.
         if (committedCount >= need.target) return;
-        // Urgency rises as signing day nears with the class still short:
-        // 1 = push harder and lower the bars, 2 = the final closing sweep.
-        // Update 11: both fire earlier — bigger classes need a longer close.
-        const urgency = weeksLeft <= 3 ? 2 : weeksLeft <= 8 ? 1 : 0;
 
-        const targets = board[gender]
+        let targets = board[gender]
           .map((id) => gameState.world.recruits[id])
           .filter((r) => {
             if (!r || r.signed || r.committedTo === school.id) return false;
@@ -1453,8 +1854,17 @@
               if (eliteOffers >= 4) return false;
             }
             return true;
-          })
-          .sort((a, b) => recruitComposite(b) - recruitComposite(a));
+          });
+        if (isPlayer) {
+          // The player's staff plays the odds: talent weighed against how
+          // winnable the battle actually is, so points go where they land.
+          const odds = new Map(targets.map((r) => [r.id, commitChance(gameState, school, r)]));
+          targets.sort((a, b) => (recruitComposite(b) + odds.get(b.id) * 30) -
+            (recruitComposite(a) + odds.get(a.id) * 30));
+          fillIns.push(...targets.map((r) => ({ r, need })));
+        } else {
+          targets = targets.sort((a, b) => recruitComposite(b) - recruitComposite(a));
+        }
 
         // Points are shared across both squads (like the player's), with a
         // soft per-gender ceiling so the first squad can't spend everything.
@@ -1465,6 +1875,15 @@
         // programs, on the same point economy.
         const workCount = Math.min(targets.length,
           (aggressive ? 6 : 5) + urgency * 2 + Math.max(0, need.target - 4));
+        if (isPlayer) {
+          const o = { econ, weekSpend, urgency, need, ctx, rng, priority: false, coachRecruiting: coach.recruiting || 55 };
+          for (let i = 0; i < workCount; i++) {
+            if (econ.points <= 0 || spentHere >= genderPointCap) break;
+            spentHere += autoWork(gameState, school, coach, targets[i], o, rng, ctx, genderPointCap - spentHere);
+          }
+          weekSpend = o.weekSpend;
+          return;
+        }
         for (let i = 0; i < workCount; i++) {
           const rec = targets[i];
           if (econ.points <= 0 || spentHere >= genderPointCap) break;
@@ -1480,7 +1899,31 @@
           }
         }
       });
+
+      // No point left on the table: a human staff spends the whole week.
+      // Leftovers go back to the player's picks first, then the fill-ins.
+      if (isPlayer && econ.points > 0) {
+        weekSpend = autoPriorityPass(gameState, school, coach, pinned, econ, weekSpend, urgency, rng, ctx);
+        const o = { econ, weekSpend, urgency, ctx, rng, priority: false, coachRecruiting: coach.recruiting || 55 };
+        for (const { r, need } of fillIns) {
+          if (econ.points <= 0) break;
+          o.need = need;
+          autoWork(gameState, school, coach, r, o, rng, ctx);
+        }
+      }
+      if (isPlayer) autoNews(gameState);
     }
+  }
+
+  // One news line when the Auto Recruiting staff did something worth knowing.
+  function autoNews(gameState) {
+    const rep = gameState.recruiting.autoReport;
+    if (!rep) return;
+    const terms = D.offerTerms(gameState.getPlayerSchool());
+    const bits = [];
+    if (rep.offers.length) bits.push(`extended ${terms.noun} offers to ${rep.offers.join(', ')}`);
+    if (rep.flips.length) bits.push(`flipped ${rep.flips.join(', ')}`);
+    if (bits.length) gameState.logNews(`🤖 Auto Recruiting: your staff ${bits.join(' and ')}.`);
   }
 
   /* ================================================================ *
@@ -1526,6 +1969,10 @@
         }
       }
 
+      // Athlete Career: the player's own runner commits, flips and decommits
+      // only by the player's choice, never by the CPU's roll.
+      if (rec.isPlayerAthlete) continue;
+
       if (!rec.committedTo) {
         if (week < D.RECRUITING.EARLY_COMMIT_WEEK || week < rec.decisionWeek || offers.length === 0) continue;
 
@@ -1552,13 +1999,16 @@
           if (rec.generational) {
             // A national event: the commitment changes the program (Part 12.5).
             gameState.logNews(`⭐⭐ BLOCKBUSTER: ${rec.fullName}, the generational prospect, commits to ${school.name}${choice.sid === player ? ' — YOUR program!' : '!'} The recruiting world is stunned.`);
-            school.prestige = Utils.clamp(school.prestige + 2, 5, 99);
+            school.prestige = D.clampPrestige(school, school.prestige + 2);
             school.prestigeMomentum = Utils.clamp((school.prestigeMomentum || 0) + 1, -3, 3);
             gameState.getRoster(school.id, rec.gender).forEach((a) => {
               a.morale = Utils.clamp(a.morale + 3, 0, 100); // the buzz is real
             });
           } else if (rec.starRating >= 4 || choice.sid === player) {
             gameState.logNews(`${'★'.repeat(rec.starRating)} ${rec.fullName} (${rec.hometownState === 'INT' ? rec.country : rec.hometownState}) commits to ${school.name}!`);
+          }
+          if (choice.sid === player && window.XCD.engine.Events) {
+            window.XCD.engine.Events.emit(gameState, 'recruit:committed', { recruitId: rec.id, name: rec.fullName, stars: rec.starRating, gender: rec.gender });
           }
         }
       } else {
@@ -1578,6 +2028,9 @@
             if (rec.starRating >= 3 || sid === player || committedSchool.id === player) {
               gameState.logNews(`FLIP: ${rec.fullName} decommits from ${from} and pledges to ${to}!`);
             }
+            if (committedSchool.id === player && window.XCD.engine.Events) {
+              window.XCD.engine.Events.emit(gameState, 'recruit:decommitted', { recruitId: rec.id, name: rec.fullName, stars: rec.starRating, to });
+            }
             break;
           }
         }
@@ -1588,6 +2041,9 @@
           rec.commitWeek = null;
           if (rec.starRating >= 3 || committedSchool.id === player) {
             gameState.logNews(`${rec.fullName} has decommitted from ${from} and reopened his recruitment.`);
+          }
+          if (committedSchool.id === player && window.XCD.engine.Events) {
+            window.XCD.engine.Events.emit(gameState, 'recruit:decommitted', { recruitId: rec.id, name: rec.fullName, stars: rec.starRating, to: null });
           }
         }
       }
@@ -1601,6 +2057,8 @@
     const classes = {}; // schoolId -> [recruit]
     for (const rec of Object.values(gameState.world.recruits)) {
       if (rec.signed) continue;
+      // The player's runner signs only where the player committed.
+      if (rec.isPlayerAthlete && !rec.committedTo) continue;
 
       if (!rec.committedTo) {
         // Signing-day rule (Update X, Part 7): a recruit holding at least one
@@ -1697,14 +2155,14 @@
       const school = gameState.getSchool(entry.schoolId);
       const coach = school && gameState.getCoach(school.coachId);
       if (coach && !coach.isPlayer) {
-        coach.upgradePoints = (coach.upgradePoints || 0) + 1;
+        window.XCD.engine.Coaching.awardPoints(coach, 1);
         window.XCD.engine.Awards.cpuSpendUpgradePoints(coach, rng);
       }
       // A top-10 class is the recruiting coordinator's résumé line too: the
       // CPU assistant banks the same point and spends it immediately.
       const asst = school && school.assistantId && gameState.getCoach(school.assistantId);
       if (asst && !asst.isPlayer && asst.id !== (coach && coach.id)) {
-        asst.upgradePoints = (asst.upgradePoints || 0) + 1;
+        window.XCD.engine.Coaching.awardPoints(asst, 1);
         window.XCD.engine.Awards.cpuSpendUpgradePoints(asst, rng);
       }
     });
@@ -1723,16 +2181,24 @@
     const playerEntry = ranking.find((e) => e.schoolId === gameState.playerSchoolId);
     // Judge the player against their own division's recruiting race (Part 11).
     const playerRank = playerEntry ? playerEntry.divisionRank - 1 : -1; // 0-indexed within division
-    const playerDiv = (gameState.getPlayerSchool().division) || 'DI';
-    const divLabel = window.XCD.data.divisionFor(gameState.getPlayerSchool()).label;
+    const playerDiv = ((gameState.getPlayerSchool() || {}).division) || 'DI';
+    const divLabel = window.XCD.data.divisionFor(gameState.getPlayerSchool() || { division: playerDiv }).label;
     const playerClass = classes[gameState.playerSchoolId] || [];
     if (playerClass.length) {
       gameState.logNews(`Your ${playerClass.length}-runner class signs — ranked #${playerRank + 1} in ${divLabel} (#${playerEntry.rank} nationally).`);
       const coach = gameState.getPlayerCoach();
-      // Elite recruiting hauls feed coach progression.
-      if (playerRank >= 0 && playerRank < 10 && coach) {
-        coach.upgradePoints = (coach.upgradePoints || 0) + 1;
-        gameState.logNews(`📋 Top-10 ${playerDiv} recruiting class: +1 dynasty point.`);
+      // Elite recruiting hauls feed coach progression. An assistant's
+      // recruiting class IS their job (user request), so a recruiting
+      // coordinator earns a bigger, tiered payout — top-3 4 pts, top-5 3,
+      // top-10 2, top-25 1 — scaled for the lower divisions.
+      if (gameState.isAssistant() && coach && playerRank >= 0 && playerRank < 25) {
+        const base = playerRank < 3 ? 4 : playerRank < 5 ? 3 : playerRank < 10 ? 2 : 1;
+        const divW = { DI: 1, DII: 0.85, DIII: 0.7 }[playerDiv] ?? 1;
+        const got = window.XCD.engine.Coaching.awardPoints(coach, base * divW);
+        gameState.logNews(`📋 Top-${playerRank < 3 ? 3 : playerRank < 5 ? 5 : playerRank < 10 ? 10 : 25} ${playerDiv} recruiting class: +${got} dynasty point${got === 1 ? '' : 's'} for the recruiting coordinator${got ? '' : ' (banked toward the next)'}.`);
+      } else if (playerRank >= 0 && playerRank < 10 && coach) {
+        const got = window.XCD.engine.Coaching.awardPoints(coach, 1);
+        gameState.logNews(`📋 Top-10 ${playerDiv} recruiting class: +${got} dynasty point${got === 1 ? '' : 's'}${got ? '' : ' (half a point banked toward the next)'}.`);
       }
       // Building a recruiting reputation is an assistant's whole career arc
       // (Update 5, Part 4): strong classes make them a head-coach candidate.
@@ -1788,12 +2254,14 @@
           yearsOnCampus: rec.source === 'JUCO' ? 2 : 1,
           schoolId,
           morale: 75,
-          fatigue: 10
+          fatigue: 10,
+          transferGraceYear: gameState.year // first season on campus: settling in
         });
         delete athlete.interests;
         delete athlete.playerKnowledge;
         delete athlete.importance;
         delete athlete.motivations;
+        delete athlete.philosophyPref;
         // The recruiting fog lifts at enrollment (Update 11): the athlete's
         // real ceiling becomes canonical — a hidden gem's development from
         // here on is the discovery the recruitment never allowed.
@@ -1827,10 +2295,13 @@
 
   function resetForNewYear(gameState, rng) {
     const school = gameState.getPlayerSchool();
-    gameState.recruiting.budgetLeft = school.budget.recruiting;
+    gameState.recruiting.budgetLeft = school ? school.budget.recruiting : 0;
     gameState.recruiting.aiBoards = {};
     gameState.recruiting.aiBudgets = {}; // every CPU program's budget refills
     gameState.recruiting.board = { M: [], W: [] };
+    gameState.recruiting.staffAdded = { M: [], W: [] };
+    gameState.recruiting.boardSkip = { M: [], W: [] };
+    gameState.recruiting.autoReport = null;
     generateClass(gameState, rng);
   }
 
@@ -1839,6 +2310,10 @@
    * ================================================================ */
   function processWeek(gameState, rng) {
     if (gameState.week > D.RECRUITING.SIGNING_WEEK) return;
+    if (gameState.week === D.RECRUITING.STATE_MEET_WEEK) {
+      const HSe = window.XCD.engine.HighSchool;
+      if (!(HSe && HSe.active && HSe.active(gameState))) crownStateChampions(gameState, rng);
+    }
     const ctx = buildWeekContext(gameState);
     aiRecruitWeek(gameState, rng, ctx);
     processDecisions(gameState, rng, ctx);
@@ -1852,8 +2327,10 @@
 
   window.XCD.engine.Recruiting = {
     generateClass,
+    scoutNotesFor,
     resetForNewYear,
     processWeek,
+    crownStateChampions,
     startNewWeek,
     doAction,
     appeal,
@@ -1861,18 +2338,25 @@
     rankedSuitors,
     RANK_ODDS,
     fitScore,
+    pipelineScore,
     distanceMiles,
     recruitComposite,
     recruitValue,
     classScore,
     perceivedPotential,
     signingTarget,
+    boardAdd,
+    boardRemove,
+    isStaffPick,
+    playerPicks,
     weeklyPoints,
     schoolWeeklyPoints,
     scholarshipsUsed,
     offerCap,
     enrollSignees,
     projectedFreshmanOverall,
-    generateHsPB
+    generateHsPB,
+    rerankPool: rankPool,
+    assignHsCredentialsFor
   };
 })();

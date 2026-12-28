@@ -34,14 +34,18 @@
       eligibility: { seasons: 5, clockYears: 5 },
       // NCAA Division I qualification (real structure): 9 regional meets, the
       // top 2 teams in each region qualify automatically (18), and 13 at-large
-      // teams are selected on season merit to complete the 31-team field. The
-      // top 4 individuals in each region NOT on a qualifying team advance on
-      // their own (~36 individuals). All-America honors go to the top 40.
+      // teams are selected on season merit to complete the 31-team field.
+      // All-America honors go to the top 40.
       championship: {
         nationalsFieldSize: 31,
         autoQualifiersPerRegional: 2,
         atLargeTeams: 13,
-        individualQualifiersPerRegional: 4,
+        // Individuals: every top-10 finisher at a regional is going to
+        // Nationals — with their team, or on their own when the team missed
+        // the field — plus national at-large individuals: the best regional
+        // placers from non-qualifying teams just outside the top 10.
+        individualAutoTopN: 10,
+        individualAtLarge: 6,
         allAmericans: 40,
         allConference: 14,
         nationalsDistanceM: { M: 10000, W: 6000 }
@@ -70,14 +74,16 @@
       // NCAA Division II qualification (real structure): 8 regional meets, the
       // top 2 teams in each region qualify automatically (16), and at-large
       // selections on season merit complete the 32-team national field. The
-      // top 5 individuals per region not on a qualifying team advance. Division
+      // top 10 finishers at every regional advance (individually if their team
+      // missed), plus national at-large individuals. Division
       // II awards All-America honors to the TOP 40 finishers at the national
       // championship (matches real NCAA DII).
       championship: {
         nationalsFieldSize: 32,
         autoQualifiersPerRegional: 2,
         atLargeTeams: 16,
-        individualQualifiersPerRegional: 5,
+        individualAutoTopN: 10,       // every regional top-10 finisher goes
+        individualAtLarge: 5,
         allAmericans: 40,
         allConference: 10,
         nationalsDistanceM: { M: 10000, W: 6000 }
@@ -105,14 +111,15 @@
       eligibility: { seasons: 5, clockYears: 5 },
       // NCAA Division III qualification (real structure): 8 regional meets, the
       // top 2 teams in each region qualify automatically (16), with at-large
-      // selections completing the 32-team field. The top 5 individuals per
-      // region not on a qualifying team advance. All-America honors go to the
+      // selections completing the 32-team field. Every regional top-10
+      // finisher advances, plus national at-large individuals. All-America honors go to the
       // top 40. Division III men race the 8K championship distance.
       championship: {
         nationalsFieldSize: 32,
         autoQualifiersPerRegional: 2,
         atLargeTeams: 16,
-        individualQualifiersPerRegional: 5,
+        individualAutoTopN: 10,       // every regional top-10 finisher goes
+        individualAtLarge: 5,
         allAmericans: 40,
         allConference: 7,
         nationalsDistanceM: { M: 8000, W: 6000 }
@@ -146,6 +153,13 @@
     if (Array.isArray(spec.conferences)) {
       spec.conferences.forEach((c) => {
         if (c && c.name) D.CONFERENCES[c.name] = { tier: Math.max(1, Math.min(4, c.tier || 3)) };
+      });
+    }
+    // Renamed real conferences keep the original's tier under the new name.
+    if (spec.conferenceNames && typeof spec.conferenceNames === 'object') {
+      Object.keys(spec.conferenceNames).forEach((from) => {
+        const to = spec.conferenceNames[from];
+        if (typeof to === 'string' && to && !D.CONFERENCES[to] && D.CONFERENCES[from]) D.CONFERENCES[to] = Object.assign({}, D.CONFERENCES[from]);
       });
     }
     D.CUSTOM = {

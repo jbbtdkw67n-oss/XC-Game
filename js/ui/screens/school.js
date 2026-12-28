@@ -11,9 +11,15 @@
     trainingCenter: ['Training Center', 'Development speed: every athlete grows faster each week, and training fitness builds quicker.'],
     weightRoom: ['Weight Room', 'Injury prevention: strong bodies break down less under the same load.'],
     rehabCenter: ['Rehab Center', 'Recovery: faster weekly fatigue recovery, shorter injury layoffs, and less fitness lost while hurt.'],
-    indoorTrack: ['Indoor Track', 'Sharpness: speed sessions and race simulations pay out more, and Speed develops faster from speed work.'],
-    alumniCenter: ['Alumni Center', 'Fundraising: bigger booster pushes and a faster-refilling facilities fund, scaled by program success and school size.']
+    indoorTrack: ['Indoor Track', 'Sharpening: intervals, speed sessions, and race simulations pay out more, and Speed develops faster from speed work.'],
+    alumniCenter: ['Alumni Center', 'Fundraising: bigger booster pushes and a faster-refilling facilities fund, scaled by program success and school size.'],
+    travel: ['Travel Program', 'Travel budget: a bigger program means a bigger hard travel budget every season — more meets, farther away. Upgrades apply to this season too.']
   };
+  const FACILITY_ICONS = {
+    trainingCenter: '🏟', weightRoom: '🏋️', rehabCenter: '🩺', indoorTrack: '🏃', alumniCenter: '🎓', travel: '🚌'
+  };
+  const facilityLevel = (school, key) => key === 'travel'
+    ? window.XCD.engine.MeetCalendar.travelRating(school) : school.facilities[key];
 
   const COACH_ATTRS = [
     ['recruiting', 'Recruiting', 'Recruiting effectiveness: weekly points and pull with prospects.'],
@@ -136,16 +142,11 @@
 
     container.innerHTML = `
       <div class="screen-header">
-        <div>
-          <h1 style="margin-bottom:2px;">${Utils.escapeHtml(school.name)}</h1>
-          <div style="display:flex; align-items:center; gap:8px; font-size:13.5px;">
-            ${UI.kitSwatch(school)}
-            <span style="font-weight:600; color:var(--text);">${Utils.escapeHtml(school.mascot || '')}</span>
-          </div>
-        </div>
+        ${UI.screenTitle('My Program', `<span style="display:inline-flex; align-items:center; gap:8px;">${UI.kitSwatch(school)}<strong style="color:var(--text);">${Utils.escapeHtml(school.name)}</strong> ${Utils.escapeHtml(school.mascot || '')}</span>`)}
         <div class="actions">
           <div class="pill-tabs">
             <button data-stab="overview" class="${activeTab === 'overview' ? 'active' : ''}">Overview</button>
+            <button data-stab="staff" class="${activeTab === 'staff' ? 'active' : ''}">Staff</button>
             <button data-stab="history" class="${activeTab === 'history' ? 'active' : ''}">History</button>
           </div>
           <span style="color:var(--text-dim); font-size:13px;">
@@ -157,6 +158,7 @@
 
     const body = container.querySelector('#school-body');
     if (activeTab === 'history') renderHistoryTab(game, school, body);
+    else if (activeTab === 'staff') renderStaffTab(game, school, coach, body, container);
     else renderOverview(game, school, coach, body, container);
 
     container.querySelectorAll('[data-stab]').forEach((btn) => {
@@ -197,14 +199,13 @@
   function renderArchive(game, school, body) {
     const Legacy = window.XCD.engine.Legacy;
     const prog = Legacy.program(game, school.id);
-    const winPct = Legacy.programWinPct(prog);
     const ph = school.prestigeHistory || [];
     const trend = ph.slice(-10).map((p) => p.prestige);
     const trendStr = trend.length >= 2 ? `${trend[0]} → ${trend[trend.length - 1]} over ${trend.length} yrs` : '—';
     const h = programHistory(game, school);
     const gTag = (g) => g === 'M' ? "Men's" : "Women's";
-    const athLink = (name, id) => `<span class="clickable" data-ath="${id || ''}" data-ath-name="${Utils.escapeHtml(name)}" style="cursor:pointer; color:var(--accent-hover);">${Utils.escapeHtml(name)}</span>`;
-    const coachLink = (name, coachId) => name ? `<span class="clickable" data-coach="${coachId || ''}" data-coach-name="${Utils.escapeHtml(name)}" style="cursor:pointer; color:var(--accent-hover);">${Utils.escapeHtml(name)}</span>` : '—';
+    const athLink = (name, id, gender) => UI.personName(game, 'ath', id, name, { extra: { gender, schoolId: school.id } });
+    const coachLink = (name, coachId) => name ? UI.personName(game, 'coach', coachId, name) : '—';
     const sectionTable = (title, headers, rows, empty) => `
       <div class="card" style="margin-bottom:16px;">
         <h2>${title}</h2>
@@ -216,13 +217,13 @@
 
     body.innerHTML = `
       <div class="grid cols-4" style="margin-bottom:16px;">
-        <div class="stat-tile"><div class="label">All-Time Record</div><div class="value">${prog.wins}-${prog.losses}</div><div class="sub">${winPct}% winning pct</div></div>
+        <div class="stat-tile"><div class="label">Conference Titles</div><div class="value">${prog.confTitles || 0}</div><div class="sub">${prog.regionalTitles || 0} regional titles</div></div>
         <div class="stat-tile"><div class="label">National Titles</div><div class="value">${prog.natTitles}</div><div class="sub">${prog.natRunnerUp || 0} runner-up</div></div>
         <div class="stat-tile"><div class="label">Best NCAA Finish</div><div class="value">${prog.bestFinish ? Utils.ordinal(prog.bestFinish) : '—'}</div><div class="sub">${prog.podiums} podiums</div></div>
         <div class="stat-tile"><div class="label">Highest Ranking</div><div class="value">${prog.highestRank ? '#' + prog.highestRank : '—'}</div><div class="sub">prestige ${trendStr}</div></div>
       </div>
 
-      ${sectionTable('🏆 Team National Championships',
+      ${sectionTable(':trophy-national: Team National Championships',
         ['Year', 'Squad', 'Coach', 'Team OVR', 'Score', 'Roster'],
         h.teamNat.map((t, ti) => `<tr>
           <td>${t.year}</td><td>${gTag(t.gender)}</td><td>${coachLink(t.coach)}</td>
@@ -234,25 +235,25 @@
       ${sectionTable('🥇 Individual National Champions',
         ['Year', 'Athlete', 'Coach', 'Event'],
         h.indivNat.map((t) => `<tr>
-          <td>${t.year}</td><td>${gTag(t.gender)[0]} — ${athLink(t.athlete, t.athleteId)}</td><td>${coachLink(t.coach)}</td><td>${t.event}</td>
+          <td>${t.year}</td><td>${gTag(t.gender)[0]} — ${athLink(t.athlete, t.athleteId, t.gender)}</td><td>${coachLink(t.coach)}</td><td>${t.event}</td>
         </tr>`),
         'No individual national champions yet.')}
 
-      ${sectionTable('🏅 Conference Team Championships',
+      ${sectionTable(':trophy-conference: Conference Team Championships',
         ['Year', 'Squad', 'Conference', 'Coach'],
         h.confTeam.map((t) => `<tr><td>${t.year}</td><td>${gTag(t.gender)}</td><td>${Utils.escapeHtml(t.conf)}</td><td>${coachLink(t.coach)}</td></tr>`),
         'No conference team titles recorded yet.')}
 
       ${sectionTable('🥇 Individual Conference Champions',
         ['Year', 'Athlete', 'Coach'],
-        h.indivConf.map((t) => `<tr><td>${t.year}</td><td>${gTag(t.gender)[0]} — ${athLink(t.athlete, t.athleteId)}</td><td>${coachLink(t.coach)}</td></tr>`),
+        h.indivConf.map((t) => `<tr><td>${t.year}</td><td>${gTag(t.gender)[0]} — ${athLink(t.athlete, t.athleteId, t.gender)}</td><td>${coachLink(t.coach)}</td></tr>`),
         'No individual conference champions yet.')}
 
-      ${sectionTable('🗺 Regional Championships — Team & Individual',
+      ${sectionTable(':trophy-regional: Regional Championships — Team & Individual',
         ['Year', 'Type', 'Detail', 'Coach'],
         [
           ...h.regTeam.map((t) => `<tr><td>${t.year}</td><td>Team (${gTag(t.gender)[0]})</td><td>${Utils.escapeHtml(t.region)} Regional Champions</td><td>${coachLink(t.coach)}</td></tr>`),
-          ...h.indivReg.map((t) => `<tr><td>${t.year}</td><td>Individual (${gTag(t.gender)[0]})</td><td>${athLink(t.athlete, t.athleteId)}</td><td>${coachLink(coachOfYear(game, school, t.year))}</td></tr>`)
+          ...h.indivReg.map((t) => `<tr><td>${t.year}</td><td>Individual (${gTag(t.gender)[0]})</td><td>${athLink(t.athlete, t.athleteId, t.gender)}</td><td>${coachLink(coachOfYear(game, school, t.year))}</td></tr>`)
         ].sort(),
         'No regional titles recorded yet.')}
 
@@ -263,12 +264,11 @@
           each coach accomplished <strong>at this school</strong> — never at other stops (Phases 3 &amp; 8).
         </div>
         ${prog.coaches.length ? `<div class="table-wrap"><table class="data">
-          <thead><tr><th>Coach</th><th>Years</th><th class="num">Record Here</th><th class="num">Win%</th><th class="num">Titles Here</th><th class="num" title="Regional titles won here">Reg</th><th class="num">NCAA Trips</th><th>Coach of the Year</th><th class="num" title="Program prestige when the tenure ended (current prestige for the sitting coach)">Prestige Reached</th><th>Departure</th></tr></thead>
+          <thead><tr><th class="col-grow">Coach</th><th>Years</th><th class="num">Titles Here</th><th class="num" title="Regional titles won here">Reg</th><th class="num">NCAA Trips</th><th>Coach of the Year</th><th class="num" title="Program prestige when the tenure ended (current prestige for the sitting coach)">Prestige Reached</th><th>Departure</th></tr></thead>
           <tbody>${prog.coaches.slice().reverse().map((c) => {
             const rec = resolveCoachRecord(game, c);
             const sr = rec ? window.XCD.engine.Legacy.coachSchoolRecord(game, rec, school.id)
-              : { wins: 0, losses: 0, natTitles: 0, confTitles: 0, regTitles: 0, natApps: 0, natCOY: 0, confCOY: 0, winPct: 0 };
-            const wl = (sr.wins || sr.losses) ? `${sr.wins}-${sr.losses}` : '—';
+              : { natTitles: 0, confTitles: 0, regTitles: 0, natApps: 0, natCOY: 0, confCOY: 0 };
             const coy = [];
             if (sr.natCOY) coy.push(`${sr.natCOY}× National`);
             if (sr.confCOY) coy.push(`${sr.confCOY}× Conference`);
@@ -277,9 +277,7 @@
             return `<tr>
               <td>${coachLink(c.name, c.coachId)}</td>
               <td style="color:var(--text-dim);">${c.startYear}–${c.endYear || 'present'}</td>
-              <td class="num">${wl}</td>
-              <td class="num">${(sr.wins || sr.losses) ? sr.winPct + '%' : '—'}</td>
-              <td class="num">${sr.natTitles}🏆 ${sr.confTitles}🥇</td>
+              <td class="num">${sr.natTitles}:trophy-national: ${sr.confTitles}:trophy-conference:</td>
               <td class="num">${sr.regTitles || '—'}</td>
               <td class="num">${sr.natApps || '—'}</td>
               <td style="font-size:12px; color:var(--text-dim);">${coy.join(' · ') || '—'}</td>
@@ -332,7 +330,6 @@
     const Legacy = window.XCD.engine.Legacy;
     const GOAT = window.XCD.engine.GOAT;
     const prog = Legacy.program(game, school.id);
-    const winPct = Legacy.programWinPct(prog);
     const confStreak = longestConfStreak(game, school);
     const ft = window.XCD.engine.Races.formatTime;
 
@@ -381,7 +378,7 @@
         <span class="attr-name" style="flex:0 1 auto;">${label}</span>
         <span style="text-align:right; flex:1; min-width:0;">
           <strong>${value}</strong>
-          ${holder ? `<div style="font-size:12px; color:var(--accent-hover);">${holder.generational ? '⭐ ' : ''}${Utils.escapeHtml(holder.name)}</div>
+          ${holder ? `<div style="font-size:12px;">${UI.personName(game, kind === 'coach' ? 'coach' : 'ath', kind === 'coach' ? holder.coachId : holder.athleteId, holder.name, { link: false, prefix: holder.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '', extra: { gender: holder.gender, schoolId: school.id } })}</div>
           <div style="font-size:11px; color:var(--text-faint);">${Utils.escapeHtml(holder.tenure || holder.years || '')}</div>` : ''}
         </span>
       </div>`;
@@ -389,8 +386,6 @@
       <div class="attr-row"><span class="attr-name">${label}</span><span style="text-align:right;"><strong>${value}</strong>${sub ? `<div style="font-size:11.5px; color:var(--text-faint);">${sub}</div>` : ''}</span></div>`;
 
     // Coach record holders (school-scoped).
-    const cMostWins = bestCoachBy((r) => r.sr.wins || 0, 0);
-    const cWinPct = bestCoachBy((r) => (r.sr.wins + r.sr.losses) >= 30 ? r.sr.winPct : -1, 0);
     const cTenure = bestCoachBy((r) => r.years, 0);
     const cNat = bestCoachBy((r) => r.sr.natTitles, 0);
     const cConf = bestCoachBy((r) => r.sr.confTitles, 0);
@@ -421,8 +416,6 @@
         </div>
         <div class="card">
           <h2>🧢 Coach Records <span style="font-size:11px; color:var(--text-faint); font-weight:400;">— earned at this school only</span></h2>
-          ${holderRec('Most Wins', cMostWins ? `${cMostWins.value} wins` : '—', cMostWins, 'coach')}
-          ${holderRec('Highest Winning %', cWinPct ? `${cWinPct.value}%` : '—', cWinPct, 'coach')}
           ${holderRec('Longest Tenure', cTenure ? `${cTenure.value} season${cTenure.value > 1 ? 's' : ''}` : '—', cTenure, 'coach')}
           ${holderRec('Most National Titles', cNat ? `${cNat.value} title${cNat.value > 1 ? 's' : ''}` : '—', cNat, 'coach')}
           ${holderRec('Most Conference Titles', cConf ? `${cConf.value} title${cConf.value > 1 ? 's' : ''}` : '—', cConf, 'coach')}
@@ -443,7 +436,6 @@
         </div>
         <div class="card">
           <h2>Program Records</h2>
-          ${rec('All-Time Wins', prog.wins || 0, `${prog.wins}-${prog.losses} • ${winPct}%`)}
           ${rec('NCAA Appearances', prog.ncaaAppearances || 0)}
           ${rec('Longest NCAA Appearance Streak', prog.ncaaStreakBest ? `${prog.ncaaStreakBest} yr${prog.ncaaStreakBest > 1 ? 's' : ''}` : '—')}
           ${rec('All-Americans', prog.allAmericans || 0)}
@@ -467,7 +459,7 @@
           <div style="color:var(--text-faint); font-size:11.5px; margin-bottom:6px;">Counting only accomplishments earned while representing ${Utils.escapeHtml(school.name)}.</div>
           ${athRows[0] ? `
             <div class="attr-row clickable" data-ath="${athRows[0].athleteId || ''}" data-ath-name="${Utils.escapeHtml(athRows[0].name)}" style="cursor:pointer;">
-              <span><strong>${athRows[0].generational ? '⭐ ' : ''}${Utils.escapeHtml(athRows[0].name)}</strong>
+              <span>${UI.personName(game, 'ath', athRows[0].athleteId, athRows[0].name, { link: false, size: 24, prefix: athRows[0].generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '', extra: { gender: athRows[0].gender, schoolId: school.id } })}
                 <div style="font-size:12px; color:var(--text-dim);">${athRows[0].natTitles} natl • ${athRows[0].allAmerican} AA • ${athRows[0].confChamps} conf • ${athRows[0].wins} wins</div></span>
               <span style="text-align:right;"><strong>${athRows[0].score}</strong><div style="font-size:11px; color:var(--text-faint);">legacy here</div></span>
             </div>` : '<div style="color:var(--text-dim); font-size:13px;">No decorated athletes yet.</div>'}
@@ -484,7 +476,7 @@
             if (!bc || bc.score <= 1) return `<div style="color:var(--text-dim); font-size:13px;">The program's defining coach is yet to emerge.</div>`;
             return `
             <div class="attr-row clickable" data-coach="${bc.coachId || ''}" data-coach-name="${Utils.escapeHtml(bc.name)}" style="cursor:pointer;">
-              <span><strong>${Utils.escapeHtml(bc.name)}</strong>
+              <span>${UI.personName(game, 'coach', bc.coachId, bc.name, { link: false, size: 24 })}
                 <div style="font-size:12px; color:var(--text-dim);">${bc.sr.natTitles} natl • ${bc.sr.confTitles} conf • ${bc.sr.natCOY + bc.sr.confCOY} CoY • ${bc.years} seasons here</div></span>
               <span style="text-align:right; color:var(--text-faint); font-size:11.5px;">${Utils.escapeHtml(bc.tenure)}</span>
             </div>`;
@@ -536,7 +528,6 @@
   function renderStatistics(game, school, body) {
     const Legacy = window.XCD.engine.Legacy;
     const prog = Legacy.program(game, school.id);
-    const winPct = Legacy.programWinPct(prog);
     const h = programHistory(game, school);
     const coachCount = new Set((prog.coaches || []).map((c) => c.name)).size;
     const avgTenure = (prog.coaches || []).length
@@ -551,7 +542,7 @@
       </div>
       <div class="grid cols-2">
         <div class="card">
-          <h2>🏆 Championships</h2>
+          <h2>:trophy-national: Championships</h2>
           ${row('National Titles', prog.natTitles || 0)}
           ${row('National Runner-Up Finishes', prog.natRunnerUp || 0)}
           ${row('Top-5 Finishes', prog.top5Finishes || 0, 'at the NCAA Championships')}
@@ -560,7 +551,7 @@
           ${row('Best NCAA Finish', prog.bestFinish ? Utils.ordinal(prog.bestFinish) : '—')}
         </div>
         <div class="card">
-          <h2>🏅 Conference</h2>
+          <h2>:trophy-conference: Conference</h2>
           ${row('Conference Titles', prog.confTitles || 0)}
           ${row('Conference Runner-Up Finishes', prog.confRunnerUp || 0)}
           ${row('Conference Championships Contested', prog.seasonsPlayed || 0, 'one per season, per squad')}
@@ -581,7 +572,6 @@
           <h2>🧢 Coaching</h2>
           ${row('Total Head Coaches', coachCount)}
           ${row('Average Coach Tenure', avgTenure ? `${avgTenure} yrs` : '—')}
-          ${row('All-Time Winning Percentage', `${winPct}%`)}
           ${row('National Coach of the Year Awards', prog.natCoyAwards || 0)}
           ${row('Conference Coach of the Year Awards', prog.confCoyAwards || 0)}
         </div>
@@ -590,7 +580,7 @@
         <h2>📊 Overall</h2>
         <div class="grid cols-4" style="margin-top:8px;">
           <div class="stat-tile"><div class="label">Seasons Played</div><div class="value">${prog.seasonsPlayed || 0}</div></div>
-          <div class="stat-tile"><div class="label">Dual Meet Record</div><div class="value">${prog.wins || 0}-${prog.losses || 0}</div><div class="sub">${winPct}% all-time</div></div>
+          <div class="stat-tile"><div class="label">Conference Titles</div><div class="value">${prog.confTitles || 0}</div><div class="sub">${prog.confRunnerUp || 0} runner-up</div></div>
           <div class="stat-tile"><div class="label">NCAA Appearances</div><div class="value">${prog.ncaaAppearances || 0}</div><div class="sub">best finish: ${prog.bestFinish ? Utils.ordinal(prog.bestFinish) : '—'}</div></div>
           <div class="stat-tile"><div class="label">Current NCAA Streak</div><div class="value">${prog.ncaaStreak || 0}</div><div class="sub">longest: ${prog.ncaaStreakBest || 0} yr${(prog.ncaaStreakBest || 0) === 1 ? '' : 's'}</div></div>
         </div>
@@ -664,9 +654,9 @@
         <h2>🏃 Athletes — ${athletes.length}</h2>
         ${athletes.length ? athletes.map((h, i) => `
           <div class="attr-row clickable" data-hof-ath="${i}" style="cursor:pointer; align-items:flex-start; padding:10px 0; gap:10px;">
-            <span style="font-size:24px; flex:0 0 auto;">${h.portrait || '🏛'}</span>
+            <span style="flex:0 0 auto;">${UI.avatar(h, { size: 36, outfit: 'jersey' })}</span>
             <span style="flex:1; min-width:0;">
-              <strong>${Utils.escapeHtml(h.name)}</strong>
+              <span class="person-name">${Utils.escapeHtml(h.name)}</span>
               <span style="color:var(--text-faint); font-size:12px;"> (${h.gender}) • ${h.yearsCompeted || h.inducted} • inducted ${h.inducted}</span>
               <div style="font-size:12px; color:var(--text-dim); margin-top:2px; overflow-wrap:anywhere;">
                 ${(h.badges || []).filter((b) => b.key !== 'generational').map((b) => `${b.icon} ${b.label}`).slice(0, 4).join(' · ') || 'A defining career'}
@@ -685,12 +675,12 @@
         <div style="color:var(--text-faint); font-size:11.5px; margin-bottom:6px;">Enshrined for what they built at ${Utils.escapeHtml(school.name)} — titles, awards, and defining tenures here only.</div>
         ${coaches.length ? coaches.map((c, i) => `
           <div class="attr-row clickable" data-hof-coach="${i}" style="cursor:pointer; align-items:flex-start; padding:10px 0; gap:10px;">
-            <span style="font-size:24px; flex:0 0 auto;">🧢</span>
+            <span style="flex:0 0 auto;">${UI.avatar(UI.resolvePerson(game, 'coach', c.coachId, c.name), { size: 36, outfit: 'polo' })}</span>
             <span style="flex:1; min-width:0;">
-              <strong>${Utils.escapeHtml(c.name)}</strong>
+              <span class="person-name">${Utils.escapeHtml(c.name)}</span>
               <span style="color:var(--text-faint); font-size:12px;"> • ${Utils.escapeHtml(c.tenure)}</span>
               <div style="font-size:12px; color:var(--text-dim);">
-                ${c.sr.natTitles} natl • ${c.sr.confTitles} conf • ${c.sr.natCOY + c.sr.confCOY} Coach of the Year • ${c.sr.wins}-${c.sr.losses}${(c.sr.wins || c.sr.losses) ? ` (${c.sr.winPct}%)` : ''} here
+                ${c.sr.natTitles} natl • ${c.sr.confTitles} conf • ${c.sr.natCOY + c.sr.confCOY} Coach of the Year here
               </div>
             </span>
             <span style="text-align:right; flex:0 0 auto;"><strong style="font-size:18px;">${Math.round(c.score)}</strong><div style="font-size:11px; color:var(--text-faint);">legacy here</div></span>
@@ -699,10 +689,10 @@
       </div>
 
       <div class="card">
-        <h2>🏆 Championship Teams — ${teams.length}</h2>
+        <h2>:trophy-national: Championship Teams — ${teams.length}</h2>
         ${teams.length ? teams.map((t, i) => `
           <div class="attr-row clickable" data-hof-team="${i}" style="cursor:pointer; align-items:flex-start; padding:10px 0; gap:10px;">
-            <span style="font-size:24px; flex:0 0 auto;">🏆</span>
+            <span style="font-size:24px; flex:0 0 auto;">:trophy-national:</span>
             <span style="flex:1; min-width:0;">
               <strong>${t.year} ${t.gender === 'M' ? "Men's" : "Women's"} National Champions</strong>
               <div style="font-size:12px; color:var(--text-dim);">
@@ -737,6 +727,288 @@
   }
 
   /* ---------------- Overview tab ---------------- */
+  // One staff member: avatar, role, name, a line of identity, and the OVR.
+  function staffCard(c, role, you, actions) {
+    return `
+      <div class="staff-card ${you ? 'you' : ''}">
+        <div class="staff-top">
+          ${UI.avatar(c, { size: 52, outfit: 'suit' })}
+          <div class="staff-id">
+            <div class="staff-role">${role}${you ? ' · You' : ''}${c.interim ? ' · <span style="color:var(--warning);">Interim</span>' : ''}</div>
+            <div class="staff-name ${you ? '' : 'clickable'}" ${you ? '' : 'id="btn-partner-coach"'}>${Utils.escapeHtml(c.fullName)}</div>
+            <div class="staff-sub">${Utils.escapeHtml(c.archetype || '')} · Age ${c.age} · Year ${(c.yearsAtSchool || 0) + 1}</div>
+          </div>
+          <div class="staff-ovr">${UI.ratingBadge(c.overallRating)}<span>OVR</span></div>
+        </div>
+        ${actions ? `<div class="staff-actions">${actions}</div>` : ''}
+      </div>`;
+  }
+
+  /* ================================================================ *
+   * Staff tab: the staff you have and the market you can hire from.
+   *   Your Staff    — head coach and assistant, and what the assistant adds
+   *   Staff Market  — applicants, free agents, assistants on other staffs
+   *                   and head coaches at smaller programs, with the
+   *                   program's hiring reach and each coach's interest
+   * ================================================================ */
+  const STAFF_SOURCES = [
+    ['all', 'All'],
+    ['applicant', 'Applicants'],
+    ['freeAgent', 'Free Agents'],
+    ['assistant', 'Assistants'],
+    ['head', 'Head Coaches']
+  ];
+  const SOURCE_LABEL = { applicant: 'Applicant', freeAgent: 'Free agent', assistant: 'Assistant', head: 'Head coach' };
+  // The crafts an assistant brings, and what each one does for the program.
+  const STAFF_CRAFTS = [
+    ['recruiting', 'Rec', 'Recruiting: adds weekly recruiting points'],
+    ['training', 'Dev', 'Development: multiplies weekly development'],
+    ['peaking', 'Peak', 'Peaking: sharpens championship race day'],
+    ['culture', 'Cul', 'Culture: feeds squad chemistry'],
+    ['motivation', 'Mot', "Motivation: lifts struggling athletes' morale"],
+    ['relationships', 'Com', 'Communication: bonds that keep athletes home'],
+    ['talentEval', 'Eval', 'Evaluation: scouting accuracy']
+  ];
+  const staffView = { source: 'all', query: '', reachable: false };
+
+  function interestChip(row) {
+    if (row.locked) return `<span class="interest-chip locked" title="${Utils.escapeHtml(row.locked)}">🔒 ${/stature/.test(row.locked) ? 'Too prominent' : 'Out of reach'}</span>`;
+    if (row.declined) return '<span class="interest-chip no" title="Turned the job down this offseason">Said no</span>';
+    if (row.source === 'applicant') return '<span class="interest-chip yes" title="Applied for the job: a yes if you offer">Applied</span>';
+    const tier = row.interest >= 70 ? 'yes' : row.interest >= 40 ? 'maybe' : 'low';
+    return `<span class="interest-chip ${tier}" title="Interest: the chance this coach accepts your offer">${row.interest}%</span>`;
+  }
+
+  // Where a candidate is now: their job, or how they reached the market.
+  function nowLine(row) {
+    const c = row.coach;
+    if (row.from) {
+      return `${SOURCE_LABEL[row.source]} · <span class="clickable" data-school="${row.from.id}">${Utils.escapeHtml(row.from.name)}</span> <span style="color:var(--text-faint);">${row.from.prestige} prestige</span>`;
+    }
+    return Utils.escapeHtml(c.origin || SOURCE_LABEL[row.source]);
+  }
+
+  function renderStaffTab(game, school, coach, body, outerContainer) {
+    const Coaching = window.XCD.engine.Coaching;
+    const D = window.XCD.data;
+    const isHead = coach.role !== 'Assistant';
+    const partnerId = isHead ? school.assistantId : school.coachId;
+    const partner = partnerId && partnerId !== coach.id ? game.getCoach(partnerId) : null;
+    const assistant = isHead ? partner : coach;
+    const market = isHead ? Coaching.staffMarket(game) : null;
+    const rerender = () => render(outerContainer);
+
+    const tile = (label, value, sub) => `<div class="stat-tile"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+    let tiles = '';
+    if (market) {
+      const r = market.reach;
+      const gate = market.gate;
+      const open = market.rows.filter((x) => !x.locked && !x.declined).length;
+      tiles = `
+        <div class="grid cols-4" style="margin-bottom:16px;">
+          ${tile('Hiring Reach', r.cap, `highest reputation you can attract`)}
+          ${tile('Staff Hire', gate.ok ? (gate.vacancy ? 'Vacancy' : 'Open') : (game.staffHiredYear === game.year ? 'Used' : 'Closed'),
+            gate.ok ? (gate.vacancy ? 'fill the empty chair any time' : 'one hire this offseason') : (game.staffHiredYear === game.year ? 'one hire per offseason' : 'opens in the offseason'))}
+          ${tile('Assistant', assistant ? UI.ratingBadge(assistant.overallRating) : '—',
+            assistant ? `${Utils.escapeHtml(assistant.fullName)} · year ${(assistant.yearsAtSchool || 0) + 1}` : 'the chair is empty')}
+          ${tile('On the Market', open, `${market.counts.applicant} applicants · ${market.counts.freeAgent} free agents · ${market.counts.assistant + market.counts.head} with jobs`)}
+        </div>`;
+    }
+
+    // What the assistant adds, one craft per chip.
+    const crafts = (c) => `<div class="craft-row">${STAFF_CRAFTS.map(([k, short, tip]) =>
+      `<span class="craft" title="${tip}"><span class="k">${short}</span>${UI.ratingBadge(c[k] ?? 55)}</span>`).join('')}</div>`;
+    const mine = staffCard(coach, isHead ? 'Head Coach' : 'Assistant Coach', true,
+      '<button class="btn small" id="btn-coach-profile">Full Profile</button>');
+    const other = partner
+      ? staffCard(partner, partner.role === 'Assistant' ? 'Assistant Coach' : 'Head Coach', false,
+        `<button class="btn small" id="btn-partner-profile">Profile</button>`) 
+      : (isHead ? `
+        <div class="staff-card vacant">
+          <div class="staff-role">Assistant Coach</div>
+          <div class="staff-name" style="color:var(--warning);">⚠️ Vacant</div>
+          <div class="staff-sub">Recruiting, development and chemistry all lean on the staff. Hire from the market below.</div>
+        </div>` : '');
+    const asstRep = assistant ? (assistant.reputationLevel || {}) : {};
+    const asstImpact = assistant ? `
+      <div class="card" style="margin-top:12px;">
+        <div class="cr-home-head">
+          <div>
+            <h3 style="margin:0;">What ${Utils.escapeHtml(assistant.fullName)} adds</h3>
+            <div class="cr-home-sub"><span data-keep-emoji>${asstRep.icon || ''}</span> ${Utils.escapeHtml(asstRep.label || '')} · reputation ${Math.round(assistant.reputation || 0)}${assistant.origin ? ` · ${Utils.escapeHtml(assistant.origin)}` : ''}</div>
+          </div>
+        </div>
+        ${crafts(assistant)}
+        <div class="foot-note">Dev multiplies weekly development, Rec adds recruiting points, Cul feeds chemistry, Mot lifts struggling athletes, and Peak sharpens championship day.</div>
+      </div>` : '';
+
+    body.innerHTML = `
+      ${tiles}
+      ${UI.sectionLabel('Your Staff')}
+      <div class="staff-grid">${mine}${other}</div>
+      ${asstImpact}
+      ${UI.sectionLabel('Staff Market')}
+      <div id="staff-market"></div>`;
+
+    const profileBtn = body.querySelector('#btn-coach-profile');
+    if (profileBtn) profileBtn.addEventListener('click', () => UI.showCoachCard(coach, game));
+    body.querySelectorAll('#btn-partner-profile, #btn-partner-coach').forEach((el) => {
+      el.addEventListener('click', () => { if (partner) UI.showCoachCard(partner, game); });
+    });
+
+    const mEl = body.querySelector('#staff-market');
+    if (!market) {
+      mEl.innerHTML = `<div class="card" style="color:var(--text-dim); font-size:13px;">Only a head coach hires the staff. Earn a head-coaching job and the market opens here.</div>`;
+      return;
+    }
+
+    const gate = market.gate;
+    const r = market.reach;
+    const count = (id) => id === 'all' ? market.rows.length : market.counts[id] || 0;
+    mEl.innerHTML = `
+      ${gate.ok ? '' : `<div class="card note-warn" style="margin-bottom:12px;">🔒 ${Utils.escapeHtml(gate.why)} You can still scout the market.</div>`}
+      <div class="filter-bar">
+        <div class="pill-tabs" id="staff-source">
+          ${STAFF_SOURCES.map(([id, label]) => `<button data-staff-src="${id}" class="${staffView.source === id ? 'active' : ''}">${label} <span class="pill-count">${count(id)}</span></button>`).join('')}
+        </div>
+        <input type="text" id="staff-search" class="search-input" placeholder="Search coaches, schools…" value="${Utils.escapeHtml(staffView.query)}">
+        <label class="check-pill"><input type="checkbox" id="staff-reachable" ${staffView.reachable ? 'checked' : ''}> Within reach</label>
+        <span id="staff-count" class="count-note"></span>
+      </div>
+      <div id="staff-table"></div>
+      <div class="foot-note" style="margin-top:10px;">
+        <strong>Hiring reach ${r.cap}</strong> = program prestige (${r.parts.program}) + your reputation (${r.parts.name}) + Staff Management (${r.parts.staff >= 0 ? '+' : ''}${r.parts.staff}) + ${r.parts.base}. A coach whose reputation is above it will not take your assistant's chair, and no head coach (sitting or out of work) with a reputation of 75 or more takes an assistant's job anywhere.
+        An assistant only leaves a job for a program at least ${Coaching.STAFF_STEP_UP} prestige bigger; a head coach gives up their own program only for one at least ${Coaching.STAFF_HEAD_GAP} bigger.
+        Interest is the chance a coach says yes. A no keeps your hire open, and that coach will not reconsider this offseason.
+      </div>`;
+
+    const filtered = () => {
+      const q = staffView.query.trim().toLowerCase();
+      return market.rows.filter((row) => {
+        if (staffView.source !== 'all' && row.source !== staffView.source) return false;
+        if (staffView.reachable && (row.locked || row.declined)) return false;
+        if (q && !(`${row.coach.fullName} ${row.from ? row.from.name : ''} ${row.coach.origin || ''} ${row.coach.archetype || ''}`.toLowerCase().includes(q))) return false;
+        return true;
+      });
+    };
+    const offerBtn = (row) => {
+      const off = !gate.ok || row.locked || row.declined;
+      const why = !gate.ok ? gate.why : row.locked || (row.declined ? 'Turned the job down this offseason' : '');
+      return `<button class="btn small primary" data-hire="${row.key}" ${off ? `disabled title="${Utils.escapeHtml(why)}"` : ''}>${row.source === 'applicant' || row.source === 'freeAgent' ? 'Hire' : 'Offer'}</button>`;
+    };
+    const cell = (k) => ({ key: k[0], label: k[1], numeric: true, sortValue: (row) => row.coach[k[0]] ?? 55, render: (row) => UI.ratingBadge(row.coach[k[0]] ?? 55) });
+    const columns = [
+      { key: 'name', label: 'Coach', grow: true, sortValue: (row) => row.coach.lastName || row.coach.fullName, render: (row) => `
+        <div class="coach-cell">${UI.avatar(row.coach, { size: 30, outfit: 'suit' })}
+          <div><strong>${Utils.escapeHtml(row.coach.fullName)}</strong>
+          <div class="coach-cell-sub">${nowLine(row)}</div></div></div>` },
+      { key: 'age', label: 'Age', numeric: true, sortValue: (row) => row.coach.age, render: (row) => row.coach.age },
+      { key: 'ovr', label: 'OVR', numeric: true, sortValue: (row) => row.coach.overallRating, render: (row) => UI.ratingBadge(row.coach.overallRating) },
+      cell(STAFF_CRAFTS[0]), cell(STAFF_CRAFTS[1]), cell(STAFF_CRAFTS[2]), cell(STAFF_CRAFTS[3]),
+      { key: 'rep', label: 'Rep', numeric: true, sortValue: (row) => row.coach.reputation || 0, render: (row) => Math.round(row.coach.reputation || 0) },
+      { key: 'interest', label: 'Interest', numeric: true, sortValue: (row) => row.locked ? -2 : row.declined ? -1 : row.interest, render: (row) => interestChip(row) },
+      { key: 'act', label: '', sortValue: () => 0, render: (row) => `<div class="row-actions">${offerBtn(row)}<button class="btn small" data-view-cand="${row.key}">Profile</button></div>` }
+    ];
+    const card = (row) => `
+      <div class="m-head">
+        <div class="m-title">${UI.avatar(row.coach, { size: 26, outfit: 'suit' })} ${Utils.escapeHtml(row.coach.fullName)}
+          <div class="m-sub">${nowLine(row)} · age ${row.coach.age} · rep ${Math.round(row.coach.reputation || 0)}</div>
+        </div>
+        <div class="m-badge">${UI.ovrRing(row.coach.overallRating)}</div>
+      </div>
+      ${`<div class="craft-row">${STAFF_CRAFTS.map(([k, short, tip]) => `<span class="craft" title="${tip}"><span class="k">${short}</span>${UI.ratingBadge(row.coach[k] ?? 55)}</span>`).join('')}</div>`}
+      <div class="m-actions">${interestChip(row)}<span style="flex:1;"></span>${offerBtn(row)}<button class="btn small" data-view-cand="${row.key}">Profile</button></div>`;
+
+    const tableEl = mEl.querySelector('#staff-table');
+    const countEl = mEl.querySelector('#staff-count');
+    let rows = filtered();
+    const table = UI.renderSortableTable(tableEl, {
+      columns, rows,
+      defaultSort: 'ovr', defaultDir: 'desc',
+      maxRows: 200,
+      cardsOnDesktop: false,
+      emptyMessage: 'No coaches match the current filters.',
+      rowClass: (row) => row.locked || row.declined ? 'dimmed' : '',
+      mobileCard: card
+    });
+    const apply = () => {
+      rows = filtered();
+      countEl.textContent = `${rows.length} of ${market.rows.length}`;
+      table.setRows(rows);
+    };
+    countEl.textContent = `${rows.length} of ${market.rows.length}`;
+
+    mEl.querySelectorAll('[data-staff-src]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        staffView.source = btn.dataset.staffSrc;
+        mEl.querySelectorAll('[data-staff-src]').forEach((b) => b.classList.toggle('active', b === btn));
+        apply();
+      });
+    });
+    mEl.querySelector('#staff-search').addEventListener('input', (e) => { staffView.query = e.target.value; apply(); });
+    mEl.querySelector('#staff-reachable').addEventListener('change', (e) => { staffView.reachable = e.target.checked; apply(); });
+
+    // One listener for the whole market: profile, school, and the offer.
+    const byKey = (key) => market.rows.find((row) => row.key === key);
+    tableEl.addEventListener('click', (ev) => {
+      const view = ev.target.closest('[data-view-cand]');
+      if (view) { const row = byKey(view.dataset.viewCand); if (row) UI.showCoachCard(row.coach, game); return; }
+      const sch = ev.target.closest('[data-school]');
+      if (sch) { const s = game.getSchool(sch.dataset.school); if (s) UI.showSchoolCard(s, game); return; }
+      const hire = ev.target.closest('[data-hire]');
+      if (hire && !hire.disabled) { const row = byKey(hire.dataset.hire); if (row) confirmStaffOffer(game, school, assistant, row, rerender); }
+    });
+  }
+
+  // The offer, laid out before it is made: the candidate against the coach
+  // they would replace, what a yes costs, and what a no costs.
+  function confirmStaffOffer(game, school, current, row, rerender) {
+    const c = row.coach;
+    const sure = row.source === 'applicant';
+    const line = (k, short, tip) => {
+      const a = Math.round(c[k] ?? 55);
+      const b = current ? Math.round(current[k] ?? 55) : null;
+      const d = b == null ? '' : a === b ? '<span class="delta flat">–</span>'
+        : `<span class="delta ${a > b ? 'up' : 'down'}">${a > b ? '▲' : '▼'}${Math.abs(a - b)}</span>`;
+      return `<tr title="${tip}"><td>${short}</td><td class="num">${UI.ratingBadge(a)}</td><td class="num">${b == null ? '—' : UI.ratingBadge(b)}</td><td class="num">${d}</td></tr>`;
+    };
+    const stakes = [];
+    if (current) stakes.push(`<strong>${Utils.escapeHtml(current.fullName)}</strong> is let go to make room.`);
+    if (row.source === 'head') stakes.push(`${Utils.escapeHtml(row.from.name)} loses its head coach and opens a search.`);
+    if (row.source === 'assistant') stakes.push(`${Utils.escapeHtml(row.from.name)} has to replace its assistant.`);
+    stakes.push(sure ? 'They applied for the job, so this is a yes.'
+      : `Interest is <strong>${row.interest}%</strong>. If they say no, your hire stays open and they will not reconsider this offseason.`);
+    UI.showModal(`
+      <button class="btn small modal-close" data-modal-close>✕ Close</button>
+      <h2 style="margin:0 0 2px;">${sure || row.source === 'freeAgent' ? 'Hire' : 'Make an offer to'} ${Utils.escapeHtml(c.fullName)}</h2>
+      <div style="color:var(--text-dim); font-size:13px; margin-bottom:12px;">${nowLine(row)} · age ${c.age} · reputation ${Math.round(c.reputation || 0)}</div>
+      <div class="pair-grid" style="margin-bottom:12px;">
+        <div class="stat-tile"><div class="label">Candidate</div><div class="value">${UI.ratingBadge(c.overallRating)}</div><div class="sub">${Utils.escapeHtml(c.fullName)}</div></div>
+        <div class="stat-tile"><div class="label">Current assistant</div><div class="value">${current ? UI.ratingBadge(current.overallRating) : '—'}</div><div class="sub">${current ? Utils.escapeHtml(current.fullName) : 'the chair is empty'}</div></div>
+      </div>
+      <div class="card" style="padding:12px; margin-bottom:12px;">
+        <div class="table-wrap"><table class="data">
+          <thead><tr><th class="col-grow">Craft</th><th class="num">Candidate</th><th class="num">Current</th><th class="num">Change</th></tr></thead>
+          <tbody>${STAFF_CRAFTS.map(([k, short, tip]) => line(k, tip.split(':')[0], tip)).join('')}</tbody>
+        </table></div>
+      </div>
+      <ul class="stakes">${stakes.map((t) => `<li>${t}</li>`).join('')}</ul>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+        <button class="btn" data-modal-close-2>Cancel</button>
+        <button class="btn primary" id="btn-confirm-hire">${sure || row.source === 'freeAgent' ? 'Hire' : 'Make the offer'}</button>
+      </div>
+    `, (modal) => {
+      modal.querySelector('[data-modal-close-2]').addEventListener('click', UI.closeModal);
+      modal.querySelectorAll('[data-school]').forEach((el) => el.classList.remove('clickable'));
+      modal.querySelector('#btn-confirm-hire').addEventListener('click', () => {
+        const res = window.XCD.engine.Coaching.offerAssistantJob(game, row.key);
+        UI.closeModal();
+        UI.toast(res.message, res.ok ? 'success' : 'error');
+        rerender();
+      });
+    });
+  }
+
   function renderOverview(game, school, coach, container, outerContainer) {
     const b = school.budget;
     const h = school.historicalSuccess;
@@ -747,14 +1019,19 @@
       .filter(Boolean);
 
     container.innerHTML = `
+      ${UI.sectionLabel('At a Glance')}
       <div class="grid cols-4" style="margin-bottom:16px;">
-        <div class="stat-tile"><div class="label">Prestige</div><div class="value">${school.prestige}</div><div class="sub">${Utils.ratingGrade(school.prestige)} • ${(() => {
+        <div class="stat-tile"><div class="label">Prestige</div><div class="value">${school.prestige}${(() => {
+          const ph = school.prestigeHistory || [];
+          const d = ph.length < 2 ? 0 : ph[ph.length - 1].prestige - ph[Math.max(0, ph.length - 4)].prestige;
+          return d > 1 ? '<span class="mobile-only trend-mark" data-keep-emoji title="Rising">📈</span>' : d < -1 ? '<span class="mobile-only trend-mark" data-keep-emoji title="Falling">📉</span>' : '';
+        })()}</div><div class="sub">${Utils.ratingGrade(school.prestige)} • ${(() => {
           const ph = school.prestigeHistory || [];
           if (ph.length < 2) return 'new era';
           const d = ph[ph.length - 1].prestige - ph[Math.max(0, ph.length - 4)].prestige;
-          return d > 1 ? '📈 rising' : d < -1 ? '📉 falling' : 'steady';
+          return d > 1 ? '<span data-keep-emoji>📈</span> rising' : d < -1 ? '<span data-keep-emoji>📉</span> falling' : 'steady';
         })()}</div></div>
-        <div class="stat-tile"><div class="label">Coach Reputation</div><div class="value">${Math.round(coach.reputation || 0)}</div><div class="sub">${repLevel.icon} ${repLevel.label}</div></div>
+        <div class="stat-tile"><div class="label">Coach Reputation</div><div class="value">${Math.round(coach.reputation || 0)}<span class="mobile-only trend-mark" data-keep-emoji title="${repLevel.label}">${repLevel.icon}</span></div><div class="sub"><span data-keep-emoji>${repLevel.icon}</span> ${repLevel.label}</div></div>
         <div class="stat-tile"><div class="label">Academics</div><div class="value">${school.academics}</div><div class="sub">${Utils.ratingGrade(school.academics)}</div></div>
         <div class="stat-tile"><div class="label">Weather</div><div class="value">${school.weather.tempBase}°F</div><div class="sub">${school.weather.altitude === 'High' ? '⛰ ' : ''}${school.weather.altitude} altitude • ${school.weather.humidity} humidity</div></div>
       </div>
@@ -764,123 +1041,151 @@
           <div style="color:var(--text-dim); font-size:13px;">Training at elevation builds bigger aerobic engines — a steady lift to <strong>Stamina</strong> and <strong>Lactate Threshold</strong>. The tradeoff: the thin air taxes recovery, so athletes fatigue faster and workload must be managed more carefully.</div>
         </div>` : ''}
 
-      <div class="grid cols-2">
-        <div class="card">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <h2 style="margin:0;">${UI.avatar(coach, { size: 30, outfit: 'suit' })} ${coach.role === 'Assistant' ? 'Assistant Coach' : 'Head Coach'} — ${Utils.escapeHtml(coach.fullName)}</h2>
-            <div style="display:flex; gap:6px;">
-              ${window.XCD.engine.Careers.canRetire(game) ? '<button class="btn small" id="btn-retire-coach" title="Retire this coach — the dynasty continues with a successor you create">🏁 Retire</button>' : ''}
-              <button class="btn small" id="btn-coach-profile">Full Profile</button>
+      ${game.pendingAthlete ? (() => {
+        const sp = game.pendingAthlete.spec || {};
+        return `<div class="card retire-pending" style="border-color:var(--accent);">
+          <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            <div style="font-size:26px;" aria-hidden="true">🔄</div>
+            <div style="flex:1; min-width:200px;">
+              <strong>Retiring at the end of the season</strong>
+              <div style="color:var(--text-dim); font-size:13px; margin-top:2px;">${Utils.escapeHtml(coach.fullName)} coaches out the ${game.pendingAthlete.y} season. When ${game.pendingAthlete.y + 1} begins, ${Utils.escapeHtml(`${sp.first || ''} ${sp.last || ''}`.trim() || 'your runner')} starts a senior fall in this same world. Use ⏩ Sim → Next Season to get there now.</div>
             </div>
+            <button class="btn small" id="btn-cancel-retire">Keep Coaching</button>
           </div>
-          <div style="color:var(--text-dim); font-size:13px; margin:6px 0;">
-            Age ${coach.age} • ${Utils.escapeHtml(coach.archetype || '')} • Year ${coach.yearsAtSchool + 1} at ${Utils.escapeHtml(school.name)} • Overall ${coach.overallRating}
+        </div>`;
+      })() : ''}
+      ${UI.sectionLabel('Coaching Staff')}
+      ${(() => {
+        // Staff cards: you and your counterpart, side by side.
+        const partnerId = coach.role === 'Assistant' ? school.coachId : school.assistantId;
+        const partner = partnerId && partnerId !== coach.id ? game.getCoach(partnerId) : null;
+        const isHead = coach.role !== 'Assistant';
+        const card = staffCard;
+        const mine = card(coach, isHead ? 'Head Coach' : 'Assistant Coach', true, [
+          '<button class="btn small" id="btn-coach-profile">Full Profile</button>',
+          window.XCD.engine.Careers.canRetire(game) && !game.pendingAthlete ? '<button class="btn small" id="btn-retire-coach" title="Retire this coach: the dynasty continues with a new coach, or with you as a new runner">🏁 Retire</button>' : ''
+        ].join(''));
+        // A head coach must ALWAYS be able to reach the staff panel — even
+        // when the seat is empty — so a departed coordinator can never leave
+        // the program stuck without an assistant (which blocks the season).
+        const other = partner
+          ? card(partner, partner.role === 'Assistant' ? 'Assistant Coach' : 'Head Coach', false,
+              isHead ? '<button class="btn small" id="btn-manage-staff" title="Open the staff market: applicants, free agents, and coaches on other staffs">Staff Market</button>' : '')
+          : (isHead ? `
+            <div class="staff-card vacant">
+              <div class="staff-role">Assistant Coach</div>
+              <div class="staff-name" style="color:var(--warning);">⚠️ Vacant</div>
+              <div class="staff-sub">Hire a coordinator — recruiting, development and chemistry all lean on the staff.</div>
+              <div class="staff-actions"><button class="btn small primary" id="btn-manage-staff" title="Hire an assistant from the candidate pool">Hire Assistant</button></div>
+            </div>` : '');
+        return `<div class="staff-grid">${mine}${other}</div>`;
+      })()}
+
+      <div class="grid cols-2" style="margin-top:16px;">
+        <div class="card">
+          <div class="card-title" style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+            <h2 style="margin:0;">Your Ratings</h2>
+            <span class="pts-pill ${coach.upgradePoints ? 'has' : ''}" title="Dynasty Points — earned through success. Spend on coach ratings below, or on facility upgrades.">🏆 ${coach.upgradePoints || 0} dynasty point${coach.upgradePoints === 1 ? '' : 's'}</span>
           </div>
-          ${(() => {
-            // Show the counterpart on the staff: the head coach you serve under
-            // as an assistant, or your recruiting coordinator as a head coach.
-            const partnerId = coach.role === 'Assistant' ? school.coachId : school.assistantId;
-            const partner = partnerId && partnerId !== coach.id ? game.getCoach(partnerId) : null;
-            const isHead = coach.role !== 'Assistant';
-            // Assistant-coach vacancy fix: a head coach must ALWAYS be able to
-            // reach the staff panel — even when the seat is empty — so a
-            // departed coordinator can never leave the program permanently
-            // stuck without an assistant (which would block the season).
-            if (!partner) {
-              if (!isHead) return '';
-              return `<div style="font-size:12.5px; margin:0 0 10px; color:var(--warning);">
-                ⚠️ Assistant Coach: <strong>Vacant</strong>
-                <button class="btn small primary" id="btn-manage-staff" style="margin-left:6px;" title="Hire an assistant from the candidate pool">Hire Assistant</button>
-              </div>`;
-            }
-            const partnerRole = partner.role === 'Assistant' ? 'Assistant Coach' : 'Head Coach';
-            return `<div style="font-size:12.5px; margin:0 0 10px;">
-              ${partnerRole}: <span class="clickable" id="btn-partner-coach" style="cursor:pointer; color:var(--accent-hover);">${UI.avatar(partner, { size: 22, outfit: 'suit' })} ${Utils.escapeHtml(partner.fullName)}</span>
-              <span style="color:var(--text-faint);"> • ${Utils.escapeHtml(partner.archetype || '')} • Overall ${partner.overallRating}${partner.interim ? ' • <span style="color:var(--warning);">interim</span>' : ''}</span>
-              ${isHead ? ' <button class="btn small" id="btn-manage-staff" style="margin-left:6px;" title="Compare assistant candidates and reshape your staff">Manage Staff</button>' : ''}
-            </div>`;
-          })()}
-          <div style="font-size:12.5px; margin-bottom:12px;">
-            <span title="National reputation — separate from school prestige. Feeds recruiting, the portal, and job offers.">${repLevel.icon} <strong>${repLevel.label}</strong> (${Math.round(coach.reputation || 0)}/99)</span>
-            ${tendencies.length ? `<span style="color:var(--text-dim);"> • ${tendencies.join(' • ')}</span>` : ''}
-            <span style="color:var(--text-dim);"> • Career ${coach.careerRecord.wins}-${coach.careerRecord.losses} (${coach.winPct}%)</span>
+          <div class="rep-line" title="National reputation — separate from school prestige. Feeds recruiting, the portal, and job offers.">
+            <span><span data-keep-emoji>${repLevel.icon}</span> <strong>${repLevel.label}</strong></span>
+            <span class="rep-num">${Math.round(coach.reputation || 0)}<small>/99 reputation</small></span>
           </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <span style="font-size:13px;" title="Dynasty Points — earned through success. Spend on coach ratings below, or on facility upgrades.">🏆 Dynasty Points: <strong style="color:${coach.upgradePoints ? 'var(--gold)' : 'var(--text-dim)'};">${coach.upgradePoints || 0}</strong></span>
-            <span style="font-size:11.5px; color:var(--text-faint);">1 pt = +1 rating · ${window.XCD.engine.Finances.FACILITY_POINT_COST} pts = a facility upgrade</span>
-          </div>
+          ${tendencies.length || coach.careerRecord ? `<div class="chip-row">${tendencies.map((t) => `<span class="soft-chip">${Utils.escapeHtml(t)}</span>`).join('')}<span class="soft-chip">${coach.careerRecord.teamWins || 0} career team win${coach.careerRecord.teamWins === 1 ? '' : 's'}</span></div>` : ''}
+          <div class="rating-list">
           ${COACH_ATTRS.map(([key, label, hint]) => `
-            <div class="attr-row" style="margin-bottom:6px;" title="${hint}">
-              <span class="attr-name" style="min-width:90px;">${label}</span>
-              <div style="flex:1; margin:0 10px;">${UI.meter(coach[key])}</div>
+            <div class="rating-row" title="${hint}">
+              <span class="rating-name">${label}</span>
+              <div class="rating-bar">${UI.meter(coach[key])}</div>
               ${UI.ratingBadge(coach[key])}
-              <button class="btn small" data-coach-upg="${key}" style="margin-left:8px;"
+              <button class="btn small" data-coach-upg="${key}"
                 ${(coach.upgradePoints || 0) > 0 && coach[key] < 99 ? '' : `disabled title="${coach[key] >= 99 ? 'Maxed out' : 'Earn dynasty points via titles, All-Americans, top classes, and beating expectations'}"`}>+1</button>
             </div>`).join('')}
-          <div style="font-size:12px; color:var(--text-faint); margin-top:6px;">
-            Earn dynasty points with conference/regional/national titles, individual champions,
-            All-Americans, top-10 recruiting classes, and beating preseason expectations. Spend them
-            on these ratings or on facility upgrades (right).
           </div>
+          <div class="fine-print">
+            1 point = +1 rating · ${window.XCD.engine.Finances.FACILITY_POINT_COST} points = a facility upgrade. Earn them with titles, individual
+            champions, All-Americans, top-10 recruiting classes, and beating preseason expectations.
+          </div>
+        </div>
+
+        <div class="card">
           ${(() => {
             const D = window.XCD.data;
             const tp = D.trainingPhilosophy(coach.trainingPhilosophy);
             const rp = D.racePhilosophy(coach.racePhilosophy);
-            return `
-            <div style="margin-top:12px; border-top:1px solid var(--border); padding-top:10px;">
-              <div style="font-size:12.5px;"><strong>${tp.icon} Training Philosophy:</strong> ${tp.label}
-                <span style="color:var(--text-faint);"> • permanent, scales with Training (${coach.training})</span></div>
-              <div style="font-size:12px; color:var(--text-dim); margin:3px 0 10px;">${tp.desc}</div>
-              <div style="font-size:12.5px; margin-bottom:5px;"><strong>Race Philosophy:</strong> <span style="color:var(--text-dim);">${rp.desc}</span></div>
-              <div style="display:flex; flex-wrap:wrap; gap:6px;">
-                ${D.RACE_PHILOSOPHIES.map((x) => `
-                  <button class="btn small ${coach.racePhilosophy === x.key ? 'primary' : ''}" data-race-philo="${x.key}"
-                    title="${x.desc.replace(/&amp;/g, '&').replace(/"/g, '&quot;')}">${x.icon} ${x.label}</button>`).join('')}
-              </div>
-            </div>`;
-          })()}
-        </div>
-
-        <div class="card">
-          <h2>Facilities — Overall ${school.facilitiesOverall}</h2>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <span style="font-size:13px; color:var(--text-dim);">Facilities Fund: <strong style="color:var(--text);">$${school.budget.facilitiesFund.toLocaleString()}</strong></span>
-            <button class="btn small primary" id="btn-fundraise" ${game.fundraisedYear === game.year ? 'disabled title="Boosters already gave this year"' : ''}>💰 Fundraise</button>
-          </div>
-          ${(() => {
-            const ptCost = window.XCD.engine.Finances.FACILITY_POINT_COST;
-            const pts = coach.upgradePoints || 0;
-            return Object.entries(FACILITY_LABELS).map(([key, [label, effect]]) => {
-              const level = school.facilities[key];
-              const cost = window.XCD.engine.Finances.upgradeCost(level);
-              const afford = school.budget.facilitiesFund >= cost && level < 99;
-              const canPts = pts >= ptCost && level < 99;
-              return `
-              <div class="attr-row" style="margin-bottom:6px;" title="${effect}">
-                <span class="attr-name" style="min-width:110px; cursor:help;">${label}</span>
-                <div style="flex:1; margin:0 8px;">${UI.meter(level)}</div>
-                <span style="font-weight:700; font-size:12.5px; min-width:22px;">${level}</span>
-                <button class="btn small" data-upg="${key}" ${afford ? '' : `disabled title="${level >= 99 ? 'World-class' : 'Costs $' + cost.toLocaleString()}"`}
-                  style="margin-left:8px;" title="Upgrade +${window.XCD.engine.Finances.UPGRADE_STEP} for $${cost.toLocaleString()} — ${effect}">▲ $${Math.round(cost / 1000)}k</button>
-                <button class="btn small" data-upg-pts="${key}" ${canPts ? '' : `disabled title="${level >= 99 ? 'World-class' : 'Needs ' + ptCost + ' dynasty points'}"`}
-                  style="margin-left:4px;" title="Upgrade +${window.XCD.engine.Finances.UPGRADE_STEP} for ${ptCost} dynasty points — ${effect}">▲ ${ptCost}🏆</button>
+            // Choice pills shown ABOVE their strengths and weaknesses so the
+            // trade-offs read as "what you just picked".
+            const choices = (list, current, attr) => `
+              <div class="philo-choices">
+                ${list.map((x) => `
+                  <button class="btn small ${current === x.key ? 'primary' : ''}" ${attr}="${x.key}"
+                    title="${[x.desc].concat((x.pros || []).map((t) => '+ ' + t), (x.cons || []).map((t) => '− ' + t)).join('\n').replace(/&amp;/g, '&').replace(/"/g, '&quot;')}"><span data-keep-emoji>${x.icon}</span> ${x.label}</button>`).join('')}
               </div>`;
-            }).join('');
+            return `
+              <h2 style="margin:0 0 10px;">Philosophy</h2>
+              <div class="philo-head"><span class="philo-kicker">Training</span><strong><span data-keep-emoji>${tp.icon}</span> ${tp.label}</strong><span class="philo-note">scales with Training (${coach.training})</span></div>
+              <div class="philo-desc">${tp.desc}</div>
+              ${choices(D.TRAINING_PHILOSOPHIES, coach.trainingPhilosophy, 'data-train-philo')}
+              ${UI.philosophyTradeoffs(tp)}
+              <div class="philo-head" style="margin-top:16px;"><span class="philo-kicker">Race</span><strong><span data-keep-emoji>${rp.icon}</span> ${rp.label}</strong></div>
+              <div class="philo-desc">${rp.desc}</div>
+              ${choices(D.RACE_PHILOSOPHIES, coach.racePhilosophy, 'data-race-philo')}
+              ${UI.philosophyTradeoffs(rp)}`;
           })()}
-          <div style="font-size:12px; color:var(--text-faint); margin-top:6px;">
-            Upgrade with booster money (<strong>$</strong>) or with <strong>🏆 dynasty points</strong> — your choice.
-            Every facility has a real training implication (hover a name). Fundraising scales with
-            program success and school size (${window.XCD.engine.Finances.schoolSizeLabel(school).toLowerCase()}),
-            amplified by the Alumni Center. The fund also refills yearly — faster when you win.
-          </div>
         </div>
       </div>
 
-      <div class="grid cols-2" style="margin-top:16px;">
+      ${UI.sectionLabel('Facilities')}
+      ${(() => {
+        const F = window.XCD.engine.Finances;
+        const ptCost = F.FACILITY_POINT_COST;
+        const pts = coach.upgradePoints || 0;
+        const tiles = Object.entries(FACILITY_LABELS).map(([key, [label, effect]]) => {
+          const level = facilityLevel(school, key);
+          const cost = F.upgradeCost(level);
+          const afford = school.budget.facilitiesFund >= cost && level < 99;
+          const canPts = pts >= ptCost && level < 99;
+          const extra = key === 'travel' ? `<div class="fac-extra">This season: <strong>$${(school.budget.travel || 0).toLocaleString()}</strong> travel budget</div>` : '';
+          return `
+            <div class="fac-tile">
+              <div class="fac-head">
+                <span class="fac-icon">${FACILITY_ICONS[key] || '🏛'}</span>
+                <span class="fac-name">${label}</span>
+                <span class="fac-level ${level >= 85 ? 'elite' : level >= 65 ? 'good' : level >= 45 ? 'avg' : 'low'}">${level}</span>
+              </div>
+              ${UI.meter(level, level >= 65 ? 'green' : level >= 45 ? '' : 'yellow')}
+              <div class="fac-effect">${effect}</div>
+              ${extra}
+              <div class="fac-actions">
+                <button class="btn small" data-upg="${key}" ${afford ? '' : `disabled title="${level >= 99 ? 'World-class' : 'Costs $' + cost.toLocaleString()}"`}
+                  title="Upgrade +${F.UPGRADE_STEP} for $${cost.toLocaleString()}">▲ $${Math.round(cost / 1000)}k</button>
+                <button class="btn small" data-upg-pts="${key}" ${canPts ? '' : `disabled title="${level >= 99 ? 'World-class' : 'Needs ' + ptCost + ' dynasty points'}"`}
+                  title="Upgrade +${F.UPGRADE_STEP} for ${ptCost} dynasty points">▲ ${ptCost} 🏆</button>
+              </div>
+            </div>`;
+        }).join('');
+        return `
+          <div class="grid cols-3" style="margin-bottom:12px;">
+            <div class="stat-tile"><div class="label">Facilities Overall</div><div class="value">${school.facilitiesOverall}</div><div class="sub">${Utils.ratingGrade(school.facilitiesOverall)} · ${F.schoolSizeLabel(school)}</div></div>
+            <div class="stat-tile"><div class="label">Facilities Fund</div><div class="value">$${Math.round(school.budget.facilitiesFund / 1000)}k</div><div class="sub">$${school.budget.facilitiesFund.toLocaleString()} to spend</div></div>
+            <div class="stat-tile fund-tile"><div class="label">Boosters</div>
+              <button class="btn primary" id="btn-fundraise" ${game.fundraisedYear === game.year ? 'disabled title="Boosters already gave this year"' : ''}>💰 ${game.fundraisedYear === game.year ? 'Given this year' : 'Fundraise'}</button>
+              <div class="sub">Once a year · scales with success</div></div>
+          </div>
+          <div class="fac-grid">${tiles}</div>
+          <div class="fine-print" style="margin-top:8px;">
+            Upgrade with booster money (<strong>$</strong>) or <strong>🏆 dynasty points</strong> — your choice; each step is +${F.UPGRADE_STEP}.
+            Every facility has a real training implication. Fundraising scales with program success and school size
+            (${F.schoolSizeLabel(school).toLowerCase()}), amplified by the Alumni Center, and the fund refills yearly — faster when you win.
+          </div>`;
+      })()}
+
+      ${UI.sectionLabel('Budget & History')}
+      <div class="grid cols-2">
         <div class="card">
           <h2>Budget — $${b.total.toLocaleString()}</h2>
           <div class="attr-row"><span class="attr-name">Recruiting</span><span>$${b.recruiting.toLocaleString()}</span></div>
-          <div class="attr-row"><span class="attr-name">Travel</span><span>$${b.travel.toLocaleString()}</span></div>
+          <div class="attr-row"><span class="attr-name">Travel (${game.year} hard budget)</span><span>$${b.travel.toLocaleString()}</span></div>
           <div class="attr-row"><span class="attr-name">Scholarships</span><span>$${b.scholarships.toLocaleString()}</span></div>
           <div class="attr-row"><span class="attr-name">NIL Fund</span><span>$${b.nil.toLocaleString()}</span></div>
           <div class="attr-row"><span class="attr-name">Facilities Fund</span><span>$${b.facilitiesFund.toLocaleString()}</span></div>
@@ -927,19 +1232,34 @@
           ${cr.nationalTitles || 0} national titles, ${cr.conferenceTitles || 0} conference titles)
           is sealed into the record books forever. <strong>The dynasty does not end:</strong>
           the world, every program, every athlete, and all history continue. You will
-          immediately create a brand-new coach and choose where the next era begins.
+          create a brand-new coach, or start over yourself as a high-school runner.
         </p>
         <p style="color:var(--text-faint); font-size:12.5px;">You can back out at any step of the succession wizard before the final confirmation.</p>
-        <div style="display:flex; gap:10px; margin-top:14px;">
-          <button class="btn" data-modal-close>Keep Coaching</button>
-          <button class="btn primary" id="btn-retire-confirm" style="flex:1;">Begin Succession →</button>
+        <div class="retire-paths" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:14px;">
+          <button class="btn primary" id="btn-retire-confirm" style="display:block; text-align:left; padding:12px 14px; line-height:1.4;">
+            <strong>🧢 New coach →</strong><br><span style="font-size:12px; font-weight:400;">Create the next coach now and pick any program.</span>
+          </button>
+          <button class="btn" id="btn-retire-athlete" style="display:block; text-align:left; padding:12px 14px; line-height:1.4;">
+            <strong>🏃 Start over as a runner →</strong><br><span style="font-size:12px; font-weight:400;">Create a high-school senior. Their Athlete Career starts when the ${game.year + 1} season begins, in this same world.</span>
+          </button>
         </div>
+        <div style="margin-top:10px;"><button class="btn" data-modal-close>Keep Coaching</button></div>
       `, (modal) => {
         modal.querySelector('#btn-retire-confirm').addEventListener('click', () => {
           UI.closeModal();
           UI.successionFlow(game);
         });
+        modal.querySelector('#btn-retire-athlete').addEventListener('click', () => {
+          UI.closeModal();
+          UI.athleteRetirementFlow(game);
+        });
       });
+    });
+    const cancelRetire = container.querySelector('#btn-cancel-retire');
+    if (cancelRetire) cancelRetire.addEventListener('click', () => {
+      window.XCD.engine.Careers.cancelAthleteRetirement(game);
+      UI.toast(`${coach.fullName} will coach another season.`, 'success');
+      render(outerContainer);
     });
 
     const partnerBtn = container.querySelector('#btn-partner-coach');
@@ -949,81 +1269,17 @@
       if (partner) UI.showCoachCard(partner, game);
     });
 
-    // Staff management (Update 6, Section 9): compare candidates, hire, and
-    // let the incumbent go — head coaches only, and never an empty seat.
+    // Staff management lives on its own tab: the staff market.
     const staffBtn = container.querySelector('#btn-manage-staff');
-    if (staffBtn) staffBtn.addEventListener('click', () => {
-      const Coaching = window.XCD.engine.Coaching;
-      const current = school.assistantId && game.getCoach(school.assistantId);
-      const candidates = Coaching.assistantCandidates(game);
-      // Full comparison profiles (spec Part 2, Section 12): philosophy,
-      // every craft that feeds gameplay, experience, career record, and
-      // reputation — enough to genuinely weigh candidates.
-      const row = (c, tag, btnHtml) => {
-        const cr = c.careerRecord || {};
-        const seasons = cr.seasons || 0;
-        const veteran = !!window.XCD.ui.state.game.world.coaches[c.id];
-        const rp = (window.XCD.data.racePhilosophy(c.racePhilosophy) || {});
-        return `
-        <div class="attr-row" style="align-items:flex-start; padding:8px 0;">
-          <div style="flex:1;">
-            <div><strong>${UI.avatar(c, { size: 22, outfit: 'suit' })} ${Utils.escapeHtml(c.fullName)}</strong>
-              <span style="color:var(--text-faint); font-size:11.5px;"> ${tag}</span>
-              ${c.origin && !tag ? `<span class="rating r-good" style="font-size:10px;" title="Where this candidate comes from — every hire is a real career, not a generic name">${Utils.escapeHtml(c.origin)}</span>` : (veteran && !tag ? '<span class="rating r-good" style="font-size:10px;" title="A real free agent from the coaching pool — career history and all">Free Agent</span>' : '')}</div>
-            <div style="color:var(--text-dim); font-size:12px; margin-top:2px;">
-              Age ${c.age} • ${Utils.escapeHtml(c.archetype || '')} •
-              ${Utils.escapeHtml((window.XCD.data.trainingPhilosophy(c.trainingPhilosophy) || {}).label || '')}${rp.label ? ` / ${Utils.escapeHtml(rp.label)}` : ''}
-              ${seasons ? ` • ${seasons} season${seasons > 1 ? 's' : ''} coached${cr.wins || cr.losses ? ` (${cr.wins || 0}-${cr.losses || 0})` : ''}${cr.nationalTitles ? ` • ${cr.nationalTitles}🏆` : ''}` : ' • First job'}
-              • Rep ${Math.round(c.reputation || 0)}
-            </div>
-            <div style="font-size:12px; margin-top:3px;">
-              <span title="Recruiting pull — adds weekly recruiting points">Rec <strong>${c.recruiting}</strong></span> •
-              <span title="Development — multiplies every athlete's weekly growth">Dev <strong>${c.training}</strong></span> •
-              <span title="Peaking — sharpens championship race day">Peak <strong>${c.peaking}</strong></span> •
-              <span title="Culture — feeds squad chemistry">Cul <strong>${c.culture}</strong></span> •
-              <span title="Motivation — lifts struggling athletes' morale">Mot <strong>${c.motivation ?? 55}</strong></span> •
-              <span title="Communication — bonds that keep athletes home">Com <strong>${c.relationships ?? 55}</strong></span> •
-              <span title="Scouting accuracy">Eval <strong>${c.talentEval}</strong></span>
-            </div>
-          </div>
-          <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end;">${btnHtml}</div>
-        </div>`;
-      };
-      const gate = Coaching.canHireAssistant(game);
-      UI.showModal(`
-        <button class="btn small modal-close" data-modal-close>✕ Close</button>
-        <h2>👥 Assistant Staff</h2>
-        <p style="color:var(--text-dim); font-size:12.5px; margin:6px 0 10px;">
-          Better Staff Management attracts stronger applicants. Hiring replaces your
-          current assistant, and a program makes <strong>one staff hire per offseason</strong> —
-          coaches finish the season they signed on for.
-        </p>
-        ${gate.ok ? '' : `<div style="color:var(--warning); font-size:12.5px; margin:0 0 10px;">🔒 ${gate.why}</div>`}
-        <h3>Current</h3>
-        ${current ? row(current, `• Year ${(current.yearsAtSchool || 0) + 1} on staff`, `<button class="btn small" id="btn-view-current">Profile</button>`) : '<div style="color:var(--text-dim); font-size:13px;">Vacant (a hire below fills it).</div>'}
-        <h3 style="margin-top:12px;">Candidates This Week</h3>
-        ${candidates.map((c, i) => row(c, '', `
-          <button class="btn small primary" data-hire="${i}" ${gate.ok ? '' : `disabled title="${gate.why}"`}>Hire</button>
-          <button class="btn small" data-view-cand="${i}">Profile</button>`)).join('')}
-        <div style="color:var(--text-faint); font-size:11.5px; margin-top:8px;">
-          A strong assistant genuinely matters: Dev multiplies weekly development, Rec adds recruiting
-          points, Cul feeds chemistry, Mot lifts struggling athletes, and Peak sharpens championship day.
-        </div>
-      `, (modal) => {
-        const viewBtn = modal.querySelector('#btn-view-current');
-        if (viewBtn) viewBtn.addEventListener('click', () => UI.showCoachCard(current, game));
-        modal.querySelectorAll('[data-view-cand]').forEach((btn) => {
-          btn.addEventListener('click', () => UI.showCoachCard(candidates[Number(btn.dataset.viewCand)], game));
-        });
-        modal.querySelectorAll('[data-hire]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const cand = candidates[Number(btn.dataset.hire)];
-            const res = window.XCD.engine.Coaching.hireAssistant(game, cand);
-            UI.toast(res.message, res.ok ? 'success' : 'error');
-            UI.closeModal();
-            if (res.ok) render(outerContainer);
-          });
-        });
+    if (staffBtn) staffBtn.addEventListener('click', () => { activeTab = 'staff'; render(outerContainer); });
+
+    container.querySelectorAll('[data-train-philo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.trainPhilo;
+        if (coach.trainingPhilosophy === key) return;
+        coach.trainingPhilosophy = key;
+        UI.toast(`Training philosophy set: ${window.XCD.data.trainingPhilosophy(key).label}.`, 'success');
+        render(outerContainer);
       });
     });
 
@@ -1073,5 +1329,20 @@
     }
   }
 
-  UI.screens.school = { render };
+  // Back to the screen's load-in defaults (tabs, sub-tabs, toggles, filters).
+  // Called by the shell whenever the player navigates INTO this screen, so
+  // leaving a tab and coming back always lands on its default view.
+  function reset() {
+    activeTab = 'overview';
+    histSub = 'archive';
+    hofSort = 'legacy';
+    Object.assign(staffView, { source: 'all', query: '', reachable: false });
+  }
+
+  // Deep link: UI.navigate('school', 'staff' | 'history' | 'overview').
+  function openTab(tab) {
+    if (['overview', 'staff', 'history'].includes(tab)) activeTab = tab;
+  }
+
+  UI.screens.school = { render, reset, openTab };
 })();

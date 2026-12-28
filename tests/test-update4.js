@@ -1,6 +1,6 @@
 // Update 4 test suite. Verifies the deep-dynasty additions:
-//  - Coaching philosophies: permanent training philosophy (scales with
-//    Training) + changeable race philosophy; assigned to AI + player.
+//  - Coaching philosophies: training philosophy (scales with Training) +
+//    race philosophy, both changeable; assigned to AI + player.
 //  - Rich accolades: division/conference/year-stamped, never overwritten,
 //    persisting into the alumni ledger after graduation.
 //  - Universal profile navigation: program/coach/athlete profiles open from
@@ -57,6 +57,15 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   const racePhilo = await page.evaluate(() => window.XCD.ui.state.game.getPlayerCoach().racePhilosophy);
   if (racePhilo !== 'pack') fail('race philosophy did not change to pack: ' + racePhilo);
   console.log('race philosophy change: ok');
+  await page.waitForSelector('[data-train-philo]');
+  const altTp = await page.evaluate(() => {
+    const cur = window.XCD.ui.state.game.getPlayerCoach().trainingPhilosophy;
+    return window.XCD.data.TRAINING_PHILOSOPHIES.find((p) => p.key !== cur).key;
+  });
+  await page.click(`[data-train-philo="${altTp}"]`);
+  const trainPhilo = await page.evaluate(() => window.XCD.ui.state.game.getPlayerCoach().trainingPhilosophy);
+  if (trainPhilo !== altTp) fail('training philosophy did not change to ' + altTp + ': ' + trainPhilo);
+  console.log('training philosophy change: ok');
 
   // ---- 3) Prestige seeds + heritage ----
   const prestige = await page.evaluate(() => {
@@ -112,26 +121,28 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   if (!(pre.m > 50) || !pre.hasRank1) fail('preseason individual rankings not populated: ' + JSON.stringify(pre));
   console.log('preseason individuals: ' + JSON.stringify(pre));
 
-  // ---- 6) Custom scheduling: prestige gate + rest, then sims cleanly ----
+  // ---- 6) Real Schedules: elite access gate + an off week ----
   const sched = await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
     const S = window.XCD.engine.Scheduling;
-    S.buildOptions(g);
-    const weeks = g.season.playerSchedule.weeks;
-    // find an elite option and confirm gating matches prestige
+    const MC = window.XCD.engine.MeetCalendar;
+    const me = g.getPlayerSchool();
+    // Elite access follows Team Power / prestige / a top-25 ranking.
     let gateOk = true, eliteSeen = false;
-    weeks.forEach((w) => w.options.forEach((o) => {
-      if (o.tier === 'Elite') { eliteSeen = true; if (o.eligible !== (g.getPlayerSchool().prestige >= o.prestigeReq)) gateOk = false; }
-    }));
-    // rest an editable week
-    const editable = weeks.find((w) => !w.locked);
-    const rest = editable ? S.select(g, editable.week, null) : { ok: false };
-    const restedWeek = editable ? editable.week : null;
-    const isRest = restedWeek ? !g.season.playerMeetByWeek[restedWeek] : false;
+    MC.regularMeets(g.season).filter((m) => m.tier === 'elite').forEach((m) => {
+      eliteSeen = true;
+      const want = MC.powerOf(g, me.id) >= MC.CFG.powerReq(m.elite) ||
+        me.prestige >= S.eliteRequirement(m) || ((MC.bestRank(g, me.id) || 99) <= 25);
+      if (MC.access(g, me, m).ok !== want) gateOk = false;
+    });
+    // Take an off week on one of the player's scheduled weekends.
+    const week = Object.keys(g.season.playerMeetByWeek).map(Number).find((w) => w >= 4 && w <= 12);
+    const rest = week ? S.select(g, week, null) : { ok: false };
+    const isRest = week ? !g.season.playerMeetByWeek[week] : false;
     return { eliteSeen, gateOk, restOk: rest.ok, isRest };
   });
-  if (!sched.gateOk) fail('elite meet eligibility does not match prestige gate');
-  if (!sched.restOk || !sched.isRest) fail('resting a scheduled week failed');
+  if (!sched.gateOk) fail('elite meet access does not match the Team Power / prestige / ranking gate');
+  if (!sched.restOk || !sched.isRest) fail('taking an off week failed');
   console.log('scheduling: ' + JSON.stringify(sched));
 
   // ---- 7) Champions + Awards pages across divisions (no crashes) ----
@@ -157,13 +168,17 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   const progOpen = await page.evaluate(() => !!document.querySelector('.modal .player-card-header'));
   await page.evaluate(() => window.XCD.ui.closeModal());
   if (!progOpen) fail('program profile did not open from rankings');
-  await page.click('[data-tab="coaches"]');
-  await page.waitForSelector('[data-coach]');
-  await page.click('[data-coach]');
+  // Coach rankings live in History → Leaderboards (not on the Rankings screen).
+  if (await page.$('[data-tab="coaches"]')) fail('rankings screen should not have a Coaches tab');
+  await page.evaluate(() => window.XCD.ui.navigate('history'));
+  await page.click('[data-tab="boards"]');
+  await page.click('[data-board="coaches"]');
+  await page.waitForSelector('tr.clickable[data-row], .m-card.clickable[data-row]');
+  await page.click('tr.clickable[data-row], .m-card.clickable[data-row]');
   await page.waitForSelector('.modal');
   const coachOpen = await page.evaluate(() => !!document.querySelector('.modal'));
   await page.evaluate(() => window.XCD.ui.closeModal());
-  if (!coachOpen) fail('coach profile did not open from rankings');
+  if (!coachOpen) fail('coach profile did not open from the coach leaderboard');
   console.log('universal navigation: ok');
   if (bail('NAV')) { await browser.close(); process.exit(1); }
 
@@ -183,7 +198,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
     UI.navigate('rankings');
   });
   for (let i = 0; i < 2; i++) {
-    for (const t of ['national', 'region', 'conference', 'individual', 'freshman', 'coaches']) {
+    for (const t of ['national', 'region', 'conference', 'individual', 'freshman']) {
       await page.click(`[data-tab="${t}"]`);
       await page.click('#g-w'); await page.click('#g-m');
     }

@@ -18,6 +18,10 @@
  *         lower injury risk — but weak aerobic growth and fading fitness.
  *       - Durability gates volume: only durable runners survive
  *         100-120-mile weeks; fragile ones break down.
+ *       - Adaptation (high-mileage rework): volume a durable runner has
+ *         built up to carries little extra fatigue or injury risk and pays
+ *         a real dividend — faster development, a bigger taper peak, and a
+ *         stronger summer (see VOLUME).
  *       - Tapering: cutting volume below the recent chronic load sheds
  *         fatigue and spikes sharpness while fitness holds — time it
  *         right and your squad flies at championships; taper too long
@@ -30,11 +34,41 @@
   const HARD_KEYS = Object.keys(D.WORKOUTS).filter((k) => D.WORKOUTS[k].hard);
   const CAL = D.CALENDAR;
 
+  /*
+   * A runner's own natural level for a trait that drifts week to week
+   * (confidence, hill strength). Stable per athlete (hashed from the id, so
+   * no save field), bell-shaped around `mean`. Drifting toward one shared
+   * target made everyone end up the same; each runner now settles at theirs.
+   */
+  // The bell is fixed per athlete + trait, and every athlete asks for theirs
+  // every week, so it is remembered instead of re-hashed (bounded: cleared
+  // once it outgrows a few worlds' worth of runners).
+  const naturalBells = {};
+  function naturalLevel(athlete, tag, mean, spread, min, max) {
+    const F = window.XCD.engine.Followers;
+    if (!F || !F.noise || !athlete.id) return mean;
+    const bells = naturalBells[tag] || (naturalBells[tag] = new Map());
+    let bell = bells.get(athlete.id);
+    if (bell === undefined) {
+      const k = athlete.id + '|' + tag;
+      bell = (F.noise(k + '1') + F.noise(k + '2') + F.noise(k + '3')) / 3 - 0.5; // sd ~0.167
+      if (bells.size > 60000) bells.clear();
+      bells.set(athlete.id, bell);
+    }
+    return Utils.clamp(mean + bell * spread * 6, min, max);
+  }
+
   // Global development-rate dial (Update 21). Lower = slower, more realistic
   // multi-year progression. Calibrated so a freshman's first season rises
   // ~7 overall in ordinary conditions and ~12 in a perfect program.
   const DEV_RATE = 0.53;
-  const OFFSEASON_DEV_RATE = 0.55; // matching cut on the summer development jump
+  // Summer development dial: the offseason is where grinders make their
+  // biggest jumps (a 90+ work ethic with headroom can gain +4/+5 overall).
+  const OFFSEASON_DEV_RATE = 1.0;
+  const OFFSEASON_MAX_POINTS = 30;
+  // Summer points per unit of the shared growth curve (gapGrowth): a 24-point
+  // gap (curve 1.0) is worth ~26 raw points before the summer modifiers.
+  const OFFSEASON_GAP_POINTS = 26.4;
 
   /* ================================================================ *
    * Plans
@@ -77,6 +111,14 @@
   // Weeks in which meets run (invites + championship rounds).
   const MEET_WEEKS = new Set([...CAL.MEET_WEEKS, CAL.CONFERENCE_WEEK, CAL.REGIONAL_WEEK, CAL.NATIONAL_WEEK]);
 
+  // Does this coach's program race this week? Regular-season schedules are
+  // per program (Real Schedules), so the taper follows the team's own meets.
+  function racesThisWeek(gameState, coach) {
+    const MC = window.XCD.engine.MeetCalendar;
+    if (MC && coach && coach.schoolId && gameState.season) return MC.schoolRacesWeek(gameState, coach.schoolId, gameState.week);
+    return MEET_WEEKS.has(gameState.week);
+  }
+
   // AI weekly plans: the calendar picks the template, the coach's identity
   // nudges the emphasis.
   // AI templates now use scheduled rest days as a real tool (Update 3):
@@ -90,8 +132,67 @@
     sharpsim:  ['easy', 'racesim', 'easy', 'speed', 'rest', 'long', 'easy'],         // elite: rehearse the championship
     strength:  ['easy', 'hills', 'easy', 'tempo', 'easy', 'long', 'easy'],           // hill/strength emphasis
     base:      ['easy', 'easy', 'easy', 'tempo', 'easy', 'long', 'easy'],            // aerobic base
-    recovery:  ['easy', 'easy', 'rest', 'easy', 'easy', 'easy', 'easy']              // absorb the work
+    recovery:  ['easy', 'easy', 'rest', 'easy', 'easy', 'easy', 'easy'],             // absorb the work
+    // Season styles (Update 25, Stage 3):
+    early:     ['easy', 'intervals', 'easy', 'intervals', 'easy', 'long', 'easy'],   // sharp fast — thin base, goes stale
+    threshold: ['easy', 'tempo', 'easy', 'tempo', 'easy', 'long', 'easy'],           // build the ceiling, sharpen late
+    champ:     ['easy', 'tempo', 'rest', 'easy', 'easy', 'easy', 'easy'],            // between championship rounds
+    // Training through a regular-season meet (Version 15.16): two quality
+    // sessions, a rest day to absorb the race, and the long run.
+    raceweek:  ['easy', 'tempo', 'easy', 'intervals', 'rest', 'long', 'easy']
   };
+
+  /*
+   * CPU season plan (Update 25, Stage 3). Each staff picks a season style
+   * once a year — speed-minded and poor staffs chase early sharpness with
+   * interval blocks; threshold-minded staffs build Base and sharpen late —
+   * and reads where its team stands to pick the meet worth peaking for:
+   * contenders peak for Nationals, bubble teams for Regionals (they have to
+   * earn the bid), the rest for their Conference meet. The read is noisier
+   * for poor staffs, and the taper itself can be botched — a week early
+   * (peaked for the wrong meet), a week late (the peak lands after the
+   * race), or never at all. Better staffs botch it far less often.
+   */
+  function seasonStyle(coach, year) {
+    const craft = coachCraft(coach);
+    const philo = coach && coach.trainingPhilosophy;
+    const roll = coachRoll(coach, year, 71);
+    if (philo === 'speed') return roll < 0.7 ? 'early' : 'classic';
+    if (craft < 45 && roll < 0.4) return 'early';
+    if (['norwegian', 'polarized', 'high-mileage'].includes(philo)) return 'threshold';
+    return 'classic';
+  }
+
+  function cpuPeakPlan(gameState, school, gender, coach) {
+    const year = gameState.year;
+    school.peakPlan = school.peakPlan || {};
+    let p = school.peakPlan[gender];
+    if (!p || p.year !== year) {
+      const craft = coachCraft(coach);
+      const botchChance = Utils.clamp((62 - craft) / 70, 0.03, 0.4);
+      const salt = gender === 'W' ? 5 : 0;
+      let botch = null;
+      if (coachRoll(coach, year, 61 + salt) < botchChance) {
+        const r = coachRoll(coach, year, 67 + salt);
+        botch = r < 0.5 ? 'early' : r < 0.8 ? 'late' : 'none';
+      }
+      p = school.peakPlan[gender] = { year, target: CAL.NATIONAL_WEEK, taperWeek: CAL.NATIONAL_WEEK - 1, botch };
+    }
+    // Re-read the team's standing each week until the plan locks.
+    if (gameState.week <= CAL.CONFERENCE_WEEK - 2) {
+      const row = gameState.rankings && (gameState.rankings[gender] || []).find((r) => r.schoolId === school.id);
+      const field = ((D.divisionFor(school) || {}).championship || {}).nationalsFieldSize || 31;
+      const craft = coachCraft(coach);
+      // Poor staffs misjudge their own team (deterministic per coach-week).
+      const noise = (coachRoll(coach, gameState.week + year * 31, 73) - 0.5) * Utils.clamp((70 - craft) / 50, 0.05, 0.8);
+      const perceived = (row ? row.rank : 999) * (1 + noise);
+      p.target = perceived <= field * 0.7 ? CAL.NATIONAL_WEEK
+        : perceived <= field * 1.5 ? CAL.REGIONAL_WEEK : CAL.CONFERENCE_WEEK;
+      p.taperWeek = p.botch === 'none' ? -1
+        : p.target - 1 + (p.botch === 'early' ? -1 : p.botch === 'late' ? 1 : 0);
+    }
+    return p;
+  }
 
   /*
    * CPU coaching intelligence (Update 6, Section 5). A staff's training +
@@ -123,25 +224,34 @@
    * staffs finally back off a truly exhausted roster — the CPU no longer
    * arrives at championship season running on empty.
    */
-  function aiPlan(gameState, coach, avgFatigue = 0) {
+  function aiPlan(gameState, coach, avgFatigue = 0, ctx = {}) {
     const week = gameState.week;
     const craft = coachCraft(coach);
+    const peak = ctx.peak;
+    const style = seasonStyle(coach, gameState.year);
 
-    // Championship weeks: a genuine taper with rest days built in. Poor
-    // staffs still botch the peak sometimes — just far less often than the
-    // old chronic overtraining (Update X buff).
+    // The season's one taper (Update 25): the week before the target meet
+    // (or whenever a botched plan puts it).
+    if (peak && week === peak.taperWeek) return AI_TEMPLATES.taper.slice();
+
+    // Championship weeks between rounds: light, sharp, rested. Poor staffs
+    // still overtrain into the biggest meets sometimes.
     if (week >= CAL.CONFERENCE_WEEK && week <= CAL.NATIONAL_WEEK) {
       if (craft < 45 && coachRoll(coach, week, 11) < 0.25) return AI_TEMPLATES.build.slice(); // overtrains into the biggest meets
-      // Peaking for nationals after conference: a squad still carrying real
-      // fatigue gets a genuine recovery week between the rounds.
+      // A squad still carrying real fatigue gets a genuine recovery week.
       if (avgFatigue >= 62 && craft >= 45) return AI_TEMPLATES.recovery.slice();
-      return AI_TEMPLATES.taper.slice();
+      return AI_TEMPLATES.champ.slice();
     }
-    if (MEET_WEEKS.has(week)) {
-      // Conservative / development-minded staffs rest more before meets.
+    if (racesThisWeek(gameState, coach)) {
+      // Regular-season meets (Version 15.16): the week's training runs after
+      // the race, so a competent staff trains through it — the meet is a
+      // workout, not a taper. An interval-first staff sharpens; everyone else
+      // runs the threshold race week. Only poor staffs still waste the week
+      // on a mini-taper (more often if they're conservative by nature).
       const restful = coach && (coach.archetype === 'Developer' ||
         (coach.hasTendency && coach.hasTendency('conservative')));
-      if (craft < 45 && coachRoll(coach, week, 13) < 0.2) return AI_TEMPLATES.build.slice(); // trains through races
+      if (craft >= 45) return (style === 'early' ? AI_TEMPLATES.sharpen : AI_TEMPLATES.raceweek).slice();
+      if (coachRoll(coach, week, 13) < (restful ? 0.3 : 0.55)) return AI_TEMPLATES.raceweek.slice();
       return (restful ? AI_TEMPLATES.taper : AI_TEMPLATES.race).slice();
     }
     // Postseason recovery (Update 13, Phase 8): the week immediately after
@@ -154,23 +264,28 @@
     }
     // Track prep (weeks 17+) and the summer base block: aerobic base with a
     // little quality — after the mandated down week, 2-3 quality days are fine.
-    if (week > CAL.OFFSEASON_START || week <= CAL.SUMMER_WEEKS) return AI_TEMPLATES.base.slice();
+    if (week > CAL.OFFSEASON_START) return AI_TEMPLATES.base.slice();
+    // Interval-first staffs start sharpening in the summer (Update 25).
+    if (week <= CAL.SUMMER_WEEKS) return (style === 'early' ? AI_TEMPLATES.early : AI_TEMPLATES.base).slice();
+    // Staleness watch: a good staff sees a flat squad and backs off the
+    // intervals; a poor one keeps hammering.
+    if (craft >= 60 && (ctx.avgStale || 0) >= 16) return AI_TEMPLATES.threshold.slice();
     // Double Threshold (Update 13, Phase 8): elite threshold-minded staffs work
     // a controlled double day through the build/specific phases — big lactate-
     // threshold gains their advanced athletes can absorb. Norwegian staffs, who
     // handle the load best, reach for it a little more often. Lesser staffs
     // leave it alone (they don't understand when to use it).
     const philoKey = coach && coach.trainingPhilosophy;
-    if (craft >= 68 && (philoKey === 'norwegian' || philoKey === 'threshold') &&
+    if (craft >= 68 && philoKey === 'norwegian' &&
         week < CAL.CONFERENCE_WEEK - 2 &&
-        coachRoll(coach, week, 37) < (philoKey === 'norwegian' ? 0.40 : 0.26)) {
+        coachRoll(coach, week, 37) < 0.40) {
       return AI_TEMPLATES.double.slice();
     }
     // Fatigue-responsive recovery (Update X): a tired squad gets an easy
     // week to absorb the work. Better staffs notice at a lower threshold.
     const recoveryTrigger = craft >= 65 ? 60 : craft >= 45 ? 66 : 76;
     if (avgFatigue >= recoveryTrigger) return AI_TEMPLATES.recovery.slice();
-    if (week >= CAL.MEET_WEEKS[Math.max(0, CAL.MEET_WEEKS.length - 2)] - 1) {
+    if (week >= CAL.CONFERENCE_WEEK - 4) { // the late-season sharpening block
       if (craft < 45) return (coachRoll(coach, week, 29) < 0.5 ? AI_TEMPLATES.sharpen : AI_TEMPLATES.build).slice();
       if (craft >= 65) return AI_TEMPLATES.sharpsim.slice();         // rehearses the championship
       return AI_TEMPLATES.sharpen.slice();
@@ -179,6 +294,9 @@
     if (craft >= 65 && week > CAL.SUMMER_WEEKS + 2 && coachRoll(coach, week, 17) < 0.18) {
       return AI_TEMPLATES.recovery.slice();
     }
+    // Season style (Update 25): interval blocks early, or threshold first.
+    if (style === 'early' && week <= 8) return AI_TEMPLATES.early.slice();
+    if (style === 'threshold' && week <= 9) return AI_TEMPLATES.threshold.slice();
     // Poor staffs peak too early: quality sharpening long before it matters.
     if (craft < 45 && coachRoll(coach, week, 19) < 0.3) return AI_TEMPLATES.sharpen.slice();
     // Average staffs make the occasional odd call.
@@ -193,17 +311,17 @@
    * trims, and a genuine championship taper. Poor staffs (Update 6) miss
    * the taper: they keep the volume high straight into championships.
    */
-  function aiMileage(gameState, coach, gender) {
+  function aiMileage(gameState, coach, gender, peak) {
     const Coaching = window.XCD.engine.Coaching;
     let m = Coaching ? Coaching.preferredMileage(coach, gender) : 70;
     const week = gameState.week;
-    const craft = coachCraft(coach);
     if (week >= CAL.OFFSEASON_START) m = Math.round(m * 0.8);        // offseason maintenance
+    // The season's one taper (Update 25): the Championship Taper cut.
+    else if (peak && week === peak.taperWeek) m = Math.round(m * 0.58);
     else if (week <= CAL.SUMMER_WEEKS) m += 8;                       // summer volume block
-    // Championship taper: poor staffs still under-taper, but no longer march
-    // into nationals at ~full volume (Update X CPU fitness buff).
-    else if (week >= CAL.CONFERENCE_WEEK) m = Math.round(m * (craft < 45 ? 0.78 : 0.62));
-    else if (MEET_WEEKS.has(week)) m = Math.round(m * 0.85);         // race-week trim
+    // Championship rounds: a race-week trim — the peak comes from the taper.
+    else if (week >= CAL.CONFERENCE_WEEK) m = Math.round(m * 0.85);
+    else if (racesThisWeek(gameState, coach)) m = Math.round(m * 0.85); // race-week trim
     return Utils.clamp(m, D.MILEAGE.MIN, D.MILEAGE.MAX);
   }
 
@@ -218,12 +336,33 @@
         : (t.mileage && t.mileage[gender] !== undefined ? t.mileage[gender] : D.MILEAGE.DEFAULT[gender]);
       return Utils.clamp(Math.round(m), D.MILEAGE.MIN, D.MILEAGE.MAX);
     }
-    let m = aiMileage(gameState, coach, gender);
+    const peak = school.peakPlan && school.peakPlan[gender] && school.peakPlan[gender].year === gameState.year
+      ? school.peakPlan[gender] : null;
+    let m = aiMileage(gameState, coach, gender, peak);
+    // Individual volume (Version 15.16): a competent staff doesn't run the
+    // whole squad at one number. Like the player's Ideal Mileage, it builds
+    // each runner toward what their own body can absorb (durable runners up,
+    // fragile ones down). Better staffs get closer; a low-mileage believer
+    // only goes part of the way. Taper weeks and the championship rounds
+    // keep the plan's own number.
+    const week = gameState.week;
+    const shaping = !(peak && week === peak.taperWeek) && !(week >= CAL.CONFERENCE_WEEK && week <= CAL.NATIONAL_WEEK);
+    if (shaping) {
+      const craft = coachCraft(coach);
+      let smart = Utils.clamp((craft - 30) / 45, 0.15, 0.9);
+      if (coach && coach.hasTendency && coach.hasTendency('low-mileage')) smart *= 0.4;
+      let ideal = safeMileage(athlete) - 3;
+      if (week >= CAL.OFFSEASON_START) ideal *= 0.8;
+      m = Math.round(m + (ideal - m) * smart);
+    }
     // Smart AI staffs protect fragile runners from crushing volume —
     // poor talent evaluators don't notice until it's too late.
     const safe = safeMileage(athlete);
     const buffer = coach && coach.talentEval >= 55 ? 4 : 16;
     if (m > safe + buffer) m = safe + buffer;
+    // Competent staffs ramp volume instead of spiking it (Update 25) — most
+    // visibly when bringing a runner back from injury. Poor staffs don't.
+    if (coachCraft(coach) >= 50) m = Math.min(m, rampLimit(athlete));
     return Utils.clamp(m, D.MILEAGE.MIN, D.MILEAGE.MAX);
   }
 
@@ -237,6 +376,11 @@
    * fitness, recovery state (fatigue), and injury history, so an elite,
    * durable woman comfortably out-absorbs a fragile man.
    */
+  // Athlete Career tendencies (js/data/athletecareer.js) carried by a runner.
+  function tend(athlete, key) {
+    return !!(athlete && athlete.tendencies && athlete.tendencies.includes(key));
+  }
+
   function safeMileage(athlete) {
     const men = athlete.gender !== 'W';
     const base = men ? 64 : 52;              // gendered baseline tolerance
@@ -250,7 +394,57 @@
     // permanently shave what the legs can handle.
     if ((athlete.recentInjuryWeeks || 0) > 0) safe -= 8;
     safe -= majorInjuryCount(athlete) * 3;
+    // High-Mileage Runner tendency: the body absorbs 12% more.
+    if (tend(athlete, 'mileage')) safe *= 1.12;
     return Math.round(Utils.clamp(safe, D.MILEAGE.MIN + 5, cap));
+  }
+
+  /*
+   * Volume adaptation (high-mileage rework). A body adapts to the volume it
+   * has built up to: miles the runner has carried for weeks (their chronic
+   * load) AND that sit inside their durable limit are "adapted" miles. They
+   * cost far less fatigue, add far less injury risk and blunt sharpness only
+   * modestly — and above the high-volume line they pay a real development
+   * dividend, now, at the taper, and over the next summer. Miles past the
+   * chronic load (a ramp) or past the durable limit carry the full old cost,
+   * so the payoff belongs to DURABLE runners built up patiently; fragile
+   * runners still break down when pushed there. Women's high-volume line
+   * sits lower, matching their lower volume ceiling.
+   */
+  const VOLUME = {
+    FATIGUE_FROM: 62,   // volume fatigue starts here
+    FATIGUE_RATE: 0.22, // per mile
+    // Adaptation only discounts volume above a program's normal load (the
+    // default mileage), so ordinary programs play exactly as before.
+    ADAPT_FROM: { M: 75, W: 60 },
+    ADAPT_RELIEF: 1.0,  // share of the fatigue an adapted mile sheds
+    INJ_RELIEF: 0.7,    // share of the volume injury slope it sheds
+    SHARP_RELIEF: 0.5,  // share of the sharpness blunting it sheds
+    HIGH: { M: 80, W: 66 },     // where high-mileage dividends begin
+    DEV_PER_MILE: 0.03,         // in-season development per adapted mile above HIGH
+    PEAK_PER_MILE: 0.5, PEAK_MAX_FORM: 15,      // a bigger base, a bigger taper peak (form points)
+    // The speed road: race-specific quality (intervals, speed, race
+    // simulations) on FRESH, lower-volume legs keeps a squad sharp all
+    // regular season — but without a base under it, the same work goes stale
+    // by championship season. Full credit at QUALITY_FRESH below the
+    // high-volume line, none by the line itself.
+    QUALITY_PER_STIM: 4.2, QUALITY_MAX_FORM: 15, QUALITY_FRESH: 25,
+    QUALITY_SHARP: 0.55,  // share of that quality credit that sharpens every week
+    QUALITY_STALE_FROM: 1.5, QUALITY_STALE: 0.55, // extra staleness per week per unit of quality load above FROM
+    SUMMER_FULL: 420, SUMMER_MAX: 0.3           // season base → summer development
+  };
+
+  const genderKey = (athlete) => (athlete && athlete.gender === 'W' ? 'W' : 'M');
+
+  // Adapted miles: this week's volume the body has built up to and can absorb.
+  function adaptedMiles(mileage, chronicMileage, athlete) {
+    if (!athlete) return 0;
+    return Math.max(0, Math.min(mileage, chronicMileage || mileage, safeMileage(athlete)));
+  }
+
+  // Adapted miles above the high-volume line (0 for everyone else).
+  function highVolumeMiles(adapted, athlete) {
+    return Math.max(0, adapted - VOLUME.HIGH[genderKey(athlete)]);
   }
 
   /*
@@ -261,21 +455,31 @@
    *   devMult     — long-term adaptation bonus/penalty
    *   sharpTarget — where race sharpness drifts at this volume
    *   taper       — true when cutting well below chronic load
+   *   adapted / highVolume — see VOLUME above (0 without an athlete)
    */
-  function mileageMeta(mileage, chronicMileage) {
+  function mileageMeta(mileage, chronicMileage, athlete) {
     const v = mileage / 70;
     const chronic = chronicMileage || mileage;
     const taper = mileage <= chronic - 15;
-    let sharpTarget = Utils.clamp(133 - mileage * 0.85, 20, 95);
-    if (taper) sharpTarget = Math.min(95, sharpTarget + 10); // the taper pop
+    const adapted = adaptedMiles(mileage, chronic, athlete);
+    const highVolume = highVolumeMiles(adapted, athlete);
+    // Adapted miles above the program-normal load get the discounts below.
+    const relief = athlete ? Math.max(0, adapted - VOLUME.ADAPT_FROM[genderKey(athlete)]) : 0;
+    // Freshness from volume. (The old flat taper pop is gone: a real taper
+    // now spends the season's one peak — see applyForm.) High volume still
+    // leaves legs a little flat before the taper, adapted or not.
+    const sharpTarget = Utils.clamp(133 - mileage * 0.85 + relief * 0.85 * VOLUME.SHARP_RELIEF, 20, 95);
     return {
       mileage,
-      fatigueAdd: (mileage - 62) * 0.22 - (taper ? 3 : 0),
+      fatigueAdd: (mileage - VOLUME.FATIGUE_FROM) * VOLUME.FATIGUE_RATE -
+        relief * VOLUME.FATIGUE_RATE * VOLUME.ADAPT_RELIEF - (taper ? 3 : 0),
       fitnessMult: 0.55 + v * 0.45,
-      injuryMult: v <= 1 ? 0.55 + v * 0.45 : 1 + (mileage - 70) / 95,
-      devMult: 0.82 + v * 0.22,
+      injuryMult: v <= 1 ? 0.55 + v * 0.45 : 1 + ((mileage - 70) - relief * VOLUME.INJ_RELIEF) / 95,
+      devMult: 0.82 + v * 0.22 + highVolume * VOLUME.DEV_PER_MILE,
       sharpTarget,
-      taper
+      taper,
+      adapted,
+      highVolume
     };
   }
 
@@ -298,7 +502,8 @@
         fatigue: -16, fitness: 0, injuryMult: 0.2, devMult: 0.15,
         attrWeights: {}, hardDays: 0, hasLong: false, easyDays: 0,
         quality: { label: 'Resting', tone: 'warn' }, hillsDays: 0, speedDays: 0,
-        tempoDays: 0, doubleDays: 0, racesimDays: 0
+        tempoDays: 0, doubleDays: 0, racesimDays: 0, intensity: 0,
+        baseStim: 0, sharpStim: 0, trackSharp: 0, staleStim: 0, counts: {}, qualityDays: 0
       };
     }
     const loadMult = override === 'reduced' ? 0.55 : 1;
@@ -314,13 +519,23 @@
     let tempoDays = 0;
     let doubleDays = 0;
     let restDays = 0;
+    let intensity = 0; // the week's quality load (load-spike tracking)
+    // Season-form stimuli (Update 25, Stage 3): Base built, Sharpening
+    // (split so the indoor track can amplify track sessions), staleness.
+    let baseStim = 0, sharpStim = 0, trackSharp = 0, staleStim = 0;
+    const counts = {};
     const attrWeights = {};
 
     days.forEach((key) => {
       const w = D.WORKOUTS[key];
       fatigue += w.fatigue;
       injurySum += w.injury;
-      if (w.hard) hardDays++;
+      counts[key] = (counts[key] || 0) + 1;
+      baseStim += w.base || 0;
+      if (w.track) trackSharp += w.sharp || 0;
+      else sharpStim += w.sharp || 0;
+      staleStim += w.stale || 0;
+      if (w.hard) { hardDays++; intensity += w.fatigue; }
       if (w.isRest) restDays++;
       if (key === 'easy') easyDays++;
       if (key === 'hills') hillsDays++;
@@ -358,6 +573,16 @@
     // manageable stimulus; stacking two or more in a week sharply raises injury
     // risk and fatigue — it can't simply replace every tempo day.
     if (doubleDays >= 2) { injuryMult *= 1 + (doubleDays - 1) * 0.30; fatigue += (doubleDays - 1) * 4; }
+    // Stacking limits (Update 25, Stage 3): threshold work stacks deeper
+    // than intervals. Each session past a workout's weekly limit costs extra
+    // injury risk and fatigue — and piles on staleness if it is sharp work.
+    ['tempo', 'intervals', 'speed', 'hills', 'long'].forEach((key) => {
+      const excess = (counts[key] || 0) - (D.WORKOUTS[key].stack || 7);
+      if (excess <= 0) return;
+      injuryMult *= 1 + excess * 0.22;
+      fatigue += excess * 4;
+      staleStim += excess * (D.WORKOUTS[key].stale || 0) * 0.5;
+    });
 
     // Development quality: 2-3 hard days is the sweet spot; more is
     // overtraining, fewer is undertraining.
@@ -382,13 +607,23 @@
     // block rather than being penalized as "very heavy".
     const qualityPlusLong = hasLong && hardDays === 4 && easyDays >= 2;
     if (qualityPlusLong) devMult = Math.max(devMult, 1.15) + 0.10;
+    // Aggressive block (Update 25, Stage 3): four quality sessions plus the
+    // long run is a legitimate gamble, not plain overtraining — the biggest
+    // development of any week, paid for in fatigue, injury risk, and (if the
+    // quality is interval-heavy) staleness that can leave a squad cooked
+    // by the championships.
+    const qualityDays = hardDays - (hasLong ? 1 : 0);
+    const aggressive = hasLong && qualityDays === 4 && easyDays + restDays >= 2;
+    if (aggressive) devMult = 1.32;
     if (hardVariety >= 3) devMult += 0.05;       // varied stimulus
     if (hardDays >= 5) fatigue += 6;             // overtraining tax
 
     // Rest days (Update 3): one well-placed rest day sharpens without cost;
     // stacking them cuts weekly stimulus and slows long-term aerobic
     // development, threshold, and endurance gains.
-    let fitnessBuild = 1.2 + hardDays * 0.55 + (hasLong ? 0.35 : 0);
+    // Base build (Update 25): each session builds Base by its own weight —
+    // threshold and long runs build it most, intervals and speed little.
+    let fitnessBuild = 1.2 + baseStim;
     if (restDays >= 2) {
       const excess = restDays - 1;
       devMult *= Math.max(0.45, 1 - excess * 0.12);   // slowed development
@@ -396,7 +631,8 @@
     }
 
     let quality;
-    if (hardDays >= 5) quality = { label: 'Overtraining — injuries & burnout likely', tone: 'bad' };
+    if (aggressive) quality = { label: 'Aggressive block — 4 quality sessions: big gains now; watch fatigue, injuries & staleness', tone: 'warn' };
+    else if (hardDays >= 5) quality = { label: 'Overtraining — injuries & burnout likely', tone: 'bad' };
     else if (qualityPlusLong) quality = { label: 'Textbook build week — 3 quality sessions + a long run', tone: 'good' };
     else if (hardDays === 4) quality = { label: 'Very heavy — watch fatigue closely', tone: 'warn' };
     else if (restDays >= 3) quality = { label: 'Rest-heavy — fresh, but development stalls', tone: 'warn' };
@@ -412,6 +648,9 @@
       devMult: devMult * loadMult,
       attrWeights,
       hardDays, hasLong, hillsDays, speedDays, tempoDays, doubleDays, racesimDays, restDays, easyDays, quality,
+      intensity: intensity * loadMult,
+      baseStim: baseStim * loadMult, sharpStim: sharpStim * loadMult, trackSharp: trackSharp * loadMult,
+      staleStim: staleStim * loadMult, counts, qualityDays,
       loadMult
     };
   }
@@ -419,7 +658,7 @@
   /* ================================================================ *
    * Training philosophy (Update 4, Part 2)
    * ================================================================ *
-   * A coach's permanent training philosophy shapes HOW a program develops.
+   * A coach's training philosophy shapes HOW a program develops.
    * Effectiveness scales with the coach's Training rating: a great trainer
    * executes the philosophy near its full potential, a poor one realizes
    * only a fraction of its bonuses. The scaling is centered so an average
@@ -443,6 +682,13 @@
       devMult: scaleMult(e.devMult),
       fatigueMult: scaleMult(e.fatigueMult),
       injuryMult: scaleMult(e.injuryMult),
+      // Season form: how fast Base and Sharpening build, how fast hard work
+      // goes stale, how big the taper peak is, how fast hill strength builds.
+      baseMult: scaleMult(e.baseMult),
+      sharpMult: scaleMult(e.sharpMult),
+      staleMult: scaleMult(e.staleMult),
+      peakMult: scaleMult(e.peakMult),
+      hillMult: scaleMult(e.hillMult),
       durability: (e.durability || 1),
       strength
     };
@@ -456,21 +702,21 @@
    * intervals faster, and so on. Returns a multiplier (≤1) applied to the
    * week's positive fatigue, so each philosophy has a genuine comfort zone.
    */
-  function philoFatigueRelief(philoKey, planMeta, mileage) {
+  function philoFatigueRelief(philoKey, planMeta, mileage, athlete) {
     let relief = 0; // fraction of positive weekly fatigue to shave off
     switch (philoKey) {
       case 'norwegian':
         relief = (planMeta.doubleDays || 0) * 0.07 + (planMeta.tempoDays || 0) * 0.03;
         break;
-      case 'threshold':
-        relief = (planMeta.tempoDays || 0) * 0.055 + (planMeta.doubleDays || 0) * 0.035;
-        break;
       case 'speed':
         relief = (planMeta.speedDays || 0) * 0.045; // speed + intervals
         break;
-      case 'high-mileage':
-        relief = mileage >= 82 ? Math.min(0.13, 0.05 + (mileage - 82) / 260) : 0;
+      case 'high-mileage': {
+        // A big week starts lower for women (their volume range sits lower).
+        const line = athlete && athlete.gender === 'W' ? 68 : 82;
+        relief = mileage >= line ? Math.min(0.16, 0.06 + (mileage - line) / 220) : 0;
         break;
+      }
       case 'strength-endurance':
         relief = (planMeta.hillsDays || 0) * 0.055 + (planMeta.hasLong ? 0.03 : 0);
         break;
@@ -484,6 +730,19 @@
         relief = 0;
     }
     return Utils.clamp(1 - relief, 0.72, 1);
+  }
+
+  /*
+   * Signature staleness. Polarized training only works when the easy days
+   * are truly easy: with five or more easy/rest days in the week (two hard
+   * sessions) the quality stays fresh; with four it goes stale a touch
+   * faster than normal; cram more quality in and it goes flat faster than
+   * for anyone else. Returns a multiplier on the week's staleness build.
+   */
+  function philoStaleRelief(philoKey, planMeta) {
+    if (philoKey !== 'polarized') return 1;
+    const easy = (planMeta.easyDays || 0) + (planMeta.restDays || 0);
+    return easy >= 5 ? 0.9 : easy >= 4 ? 1.05 : 1.25;
   }
 
   // Apply a philosophy's attribute emphasis to a plan's dev weights.
@@ -501,29 +760,93 @@
    * Development
    * ================================================================ */
 
-  // Development-curve multiplier by career stage (Update 21: visible growth
-  // curves). The multiplier reshapes WHEN a career's growth arrives without
-  // changing how far it ultimately goes — each curve averages ~1.0 across a
-  // five-year clock, so an Early Riser and a Late Bloomer with the same
-  // potential both reach it, just on different timelines. Uses years on campus
-  // (the college clock) so the curve aligns with class year, not raw age.
+  /*
+   * THE DEVELOPMENT CORE (Development Rework). Every athlete in the world —
+   * the player's and the CPU's — grows by the same four rules, in season and
+   * over the summer alike:
+   *
+   *   1. HEADROOM. Growth speed comes from the gap between today's overall
+   *      and the ceiling OPEN to the athlete right now (gapGrowth): a big gap
+   *      grows fast, a raw talent's huge gap surges, the last points crawl.
+   *      Low overall + high potential is therefore the fastest climb there is.
+   *   2. DEVELOPMENT CURVE (visible on the player card). Decides WHEN the
+   *      headroom opens and how hard it is attacked:
+   *        `open` — the share of the climb from where the athlete arrived
+   *                 (devBase) to their ceiling that is available that year.
+   *                 A Late Bloomer's top end stays locked until junior year,
+   *                 then opens all at once — a big gap, so a big jump.
+   *        `pace` — how fast the open headroom is taken that year.
+   *   3. PROGRAM. The coach's development rating and the facilities: how
+   *      fast athletes grow and how much of their potential is realized.
+   *   4. TRAINING QUALITY. How well the weekly plan is built and executed —
+   *      the coach's own lever and the biggest one in their hands.
+   *
+   * Everything else (work ethic, morale, fatigue, culture, altitude,
+   * academics, injuries, luck) is a smaller modifier layered on top.
+   */
+  const DEV_CURVES = {
+    //        share of headroom open, by year on campus   pace, by year on campus
+    normal: { open: [1.00, 1.00, 1.00, 1.00, 1.00], pace: [1.00, 1.00, 1.00, 0.95, 0.90] }, // steady climb
+    early:  { open: [1.00, 1.00, 1.00, 1.00, 1.00], pace: [2.05, 1.60, 0.85, 0.60, 0.50] }, // breakout now, plateaus by junior year
+    late:   { open: [0.25, 0.35, 1.00, 1.00, 1.00], pace: [0.85, 0.85, 2.30, 2.00, 1.50] }, // locked early, explodes as a junior/senior
+    bust:   { open: [0.40, 0.50, 0.58, 0.62, 0.62], pace: [0.70, 0.70, 0.65, 0.60, 0.60] }, // tops out well short of potential
+    legend: { open: [1.00, 1.00, 1.00, 1.00, 1.00], pace: [1.90, 1.85, 1.80, 1.75, 1.70] }  // the rare phenom: fast, every year
+  };
+
+  function devCurve(athlete) {
+    return DEV_CURVES[athlete.devProfile] || DEV_CURVES.normal;
+  }
+
+  function devYearIdx(athlete) {
+    return Math.max(1, Math.min(5, athlete.yearsOnCampus || 1)) - 1;
+  }
+
+  // Pace of growth this year from the development curve (rule 2).
   function devProfileMult(athlete) {
-    const profile = athlete.devProfile || 'normal';
-    const yr = Math.max(1, Math.min(5, athlete.yearsOnCampus || 1));
-    // Per-year curves, indexed [yr-1].
-    // Early risers and late bloomers can SPIKE well past a steady runner's
-    // ~12-overall best season during their surge years — a breakout freshman
-    // or a junior/senior who suddenly puts it together can jump ~20 in a single
-    // season in a strong program (the effective-ceiling cap still stops anyone
-    // from blowing past their potential).
-    const CURVES = {
-      early:  [2.10, 1.65, 0.80, 0.50, 0.40], // front-loaded: freshman/soph breakout, plateaus by junior
-      late:   [0.42, 0.60, 1.75, 2.45, 1.85], // back-loaded: dramatic junior/senior jumps
-      normal: [1.08, 1.05, 1.00, 0.95, 0.90], // steady, gentle taper
-      bust:   [0.48, 0.46, 0.44, 0.42, 0.40], // never quite gets there
-      legend: [1.90, 1.85, 1.80, 1.75, 1.70]  // the 1-in-1000 walk-on who becomes a star
+    return devCurve(athlete).pace[devYearIdx(athlete)];
+  }
+
+  // Where the athlete's development curve starts: their overall the first
+  // time the engine sees them (a signee on arrival; an existing upperclassman
+  // from an older save on load). Never moves after that.
+  function devBaseOf(athlete) {
+    if (athlete.devBase == null) athlete.devBase = athlete.currentOverall;
+    return athlete.devBase;
+  }
+
+  // The ceiling OPEN to the athlete this year: their effective ceiling, less
+  // whatever their development curve still holds back (rule 2).
+  function openCeiling(athlete, ceil) {
+    const base = Math.min(devBaseOf(athlete), ceil);
+    return base + (ceil - base) * devCurve(athlete).open[devYearIdx(athlete)];
+  }
+
+  /*
+   * The development core in player-facing terms (player card): how much room
+   * the athlete has to grow right now, how much more their curve unlocks
+   * later, and the ceiling their current program will realize.
+   */
+  function growthOutlook(gameState, athlete) {
+    const school = gameState.getSchool && gameState.getSchool(athlete.schoolId);
+    if (!school) return null;
+    const coach = gameState.getCoach ? gameState.getCoach(school.coachId) : null;
+    const ceil = effectiveCeiling(athlete, devEnvQuality(athlete, coach, school));
+    const open = openCeiling(athlete, ceil);
+    const ovr = athlete.currentOverall;
+    const curve = devCurve(athlete);
+    const yi = devYearIdx(athlete);
+    // The most the curve will ever open from here, and the year it gets there.
+    const maxShare = Math.max(...curve.open.slice(yi));
+    const unlockIdx = curve.open.findIndex((s, i) => i >= yi && s === maxShare);
+    const base = Math.min(devBaseOf(athlete), ceil);
+    const reachable = base + (ceil - base) * maxShare;
+    return {
+      ceiling: Math.round(reachable),                    // the most this program + curve will realize
+      roomNow: Math.max(0, Math.round(open - ovr)),      // open headroom this year
+      locked: Math.max(0, Math.round(reachable - Math.max(open, ovr))), // held back for now
+      unlockYear: unlockIdx > yi ? unlockIdx + 1 : null, // year on campus it fully opens
+      foundation: ovr < FOUNDATION_OVR                    // the below-75 boost applies
     };
-    return (CURVES[profile] || CURVES.normal)[yr - 1];
   }
 
   /*
@@ -552,6 +875,13 @@
     if (w.stamina) w.stamina *= aeroBias;
     // Threshold is a slow-arriving adaptation — develop it at ~half rate.
     if (w.lactateThreshold) w.lactateThreshold *= 0.5;
+    // Athlete Career tendencies: Aerobic Monsters build the engine faster,
+    // Speed-Based runners the foot speed.
+    if (tend(athlete, 'aerobic')) {
+      if (w.vo2Max) w.vo2Max *= 1.2;
+      if (w.stamina) w.stamina *= 1.2;
+    }
+    if (tend(athlete, 'speed') && w.speed) w.speed *= 1.2;
     return w;
   }
 
@@ -598,16 +928,50 @@
     return Utils.clamp(ceil, 20, 99);
   }
 
+  /*
+   * Growth speed from the gap to the effective ceiling (Update 25, Stage 4).
+   * Ordinary gaps (up to ~30) grow exactly as before. Beyond that, a raw
+   * talent — a low overall with a huge ceiling — surges: the bigger the gap,
+   * the faster the climb (up to ~1.75× the old cap), so a 23-overall with
+   * 99 potential can jump ~25-35 overall in a season in a good program. The
+   * surge fades on its own as the gap closes, and growth slows to a crawl in
+   * the final few points below the ceiling. Finding these athletes is a real
+   * recruiting edge — and keeping them (the portal) is the risk.
+   */
+  function gapGrowth(gap) {
+    if (gap <= 30) return Utils.clamp(gap / 24, 0.02, 1.25);
+    return Math.min(2.2, 1.25 + (gap - 30) / 26);
+  }
+
+  /*
+   * Foundation boost (Development Rework, rule 1). The basics come quickly:
+   * below 75 overall every athlete grows faster — up to +40% at 50 overall and
+   * under, tapering to nothing at 75. Because growth is still driven by
+   * headroom, the boost does the most for the athletes with the most room
+   * (low overall, high potential) and next to nothing for a runner already at
+   * a low ceiling. From 75 up, development runs at the ordinary rate.
+   */
+  const FOUNDATION_OVR = 75;
+  function foundationBoost(overall) {
+    return 1 + 0.40 * Utils.clamp((FOUNDATION_OVR - overall) / 25, 0, 1);
+  }
+
   function devPoints(athlete, coach, school, planMeta, rng) {
     const coachSkill = coach ? (coach.training ?? coach.development ?? 55) : 50;
     // Environment quality sets the athlete's EFFECTIVE ceiling — how much of
     // their potential the program actually unlocks (diversified attainment).
     const env = devEnvQuality(athlete, coach, school);
     const ceil = effectiveCeiling(athlete, env);
-    athlete._devCeiling = ceil; // consumed by applyDevelopment's rating cap
-    // Development slows to a crawl as the athlete nears their effective ceiling.
-    const gap = ceil - athlete.currentOverall;
-    const gapFactor = Utils.clamp(gap / 24, 0.02, 1.25);
+    const open = openCeiling(athlete, ceil);
+    // Kept to one decimal: these ride along in every save for every athlete.
+    athlete._devCeiling = Math.round(ceil * 10) / 10; // consumed by applyDevelopment (elite polish)
+    athlete._devOpen = Math.round(open * 10) / 10;    // consumed by applyDevelopment's cap + portal stagnation
+    // Headroom (rule 1) is measured to the ceiling the development curve has
+    // opened this year. Development slows to a crawl near it. Banked injury
+    // losses come back separately, so the gap is measured from the runner's
+    // healthy level (no double-speed rebuild past the ceiling).
+    const gap = open - (athlete.currentOverall + injuryDeficitOverall(athlete));
+    const gapFactor = gapGrowth(gap) * foundationBoost(athlete.currentOverall + injuryDeficitOverall(athlete));
     // Perfect-storm finishing kick: only a near-max potential unlocked by a
     // near-perfect program (effective ceiling ~98-99) gets a boost on the final,
     // otherwise glacial climb — enough that a genuine 99 overall is reachable
@@ -655,6 +1019,13 @@
       devProfileMult(athlete) * careerInjuryDevMult(athlete) * noise;
   }
 
+  // The highest any developed rating may climb: the open ceiling plus a small
+  // headroom so the weighted overall can actually reach it. One cap for the
+  // season and the summer alike.
+  function devRatingCap(openCeil) {
+    return Utils.clamp(Math.round(openCeil) + 4, 20, 99);
+  }
+
   // Spend accumulated development on attributes weighted by the plan.
   // Injury Resistance is essentially innate — it only inches up (rarely) for an
   // athlete who has already maxed everything else at a truly elite program,
@@ -668,7 +1039,7 @@
     // needs a near-max effective ceiling — i.e. a near-max potential unlocked by
     // a near-perfect program — making it extraordinarily rare.
     const ceil = athlete._devCeiling ?? athlete.potential;
-    const cap = Utils.clamp(Math.round(ceil) + 4, 20, 99);
+    const cap = devRatingCap(athlete._devOpen ?? ceil);
     while (athlete.devProgress >= 1) {
       athlete.devProgress -= 1;
       // Prefer an uncapped rating so no development point is wasted — this lets
@@ -712,9 +1083,149 @@
   }
 
   /* ================================================================ *
+   * Load spikes (Update 25, Stage 2)
+   * ================================================================ *
+   * The body adapts to the load it has recently carried, not to the load a
+   * coach wishes it could carry. A week well above the recent norm — miles
+   * jumping more than ~20% over the rolling average, or quality work jumping
+   * ~30% over it — raises injury risk, the bigger the jump the bigger the
+   * risk. Cutting load is never penalized. The rolling averages fade during
+   * an injury layoff, so rushing a runner straight back to full load is a
+   * spike too; ramping back up over a few weeks is not.
+   */
+  const SPIKE_MILES = 1.2;
+  const SPIKE_INTENSITY = 1.3;
+
+  function loadSpike(mileage, chronicMileage, intensity, chronicIntensity) {
+    const miRatio = mileage / Math.max(25, chronicMileage || mileage);
+    const intRatio = intensity / Math.max(12, chronicIntensity ?? intensity);
+    const mult = 1 + Math.max(0, miRatio - SPIKE_MILES) * 1.8 + Math.max(0, intRatio - SPIKE_INTENSITY) * 0.9;
+    return {
+      miRatio: Math.round(miRatio * 100) / 100,
+      intRatio: Math.round(intRatio * 100) / 100,
+      mult: Math.round(Utils.clamp(mult, 1, 2.6) * 100) / 100
+    };
+  }
+
+  // The most miles a runner can take on next week without a spike.
+  function rampLimit(athlete) {
+    return Math.round(Math.max(25, athlete.chronicMileage || D.MILEAGE.DEFAULT[athlete.gender === 'W' ? 'W' : 'M']) * SPIKE_MILES + 2);
+  }
+
+  /* ================================================================ *
+   * Injury detraining & the comeback (Update 25, Stage 2)
+   * ================================================================ *
+   * Every week out costs about 2 overall (aerobic systems fade fastest),
+   * up to a 20-overall hole. The lost ratings are banked as a deficit and
+   * come back much faster than they were first built once the runner is
+   * training again: a quarter of the remaining hole each week (never less
+   * than 4 rating points), so a six-week layoff is rebuilt in roughly nine.
+   * Whatever is still missing at season's end comes back over the summer.
+   */
+  const DETRAIN_PER_WEEK = { vo2Max: 3, stamina: 3, lactateThreshold: 2, runningEconomy: 1, speed: 1 };
+  const OVR_WEIGHTS = { vo2Max: 0.24, lactateThreshold: 0.18, runningEconomy: 0.18, stamina: 0.18, speed: 0.14 };
+  const MAX_INJURY_DEFICIT = 20; // overall
+
+  function injuryDeficitOverall(athlete) {
+    const d = athlete.injuryDeficit;
+    if (!d) return 0;
+    let s = 0;
+    for (const k in d) s += d[k] * (OVR_WEIGHTS[k] || 0);
+    return s;
+  }
+
+  function injuryDeficitPoints(athlete) {
+    const d = athlete.injuryDeficit;
+    if (!d) return 0;
+    let s = 0;
+    for (const k in d) s += d[k];
+    return s;
+  }
+
+  function detrain(athlete) {
+    const d = athlete.injuryDeficit || (athlete.injuryDeficit = {});
+    for (const [k, per] of Object.entries(DETRAIN_PER_WEEK)) {
+      if (injuryDeficitOverall(athlete) >= MAX_INJURY_DEFICIT) break;
+      const take = Math.max(0, Math.min(per, (athlete[k] || 0) - 15));
+      if (!take) continue;
+      athlete[k] -= take;
+      d[k] = (d[k] || 0) + take;
+    }
+  }
+
+  // Give back up to `points` banked rating points (largest holes first).
+  function restoreDeficit(athlete, points, rng) {
+    const d = athlete.injuryDeficit;
+    if (!d) return;
+    let left = Math.round(points);
+    while (left > 0) {
+      const open = Object.keys(d).filter((k) => d[k] > 0);
+      if (!open.length) break;
+      const k = rng ? rng.weightedChoice(open, (x) => d[x]) : open.sort((a, b) => d[b] - d[a])[0];
+      d[k] -= 1;
+      if (athlete[k] < 99) athlete[k] += 1;
+      left--;
+    }
+    Object.keys(d).forEach((k) => { if (d[k] <= 0) delete d[k]; });
+    if (!Object.keys(d).length) athlete.injuryDeficit = null;
+  }
+
+  function weeklyComeback(athlete, planMeta, rng) {
+    const pts = injuryDeficitPoints(athlete);
+    if (!pts) return;
+    let give = Math.max(4, Math.ceil(pts * 0.25));
+    if ((planMeta.fitness || 0) <= 0) give = Math.ceil(give * 0.5);   // resting, not rebuilding
+    if (athlete.fatigue > 75) give = Math.ceil(give * 0.6);           // too tired to absorb it
+    restoreDeficit(athlete, Math.min(pts, give), rng);
+  }
+
+  /* ================================================================ *
    * Injuries
    * ================================================================ */
-  function rollInjury(athlete, school, planMeta, mMeta, rng, philoInjuryMult = 1) {
+  // A difficulty slider as a multiplier (1 when the settings module is absent).
+  function settingMult(gameState, key) {
+    const S = window.XCD.engine.Settings;
+    return S ? S.mult(gameState, key) : 1;
+  }
+
+  /*
+   * CPU development (Version 15.16): every CPU program develops runners 5%
+   * faster than before on top of its smarter training (individual mileage,
+   * training through regular-season meets). The difficulty slider scales on
+   * top, so Rookie, Normal, Veteran and Legend keep their spacing. The
+   * player's roster is never scaled.
+   */
+  const CPU_DEV_BASE = 1.05;
+  function cpuDevMult(gameState) {
+    return CPU_DEV_BASE * settingMult(gameState, 'cpuDevelopment');
+  }
+
+  // Why a CPU program's injury is news to the player (or null if it isn't).
+  function notableInjury(gameState, athlete, school) {
+    const r = gameState.rankings;
+    if (!r) return null;
+    const g = athlete.gender === 'W' ? 'W' : 'M';
+    const div = school.division || 'DI';
+    const short = (D.DIVISION_SHORT || {})[div] || div;
+    const mine = gameState.getPlayerSchool && gameState.getPlayerSchool();
+    const rival = !!(mine && mine.conference === school.conference);
+    // Only the player's own division (and conference rivals) — not every
+    // ranked program in the country.
+    if (!rival && mine && (mine.division || 'DI') !== div) return null;
+    const indiv = (r.individuals && r.individuals[g] || []).find((x) => x.athleteId === athlete.id);
+    if (indiv && indiv.rank <= 25) return `#${indiv.rank} ${short} individual`;
+    const team = (r[g] || []).find((x) => x.schoolId === school.id);
+    const roster = (g === 'M' ? school.rosterM : school.rosterW)
+      .map((id) => gameState.world.athletes[id]).filter(Boolean)
+      .sort((a, b) => b.currentOverall - a.currentOverall);
+    const slot = roster.findIndex((a) => a.id === athlete.id) + 1;
+    if (slot < 1 || slot > 3) return null;
+    if (team && team.rank <= 25) return `No. ${slot} runner for the #${team.rank} ${short} ${g === 'M' ? 'men' : 'women'}`;
+    if (rival) return `conference rival's No. ${slot} runner`;
+    return null;
+  }
+
+  function rollInjury(athlete, school, planMeta, mMeta, rng, philoInjuryMult = 1, rateMult = 1, spikeMult = 1) {
     // Rebalanced (Update 6, Phase 2). Injury risk is now driven far more
     // strongly by how much a runner is being pushed: severe fatigue,
     // consecutive weeks of heavy workload, recent race intensity, a recent
@@ -746,7 +1257,7 @@
     const facilityMult = 1.14 - school.facilities.weightRoom / 400;
 
     let chance = base * planMeta.injuryMult * fatigueMult * resistMult
-      * chronicMult * raceMult * reinjuryMult * facilityMult * philoInjuryMult;
+      * chronicMult * raceMult * reinjuryMult * facilityMult * philoInjuryMult * spikeMult;
 
     // Mileage abuse (Update 3): the further past a body's durable limit the
     // volume goes, the sharper the breakdown risk — and the more it skews to
@@ -765,11 +1276,20 @@
     // per-week chance — only lightly softened by durability and the weight
     // room, never to zero — keeps every season genuinely unpredictable and
     // means a good program still loses runners to bad luck now and then.
+    // Athlete Career tendencies: Injury-Prone bodies break down 35% more;
+    // High-Mileage runners carry heavy weeks with 20% less risk.
+    if (tend(athlete, 'fragile')) chance *= 1.35;
+    if (tend(athlete, 'mileage') && (loadWeeks > 0 || (mMeta && excess > -10))) chance *= 0.8;
+
     const freak = 0.0062 * (1.25 - athlete.injuryResistance / 200)
       * (1.1 - school.facilities.weightRoom / 500);
     chance += Math.max(0.0018, freak);
 
-    if (!rng.bool(Utils.clamp(chance, 0.0018, 0.42))) return null;
+    // Difficulty: the Injury frequency slider scales the whole chance (0 =
+    // no injuries at all). The roll is always drawn so the RNG stream — and
+    // with it the rest of the world — stays identical at the default of 1.
+    const roll = rng.bool(Utils.clamp(chance * rateMult, 0.0018 * rateMult, 0.42));
+    if (!roll || rateMult <= 0) return null;
 
     // Over the limit — by mileage or by sustained overtraining while deeply
     // fatigued — skews to overuse breakdowns (stress reactions/fractures,
@@ -793,7 +1313,11 @@
   const MAJOR_INJURY_WEEKS = 5;
 
   function majorInjuryCount(athlete) {
-    return (athlete.careerInjuries || []).filter((i) => i.major).length;
+    const list = athlete.careerInjuries;
+    if (!list || !list.length) return 0;
+    let n = 0;
+    for (let i = 0; i < list.length; i++) if (list[i].major) n++;
+    return n;
   }
 
   /*
@@ -840,6 +1364,363 @@
   }
 
   /* ================================================================ *
+   * Season form (Update 25, Stage 3)
+   * ================================================================ *
+   * Three layers sit on top of an athlete's permanent ratings:
+   *   Base (stored as `fitness`) — the aerobic support built by volume,
+   *     threshold work, and long runs. Slow to build, slow to fade. It sets
+   *     the CEILING for sharpening.
+   *   Sharpening (stored as `sharpness`) — race readiness from intervals,
+   *     speed, race simulations, and racing itself. Builds fast, fades fast,
+   *     and can never climb past what the Base supports.
+   *   Staleness — intensity held too long goes flat. Interval-heavy weeks
+   *     pile it on; easy and recovery weeks bleed it off. It drags
+   *     sharpening down and costs race-day form.
+   * So intervals early make a squad sharp by mid-season, but on a thin base
+   * and going stale by November; threshold work builds a higher ceiling to
+   * sharpen into late.
+   *
+   * The peak — ONE per season. Training normally banks a taper charge
+   * (full after ~4 weeks). Running the Championship Taper miles (≤72% of the
+   * recent load) with at least one quality session spends it: the squad
+   * peaks for the NEXT week's race, keeps about a third of it the week
+   * after, then it is gone, with a little post-peak flatness. Another taper
+   * that season just sheds fatigue. A cut with no quality session is a
+   * recovery week and saves the peak.
+   */
+  const TAPER_RATIO = 0.72;
+  const PEAK_MAX = 22;
+
+  /*
+   * The Down Week (user request): a deliberate cutback that sheds fatigue
+   * WITHOUT being the taper. One click cuts every runner to ~75% of their
+   * recent load for the week (a quality session can stay in), then their
+   * mileage is restored. It never spends the peak, keeps the taper charge
+   * building slowly, sheds extra fatigue and staleness, and cashes in the
+   * absorption bank below. The cost: the week's fresh development is a
+   * little lighter, and it can't be run back to back (every 3 weeks at most).
+   * The shed scales with how deep in the red the runner is (DEEP_*): a flat
+   * cut barely dented a chronically tired squad, so it never got back under
+   * the fatigue where banked work lands — and it doesn't count as a
+   * high-load week, so it actually resets the overload clock.
+   */
+  const DOWN_WEEK = { MILES: 0.75, SHED: 6, DEEP_FROM: 35, DEEP_SHED: 0.4, STALE: 4, DEV: 0.8, COOLDOWN: 3, CHARGE: 0.1 };
+
+  /*
+   * The absorption bank (user request): training is absorbed while the body
+   * recovers. Above ~35 fatigue part of each week's development is banked
+   * instead of landing (up to 60% when deep in the red); it lands as fatigue
+   * comes down — slowly in a normal week, in big pieces in a recovery or
+   * down week. Gains left unabsorbed fade, faster under chronic overload,
+   * so grinding without ever backing off wastes work.
+   * Banking starts at 35 (was 45): a squad on a genuinely high-mileage block
+   * sits in the high 30s/40s for weeks, and at 45 the bank stayed empty the
+   * whole time — the Absorbing bar never moved under real training.
+   * FULL_WEEKS: the Squad Form bar reads full at ~3 weeks of the squad's own
+   * training waiting to land (a Down Week is clearly worth it there).
+   */
+  const ABSORB = { FROM: 35, SPAN: 50, MAX_HOLD: 0.6, DECAY: 0.96, OVERLOAD_DECAY: 0.94, RECOVERY: 0.5, FULL_WEEKS: 3 };
+
+  // How many weeks of the group's own training sit in the bank (0 when empty).
+  function absorbWeeks(runners) {
+    const bank = runners.reduce((sum, a) => sum + (a.absorbBank || 0), 0);
+    if (bank <= 0) return 0;
+    const rate = runners.reduce((sum, a) => sum + (a.devRate || 0), 0);
+    return Math.round(bank / Math.max(rate, runners.length * 0.05) * 100) / 100;
+  }
+
+  function absorbRelease(athlete, planMeta, mMeta) {
+    const recovery = planMeta.downWeek || ((planMeta.hardDays || 0) === 0 && (planMeta.easyDays || 0) + (planMeta.restDays || 0) >= 5);
+    if (recovery) return ABSORB.RECOVERY;
+    if (mMeta && mMeta.taper && athlete.fatigue < 45) return 0.35;
+    if (athlete.fatigue < 35) return 0.25;
+    if (athlete.fatigue < 50) return 0.12;
+    return 0;
+  }
+
+  function weekIndex(gameState) {
+    return gameState.year * CAL.WEEKS_PER_YEAR + gameState.week;
+  }
+
+  // { active, available, weeksUntil } for one of the player's squads.
+  function downWeekStatus(gameState, gender) {
+    const t = gameState.training || {};
+    const dw = t.downWeek && t.downWeek[gender];
+    const active = !!(dw && dw.year === gameState.year && dw.week === gameState.week);
+    const last = t.lastDownWeek && t.lastDownWeek[gender];
+    const since = last != null ? weekIndex(gameState) - last : Infinity;
+    const weeksUntil = Math.max(0, DOWN_WEEK.COOLDOWN - since);
+    return { active, available: active || weeksUntil === 0, weeksUntil };
+  }
+
+  // Turn this week's Down Week on or off for one squad. On: every healthy
+  // runner drops to ~75% of their recent load (their own mileage comes back
+  // after the week). Returns { ok, reason, runners }.
+  function setDownWeek(gameState, gender, on) {
+    const t = gameState.training;
+    t.downWeek = t.downWeek || {};
+    t.mileageOverrides = t.mileageOverrides || {};
+    const st = downWeekStatus(gameState, gender);
+    const cur = t.downWeek[gender];
+    if (!on) {
+      if (st.active && cur.restore) {
+        Object.entries(cur.restore).forEach(([id, v]) => {
+          if (v === null) delete t.mileageOverrides[id]; else t.mileageOverrides[id] = v;
+        });
+      }
+      t.downWeek[gender] = null;
+      return { ok: true, runners: 0 };
+    }
+    if (st.active) return { ok: true, runners: Object.keys(cur.restore || {}).length };
+    if (!st.available) return { ok: false, reason: `Your squad needs ${st.weeksUntil} more week${st.weeksUntil === 1 ? '' : 's'} of training before another down week.` };
+    const restore = {};
+    gameState.getRoster(gameState.playerSchoolId, gender).forEach((a) => {
+      if (a.injury) return;
+      const prev = t.mileageOverrides[a.id];
+      restore[a.id] = prev === undefined ? null : prev;
+      const recent = a.chronicMileage || prev || (t.mileage && t.mileage[gender]) || D.MILEAGE.DEFAULT[gender];
+      t.mileageOverrides[a.id] = Utils.clamp(Math.round(recent * DOWN_WEEK.MILES), D.MILEAGE.MIN, D.MILEAGE.MAX);
+    });
+    t.downWeek[gender] = { year: gameState.year, week: gameState.week, restore };
+    return { ok: true, runners: Object.keys(restore).length };
+  }
+
+  // After the week runs: put each runner's own mileage back and start the cooldown.
+  function finishDownWeek(gameState, gender) {
+    const t = gameState.training;
+    const cur = t.downWeek && t.downWeek[gender];
+    if (!cur) return;
+    if (cur.year === gameState.year && cur.week === gameState.week) {
+      Object.entries(cur.restore || {}).forEach(([id, v]) => {
+        if (v === null) delete t.mileageOverrides[id]; else t.mileageOverrides[id] = v;
+      });
+      t.lastDownWeek = t.lastDownWeek || {};
+      t.lastDownWeek[gender] = weekIndex(gameState);
+    }
+    t.downWeek[gender] = null; // one week only
+  }
+
+  // Ceiling points a philosophy's sharpening edge (sharpMult − 1) is worth.
+  const SHARP_CEIL_PER_MULT = 40;
+
+  function sharpCeiling(athlete) {
+    return Math.round(45 + (athlete.fitness ?? 50) * 0.55);
+  }
+
+  // What race day actually sees: sharpening + any peak − staleness.
+  function formScore(athlete) {
+    return Utils.clamp((athlete.sharpness ?? 55) + (athlete.peakBonus || 0) - (athlete.staleness || 0) * 0.4, 0, 120);
+  }
+
+  function peakUsed(gameState, athlete) {
+    return athlete.peakSeason === gameState.year;
+  }
+
+  // The speed road (see VOLUME): race-specific work carried week to week,
+  // credited in full on fresh lower-volume legs, fading to nothing at the
+  // high-volume line (where the aerobic base takes over). Sharpens every
+  // week (applyForm) — and, held without a base, goes stale.
+  // How fresh (low-volume) the legs are for the speed road: 1 well below the
+  // high-volume line, 0 at it.
+  function qualityFreshness(athlete, chronic) {
+    const line = VOLUME.HIGH[genderKey(athlete)] + 5;
+    return Utils.clamp((line - (chronic || line)) / VOLUME.QUALITY_FRESH, 0, 1);
+  }
+
+  function qualityCredit(athlete, chronic) {
+    return Math.min(VOLUME.QUALITY_MAX_FORM, (athlete.qualityLoad || 0) * VOLUME.QUALITY_PER_STIM) *
+      qualityFreshness(athlete, chronic);
+  }
+
+  // Extra weekly staleness from sustained quality on low volume (0 on a base).
+  function qualityStale(athlete) {
+    return Math.max(0, (athlete.qualityLoad || 0) - VOLUME.QUALITY_STALE_FROM) * VOLUME.QUALITY_STALE *
+      qualityFreshness(athlete, athlete.chronicMileage);
+  }
+
+  // Would this week's miles + plan count as the season's taper?
+  function isTaperWeek(mileage, chronic, planMeta) {
+    if (planMeta && planMeta.downWeek) return false; // a down week saves the peak
+    if (planMeta && planMeta.holdPeak) return false; // a CPU round between championships (see processWeek)
+    return mileage <= (chronic || mileage) * TAPER_RATIO && (planMeta.qualityDays || 0) >= 1;
+  }
+
+  function applyForm(gameState, athlete, school, planMeta, mMeta, chronicBefore, philo) {
+    // The coach's training philosophy shapes the form model too (how fast
+    // sharp work lands, how fast it goes stale, how big the peak is).
+    const sharpMult = (philo && philo.sharpMult) || 1;
+    const staleMult = ((philo && philo.staleMult) || 1) * philoStaleRelief(philo && philo.key, planMeta);
+    const peakMult = (philo && philo.peakMult) || 1;
+    const week = gameState.week;
+    const inSeason = week <= CAL.NATIONAL_WEEK;
+    const raced = athlete.lastRaced === gameState.year * 100 + week;
+
+    // Staleness: sharp work held week after week goes flat.
+    let stale = athlete.staleness || 0;
+    stale += (planMeta.staleStim + (raced ? 0.3 : 0)) * 3 * staleMult - 3.5;
+    // The speed road's price: quality-heavy weeks on low volume, held week
+    // after week with no aerobic base under them, flatten out by November.
+    stale += qualityStale(athlete) * staleMult;
+    if ((planMeta.hardDays || 0) === 0) stale -= 5; // a true recovery week
+    if (planMeta.downWeek) stale -= DOWN_WEEK.STALE;
+    athlete.staleness = Math.round(Utils.clamp(stale, 0, 40) * 10) / 10;
+
+    // Sharpening: fast up, fast down, capped by the Base.
+    const trackQual = 1 + (school.facilities.indoorTrack - 45) / 160; // indoor track amplifies track work
+    const stim = (planMeta.sharpStim + planMeta.trackSharp * trackQual) * sharpMult + (raced ? 2.0 : 0); // racing sharpens
+    let target = mMeta.sharpTarget * 0.5 + 18 + stim * 7 + (planMeta.restDays || 0) * 3 - athlete.staleness * 0.6;
+    // A real indoor track lets track work push a little past the usual
+    // ceiling; a dirt loop holds it back (about −3 to +5).
+    const trackLift = planMeta.trackSharp > 0 ? (school.facilities.indoorTrack - 45) * 0.1 : 0;
+    // Quality on fresh legs keeps a runner race-sharp all season (the quality
+    // road — see VOLUME): up to ~+8 on the target and the ceiling.
+    const qualitySharp = qualityCredit(athlete, athlete.chronicMileage) * VOLUME.QUALITY_SHARP;
+    target += qualitySharp;
+    // A sharpening-minded staff squeezes more race sharpness out of the same
+    // Base; a strength- or volume-minded one leaves legs a little flat.
+    const philoLift = (sharpMult - 1) * SHARP_CEIL_PER_MULT;
+    target = Math.min(target, sharpCeiling(athlete) + trackLift + qualitySharp + philoLift);
+    // Race rust (Injury System Expansion): a runner rebuilding from injury
+    // can't be fully race-sharp until the Recovering window closes.
+    if (athlete.health === 'Recovering') target = Math.min(target, 72);
+    target = Utils.clamp(target, 15, 96);
+    const cur = athlete.sharpness ?? 55;
+    athlete.sharpness = Math.round(Utils.clamp(cur + (target - cur) * (target > cur ? 0.45 : 0.30), 0, 100));
+
+    // The peak fades: full for one race week, a third the next, then gone.
+    if (athlete.peakBonus > 0) {
+      if (athlete.peakFresh) {
+        athlete.peakFresh = false;
+        athlete.peakBonus = Math.round(athlete.peakBonus * 0.35);
+        athlete.sharpness = Math.max(15, athlete.sharpness - 6); // post-peak flatness
+      } else {
+        athlete.peakBonus = 0;
+      }
+    }
+
+    if (!inSeason) return;
+    // The taper spends the season's one peak.
+    if (week >= 2 && isTaperWeek(mMeta.mileage, chronicBefore, planMeta)) {
+      if (!peakUsed(gameState, athlete)) {
+        const strength = (athlete.taperCharge ?? 0) * Utils.clamp((athlete.fitness ?? 50) / 70, 0.6, 1.15);
+        // A bigger base, a bigger peak: the adapted volume carried into the
+        // taper (high-mileage rework) adds up to ~15 form points, scaled by
+        // how well the taper was earned — enough to win back the flat legs
+        // that volume cost through the regular season.
+        const base = highVolumeMiles(adaptedMiles(chronicBefore || 0, chronicBefore, athlete), athlete);
+        const baseForm = Math.min(VOLUME.PEAK_MAX_FORM, base * VOLUME.PEAK_PER_MILE) * Utils.clamp(strength, 0, 1);
+        athlete.peakBonus = Math.round((PEAK_MAX * Utils.clamp(strength, 0.15, 1.15) + baseForm) * peakMult);
+        athlete.peakFresh = true;
+        athlete.peakSeason = gameState.year;
+        athlete.peakWeek = week + 1; // it lands on next week's race
+        athlete.taperCharge = 0;
+      }
+    } else if ((planMeta.hardDays || 0) >= 1 && mMeta.mileage >= (chronicBefore || mMeta.mileage) * 0.85) {
+      // Normal training banks the taper charge (full after ~4 weeks).
+      athlete.taperCharge = Math.min(1, (athlete.taperCharge ?? 0) + 0.25);
+    } else if (planMeta.downWeek && (planMeta.hardDays || 0) >= 1) {
+      // A down week with a session in it keeps the charge building, slowly.
+      athlete.taperCharge = Math.min(1, (athlete.taperCharge ?? 0) + DOWN_WEEK.CHARGE);
+    }
+  }
+
+  // A squad's form at a glance (top 7 healthy runners) — the Squad Form card,
+  // the schedule's peak marker, and the player's weekly form log read this.
+  function squadForm(gameState, school, gender) {
+    const roster = (gender === 'W' ? school.rosterW : school.rosterM)
+      .map((id) => gameState.world.athletes[id]).filter((a) => a && !a.injury)
+      .sort((a, b) => b.currentOverall - a.currentOverall).slice(0, 7);
+    if (!roster.length) return null;
+    const avg = (f) => Math.round(roster.reduce((sum, a) => sum + f(a), 0) / roster.length * 10) / 10;
+    // The absorption numbers are small week to week — keep two decimals so
+    // the bar visibly moves as the bank fills.
+    const avg2 = (f) => Math.round(roster.reduce((sum, a) => sum + f(a), 0) / roster.length * 100) / 100;
+    const used = roster.filter((a) => a.peakSeason === gameState.year);
+    const byWeek = {};
+    used.forEach((a) => { byWeek[a.peakWeek] = (byWeek[a.peakWeek] || 0) + 1; });
+    const peakWeek = Object.keys(byWeek).sort((x, y) => byWeek[y] - byWeek[x])[0];
+    return {
+      base: avg((a) => a.fitness ?? 50),
+      sharp: avg((a) => a.sharpness ?? 55),
+      ceiling: avg(sharpCeiling),
+      stale: avg((a) => a.staleness || 0),
+      peak: avg((a) => a.peakBonus || 0),
+      form: avg(formScore),
+      charge: avg((a) => a.taperCharge ?? 0),
+      absorb: avg2((a) => a.absorbBank || 0),
+      banked: avg2((a) => a.lastBanked || 0),
+      landed: avg2((a) => a.lastAbsorbed || 0),
+      // The bank in weeks of this squad's own training: a fixed points scale
+      // read empty for a mature squad (top runners gain ~0.1 a week), however
+      // hard they were working.
+      absorbWeeks: absorbWeeks(roster),
+      fatigue: avg((a) => a.fatigue || 0),
+      peakUsed: used.length * 2 >= roster.length,
+      peakWeek: peakWeek ? Number(peakWeek) : null,
+      peaking: roster.some((a) => a.peakBonus > 0 && a.peakFresh)
+    };
+  }
+
+  /*
+   * One runner's fatigue change for the week: the squad's plan sets the
+   * session load, the runner's OWN miles add the volume load, and their
+   * resilience and the program's facilities set what they recover.
+   * processAthlete applies it and the planner previews it (projectedFatigue),
+   * so the number on screen is the number that lands.
+   */
+  function weeklyFatigueDelta(athlete, school, planMeta, mMeta, philo) {
+    // High-altitude programs (Update 5, Part 3): training at elevation is a
+    // real physiological edge — a bigger aerobic engine and stronger
+    // threshold — but the thin air taxes the body, so fatigue builds faster
+    // and recovery is a touch slower. A realistic advantage a coach must
+    // manage, never a free win.
+    const alt = (school.weather && school.weather.altitude) || 'Low';
+    const altFatigue = alt === 'High' ? 1.6 : alt === 'Medium' ? 0.6 : 0;
+    const altRecovery = alt === 'High' ? 0.7 : alt === 'Medium' ? 0.3 : 0;
+
+    // Volume adds its own load; recovery rate scales with innate resilience
+    // and the program's recovery facilities.
+    const recoveryRate = 4 + athlete.injuryResistance / 30 +
+      school.facilities.rehabCenter / 27 - altRecovery;
+    let weeklyFatigue = planMeta.fatigue + mMeta.fatigueAdd * (planMeta.loadMult ?? 1);
+    // Training philosophy shifts how much fatigue the work accumulates (only
+    // the load side — recovery is unaffected).
+    if (weeklyFatigue > 0) weeklyFatigue *= philo.fatigueMult;
+    // Signature fatigue relief (Update 13, Phase 7): the philosophy's own
+    // bread-and-butter work tires its athletes a little less.
+    if (weeklyFatigue > 0) weeklyFatigue *= philoFatigueRelief(philo.key, planMeta, mMeta.mileage, athlete);
+    if (weeklyFatigue > 0) weeklyFatigue += altFatigue;
+    if (planMeta.downWeek) { // the down week's whole point
+      weeklyFatigue -= DOWN_WEEK.SHED + Math.max(0, athlete.fatigue - DOWN_WEEK.DEEP_FROM) * DOWN_WEEK.DEEP_SHED;
+    }
+    return weeklyFatigue - recoveryRate;
+  }
+
+  // Where one of the player's runners will finish this week's fatigue on the
+  // current plan, their load setting, and their own mileage (race-day fatigue
+  // not included). The planner shows this per runner.
+  function projectedFatigue(gameState, athlete) {
+    const f = athlete.fatigue || 0;
+    if (athlete.injury) return Utils.clamp(f - 12, 0, 100);
+    const school = gameState.world.schools[gameState.playerSchoolId];
+    const coach = gameState.getCoach(school.coachId);
+    const gender = athlete.gender === 'W' ? 'W' : 'M';
+    const plan = gameState.training[gender] || defaultPlan();
+    const override = gameState.training.overrides && gameState.training.overrides[athlete.id];
+    const meta = override ? planMetaFor(plan, override) : planMetaFor(plan);
+    if (downWeekStatus(gameState, gender).active) meta.downWeek = true;
+    const miles = mileageFor(gameState, school, gender, athlete, coach);
+    const mMeta = mileageMeta(miles, athlete.chronicMileage, athlete);
+    let after = Math.round(Utils.clamp(f + weeklyFatigueDelta(athlete, school, meta, mMeta, philosophyEffect(coach)), 0, 100));
+    // Running past the durable limit grinds on top (see processAthlete).
+    athlete.fatigue = after;
+    const overBy = miles - safeMileage(athlete);
+    athlete.fatigue = f;
+    if (overBy > 6) after = Utils.clamp(after + Math.min(6, overBy * 0.15), 0, 100);
+    return Math.round(after);
+  }
+
+  /* ================================================================ *
    * Weekly processing
    * ================================================================ */
   function processAthlete(gameState, athlete, coach, school, planMeta, mMeta, rng, isPlayerSchool, culture, philo) {
@@ -858,10 +1739,20 @@
         5.5 - athlete.injuryResistance / 40 - school.facilities.rehabCenter / 120, 2, 6);
       athlete.fitness = Utils.clamp(athlete.fitness - fitnessSlide, 0, 100);
       athlete.sharpness = Utils.clamp((athlete.sharpness ?? 55) - 4, 0, 100);
+      athlete.peakBonus = 0; // a peak doesn't survive a layoff
+      athlete.absorbBank = (athlete.absorbBank || 0) * 0.85; // unabsorbed work fades in a layoff
       athlete.confidence = Utils.clamp((athlete.confidence ?? 60) - 1.3, 10, 99);
       const weeksOut = (athlete.injury.totalWeeks || 2) - athlete.injury.weeksRemaining;
       athlete.morale = Utils.clamp(athlete.morale - (weeksOut >= 3 ? 2 : 1), 0, 100);
       athlete.chronicMileage = Math.round((athlete.chronicMileage || 60) * 0.7); // detraining
+      athlete.chronicIntensity = Math.round((athlete.chronicIntensity ?? 30) * 0.7 * 10) / 10;
+      // Ratings fade too (Update 25): ~2 overall per week out, banked for a
+      // fast comeback (see detrain / weeklyComeback).
+      const ovrBefore = athlete.currentOverall;
+      detrain(athlete);
+      athlete.recalculateOverall();
+      const drop = athlete.currentOverall - ovrBefore;
+      athlete.seasonDev = (athlete.seasonDev || 0) + drop;
       if (athlete.injury.weeksRemaining <= 0) {
         // A recently-healed runner is fragile: a reinjury window where the
         // body is still adapting back to full load (longer for the injury
@@ -873,37 +1764,23 @@
         athlete.injury = null;
         athlete.health = 'Recovering';
         if (isPlayerSchool) {
-          gameState.logNews(`${athlete.fullName} returns to training after injury — expect ~${athlete.recentInjuryWeeks} week${athlete.recentInjuryWeeks > 1 ? 's' : ''} of rebuilding before full race form.`);
+          const lost = Math.round(injuryDeficitOverall(athlete));
+          gameState.logNews(`${athlete.fullName} returns to training after injury — expect ~${athlete.recentInjuryWeeks} week${athlete.recentInjuryWeeks > 1 ? 's' : ''} of rebuilding before full race form${lost > 0 ? `, and about ${lost} overall to win back (it returns much faster than it was built)` : ''}.`);
         }
       }
-      athlete.lastDelta = 0;
+      athlete.lastDelta = drop;
       return;
     }
 
     const before = athlete.currentOverall;
+    // Load-spike check against the load carried BEFORE this week.
+    const spike = loadSpike(mMeta.mileage, athlete.chronicMileage, planMeta.intensity || 0, athlete.chronicIntensity);
+    athlete.loadSpike = spike.mult;
+    const chronicBefore = athlete.chronicMileage || mMeta.mileage;
 
-    // High-altitude programs (Update 5, Part 3): training at elevation is a
-    // real physiological edge — a bigger aerobic engine and stronger
-    // threshold — but the thin air taxes the body, so fatigue builds faster
-    // and recovery is a touch slower. A realistic advantage a coach must
-    // manage, never a free win.
+    // Fatigue & fitness: the squad's plan plus this runner's own miles.
     const alt = (school.weather && school.weather.altitude) || 'Low';
-    const altFatigue = alt === 'High' ? 1.6 : alt === 'Medium' ? 0.6 : 0;
-    const altRecovery = alt === 'High' ? 0.7 : alt === 'Medium' ? 0.3 : 0;
-
-    // Fatigue & fitness. Volume adds its own load; recovery rate scales
-    // with innate resilience and the program's recovery facilities.
-    const recoveryRate = 4 + athlete.injuryResistance / 30 +
-      school.facilities.rehabCenter / 27 - altRecovery;
-    let weeklyFatigue = planMeta.fatigue + mMeta.fatigueAdd * (planMeta.loadMult ?? 1);
-    // Training philosophy shifts how much fatigue the work accumulates (only
-    // the load side — recovery is unaffected).
-    if (weeklyFatigue > 0) weeklyFatigue *= philo.fatigueMult;
-    // Signature fatigue relief (Update 13, Phase 7): the philosophy's own
-    // bread-and-butter work tires its athletes a little less.
-    if (weeklyFatigue > 0) weeklyFatigue *= philoFatigueRelief(philo.key, planMeta, mMeta.mileage);
-    if (weeklyFatigue > 0) weeklyFatigue += altFatigue;
-    athlete.fatigue = Math.round(Utils.clamp(athlete.fatigue + weeklyFatigue - recoveryRate, 0, 100));
+    athlete.fatigue = Math.round(Utils.clamp(athlete.fatigue + weeklyFatigueDelta(athlete, school, planMeta, mMeta, philo), 0, 100));
 
     // Altitude's aerobic payoff: a small, steady boost to the stamina and
     // threshold engines (the systems that adapt to thin air).
@@ -914,7 +1791,16 @@
     }
     // Training effectiveness: a modern training center makes every week count.
     const fitnessMult = (0.85 + school.facilities.trainingCenter / 300) * mMeta.fitnessMult;
-    athlete.fitness = Math.round(Utils.clamp(athlete.fitness + planMeta.fitness * fitnessMult - 1.8, 0, 100));
+    // The philosophy's Base edge is applied on its own, by chance in
+    // proportion to its size: Base is a whole number, and folding a small
+    // edge into the rounding either lost it completely or doubled it.
+    const baseBuild = planMeta.fitness * fitnessMult;
+    let philoBase = baseBuild * ((philo.baseMult ?? 1) - 1);
+    if (philoBase) {
+      const whole = Math.trunc(philoBase);
+      philoBase = whole + (rng.bool(Math.abs(philoBase - whole)) ? Math.sign(philoBase) : 0);
+    }
+    athlete.fitness = Math.round(Utils.clamp(athlete.fitness + baseBuild - 1.8 + philoBase, 0, 100));
 
     // Race sharpness (Part 6 + Update 3): drifts toward what this volume
     // allows. Speed work sharpens; tapering off a real base sharpens fastest;
@@ -923,26 +1809,31 @@
     // Indoor track (facilities overhaul): a real indoor facility makes every
     // speed session and race rehearsal count for more — all-weather, banked,
     // fast. A dirt loop in the rain blunts the same work.
-    const trackQual = 1 + (school.facilities.indoorTrack - 45) / 160; // ~0.75–1.34
-    let sharpTarget = mMeta.sharpTarget + (planMeta.speedDays || 0) * 2.5 * trackQual
-      + (planMeta.restDays || 0) * 3 + (planMeta.racesimDays || 0) * 6 * trackQual;
-    sharpTarget = Utils.clamp(sharpTarget, 15, 96);
-    // Race rust (Injury System Expansion): a runner rebuilding from injury
-    // can't be fully race-sharp until the Recovering window closes.
-    if (athlete.health === 'Recovering') sharpTarget = Math.min(sharpTarget, 72);
-    athlete.sharpness = Math.round(Utils.clamp(
-      (athlete.sharpness ?? 55) + (sharpTarget - (athlete.sharpness ?? 55)) * 0.30, 0, 100));
+    applyForm(gameState, athlete, school, planMeta, mMeta, chronicBefore, philo);
 
     // Chronic load: the rolling base that makes tapers work — and fade.
-    athlete.chronicMileage = Math.round((athlete.chronicMileage || mMeta.mileage) * 0.7 + mMeta.mileage * 0.3);
+    // A down week is a planned dip: it dents the rolling load less, so the
+    // week after doesn't read as a load spike.
+    const keep = planMeta.downWeek ? 0.85 : 0.7;
+    athlete.chronicMileage = Math.round((athlete.chronicMileage || mMeta.mileage) * keep + mMeta.mileage * (1 - keep));
+    // The season's aerobic base (high-mileage rework): adapted high-volume
+    // miles banked through Nationals pay off again over the summer.
+    if (gameState.week <= CAL.NATIONAL_WEEK && mMeta.highVolume > 0) {
+      athlete.seasonBase = Math.round(((athlete.seasonBase || 0) + mMeta.highVolume) * 10) / 10;
+    }
+    athlete.chronicIntensity = Math.round(((athlete.chronicIntensity ?? (planMeta.intensity || 0)) * 0.7 +
+      (planMeta.intensity || 0) * 0.3) * 10) / 10;
+    // Race-specific quality carried week to week (the quality road to a peak).
+    athlete.qualityLoad = Math.round(((athlete.qualityLoad ?? 0) * 0.75 +
+      ((planMeta.sharpStim || 0) + (planMeta.trackSharp || 0)) * 0.25) * 100) / 100;
 
     // Workload history (Update 6, Phase 2): a week counts as "high load" when
     // the runner is carrying real fatigue, stacking hard days, or pushing past
     // their durable mileage limit. Consecutive high-load weeks compound injury
     // risk; a genuinely easy/taper week lets the body recover the counter.
     const hardDayCount = planMeta.hardDays || 0;
-    const highLoadWeek = athlete.fatigue >= 70 || hardDayCount >= 5 ||
-      (mMeta.mileage - safeMileage(athlete)) > 4;
+    const highLoadWeek = !planMeta.downWeek && (athlete.fatigue >= 70 || hardDayCount >= 5 ||
+      (mMeta.mileage - safeMileage(athlete)) > 4);
     if (highLoadWeek) athlete.highLoadWeeks = Math.min(24, (athlete.highLoadWeeks || 0) + 1);
     else athlete.highLoadWeeks = Math.max(0, (athlete.highLoadWeeks || 0) - 2);
 
@@ -992,9 +1883,12 @@
 
     // Hills adaptation: builds with hill work, slowly fades without it.
     if (planMeta.hillsDays > 0) {
-      athlete.hillAdaptation = Utils.clamp((athlete.hillAdaptation || 40) + 1.2 * planMeta.hillsDays, 0, 95);
+      athlete.hillAdaptation = Utils.clamp((athlete.hillAdaptation || 40) + 1.2 * planMeta.hillsDays * (philo.hillMult ?? 1) * (tend(athlete, 'hills') ? 1.5 : 1), 0, 95);
     } else {
-      athlete.hillAdaptation = Math.max(30, (athlete.hillAdaptation || 40) - 0.3);
+      // ...back down to the runner's natural hill strength, never below it.
+      const hillBase = naturalLevel(athlete, 'hills', 36, 12, 12, 70);
+      const h = athlete.hillAdaptation || 40;
+      if (h > hillBase) athlete.hillAdaptation = Math.max(hillBase, h - 0.3);
     }
 
     // Development — chemistry lifts everyone; strong captains mentor freshmen;
@@ -1008,9 +1902,15 @@
     athlete.devExecAvg = (athlete.devExecAvg == null) ? execWk : (athlete.devExecAvg * 0.9 + execWk * 0.1);
 
     let dev = devPoints(athlete, coach, school, planMeta, rng) * mMeta.devMult;
+    // Difficulty: CPU athlete development (the player's own roster is never scaled).
+    if (!isPlayerSchool) dev *= cpuDevMult(gameState);
     if (culture) {
       dev *= 0.88 + culture.chemistry / 450; // 0.88–1.10
-      if (athlete.classYear === 'Freshman' && culture.captainLeadership >= 75) dev *= 1.10;
+      // Strong captains bring the young runners along: underclassmen develop
+      // faster under a real leader (up to +10% for freshmen, +6% sophomores).
+      const lead = Math.max(0, (culture.captainLeadership || 0) - 65) / 30; // 0 at 65, 1 at 95
+      if (athlete.classYear === 'Freshman') dev *= 1 + Math.min(1, lead) * 0.10;
+      else if (athlete.classYear === 'Sophomore') dev *= 1 + Math.min(1, lead) * 0.06;
     }
     dev *= 0.94 + (school.teamMorale ?? 65) / 1100; // ~0.96–1.03 by team morale
     dev *= philo.devMult; // the coach's training philosophy, executed to skill
@@ -1039,9 +1939,27 @@
     // week lets athletes ABSORB banked hard work — converting accumulated
     // load into development — while body and mind recharge.
     const recoveryWeek = planMeta.hardDays === 0 && (planMeta.easyDays || 0) >= 4;
+    if (planMeta.downWeek) dev *= DOWN_WEEK.DEV; // a lighter week builds a little less
+    // The absorption bank: tired bodies bank part of the week's gains;
+    // recovery cashes them in (replaces the old flat recovery-week bonus).
+    let banked = 0;
+    // The runner's gross weekly gain (before banking), smoothed — the yardstick
+    // the Squad Form bar measures the bank against ("weeks of training waiting").
+    athlete.devRate = Math.round(((athlete.devRate ?? Math.max(0, dev)) * 0.75 + Math.max(0, dev) * 0.25) * 1000) / 1000;
+    if (dev > 0) {
+      const hold = Utils.clamp((athlete.fatigue - ABSORB.FROM) / ABSORB.SPAN, 0, ABSORB.MAX_HOLD);
+      banked = dev * hold;
+      athlete.absorbBank = (athlete.absorbBank || 0) + banked;
+      dev -= banked;
+    }
+    const release = (athlete.absorbBank || 0) * absorbRelease(athlete, planMeta, mMeta);
+    dev += release;
+    athlete.absorbBank = (athlete.absorbBank || 0) - release;
+    athlete.absorbBank *= ABSORB.DECAY * (loadWeeksNow >= 4 ? ABSORB.OVERLOAD_DECAY : 1);
+    athlete.absorbBank = Math.round(athlete.absorbBank * 1000) / 1000;
+    athlete.lastAbsorbed = Math.round(release * 100) / 100;
+    athlete.lastBanked = Math.round(banked * 100) / 100;
     if (recoveryWeek) {
-      const banked = Math.min(4, loadWeeksNow);
-      dev += banked * 0.4;                                          // the absorbed workload pays out
       athlete.morale = Utils.clamp(athlete.morale + 2, 0, 100);     // mental recovery
       if (athlete.health !== 'Injured') {
         athlete.confidence = Utils.clamp((athlete.confidence ?? 60) + 1, 10, 99);
@@ -1082,6 +2000,18 @@
       // Natural aptitude + slow-threshold realism (Update 21): bias growth
       // toward the athlete's gift and hold lactate threshold to a slow climb.
       weights = biasWeightsForAthlete(weights, athlete);
+      // Athlete Career "do my own thing": the chosen focus areas develop
+      // about twice as fast as the plan would have them.
+      if (planMeta.focusWeights) {
+        const tot = Object.values(weights).reduce((t, v) => t + v, 0) || 1;
+        const ftot = Object.values(planMeta.focusWeights).reduce((t, v) => t + v, 0) || 1;
+        const mixed = Object.assign({}, weights);
+        Object.keys(planMeta.focusWeights).forEach((k) => {
+          const share = planMeta.focusWeights[k] / ftot;
+          mixed[k] = (mixed[k] || 0) * (1 + 1.2 * share) + tot * 0.06 * share;
+        });
+        weights = mixed;
+      }
       // Indoor track (facilities overhaul): speed work on a real indoor
       // facility develops Speed noticeably faster than a cinder loop.
       if ((planMeta.speedDays || 0) > 0 && weights.speed) {
@@ -1105,6 +2035,9 @@
       athlete.injuryResistance += 1;
     }
 
+    // The comeback (Update 25): banked injury losses return fast.
+    weeklyComeback(athlete, planMeta, rng);
+
     athlete.recalculateOverall();
     athlete.lastDelta = athlete.currentOverall - before;
     athlete.seasonDev = (athlete.seasonDev || 0) + athlete.lastDelta;
@@ -1115,7 +2048,7 @@
 
     // Injury roll (philosophy adjusts overtraining risk — Norwegian/
     // strength-endurance staffs manage load better).
-    const injury = rollInjury(athlete, school, planMeta, mMeta, rng, philo.injuryMult);
+    const injury = rollInjury(athlete, school, planMeta, mMeta, rng, philo.injuryMult, settingMult(gameState, 'injuryRate'), spike.mult);
     if (injury) {
       athlete.injury = injury;
       athlete.health = 'Injured';
@@ -1135,6 +2068,14 @@
       athlete.injuryResistance = Utils.clamp(athlete.injuryResistance - irHit, 10, 99);
       if (isPlayerSchool) {
         gameState.logNews(`Injury: ${athlete.fullName} — ${injury.type}, out ~${injury.totalWeeks} week${injury.totalWeeks > 1 ? 's' : ''}.`);
+        const Events = window.XCD.engine.Events;
+        if (Events) Events.emit(gameState, 'athlete:injured', { athleteId: athlete.id, name: athlete.fullName, weeks: injury.totalWeeks, injury: injury.type });
+      } else if (injury.totalWeeks >= 2 && gameState.week <= CAL.NATIONAL_WEEK) {
+        // Around the league: injuries hit every program, and the ones that
+        // matter to the player — a ranked runner, a ranked team's front
+        // runner, a conference rival's best — make the news.
+        const note = notableInjury(gameState, athlete, school);
+        if (note) gameState.logNews(`🩹 ${school.name}: ${athlete.fullName} (${note}) — ${injury.type}, out ~${injury.totalWeeks} weeks.`);
       }
       // Permanent career ledger + long-term toll of repeated major injuries.
       recordCareerInjury(gameState, athlete, injury, isPlayerSchool);
@@ -1150,6 +2091,8 @@
     if (culture && athlete.morale < 62) {
       if (culture.asstMotivation >= 75) moraleShift += 1;
       else if (culture.asstMotivation <= 35 && rng.bool(0.5)) moraleShift -= 1;
+      // A strong captain picks teammates up when they're down.
+      if (culture.captainLeadership >= 75 && rng.bool(culture.captainLeadership >= 85 ? 0.8 : 0.5)) moraleShift += 1;
     }
     athlete.morale = Utils.clamp(athlete.morale + moraleShift, 0, 100);
 
@@ -1159,12 +2102,43 @@
     // injuries and stagnation strain it. Team relationship follows squad
     // chemistry. Drift is gentle so a bond is built (or lost) over a season,
     // not a single week.
+    //
+    // Coach relationship is personal, so it differs between teammates:
+    // each athlete has their own rapport with this head coach (a new coach
+    // means a fresh start), racing in the Top 7 builds trust while sitting
+    // behind it erodes it (most of all when benched behind weaker runners),
+    // and the week-to-week moments of a season (a talk that lands, a
+    // decision that stings) swing it, more often for the better under a
+    // coach who communicates well.
+    const Followers = window.XCD.engine.Followers;
+    if (coach) Followers.syncBond(athlete, coach);
+    let playing = 0;
+    if (culture && culture.lineup) {
+      if (culture.lineup.has(athlete.id)) playing = 5;
+      else if (!athlete.injury && athlete.currentOverall > 45) {
+        playing = athlete.currentOverall > (culture.lineupFloor || 0) + 2 ? -12 : -5;
+      }
+    }
+    const rapport = coach ? (athlete.coachRapport ?? Followers.rapport(athlete, coach)) : 0;
     const coachTarget = Utils.clamp(
       (coach ? (coach.culture * 0.35 + (coach.relationships ?? 55) * 0.35) : 35) + 22 +
+      rapport + playing +
       (athlete.lastDelta >= 2 ? 6 : athlete.lastDelta <= 0 ? -3 : 0) +
-      (athlete.health === 'Injured' ? -8 : 0), 10, 95);
-    athlete.coachRelationship = Utils.clamp(
-      (athlete.coachRelationship ?? 60) + (coachTarget - (athlete.coachRelationship ?? 60)) * 0.10, 10, 99);
+      (athlete.health === 'Injured' ? -8 : 0) +
+      (athlete.fatigue > 80 ? -4 : 0) +
+      ((athlete.morale ?? 70) - 65) * 0.12 +
+      // Athlete Career (Phase 5): your buy-in, grades, conduct and talks.
+      (athlete.isPlayerAthlete && window.XCD.engine.AthleteCoach ? window.XCD.engine.AthleteCoach.targetBonus(gameState, athlete) : 0), 10, 95);
+    let coachRel = (athlete.coachRelationship ?? 60) + (coachTarget - (athlete.coachRelationship ?? 60)) * 0.10;
+    if (coach) {
+      const key = `${athlete.id}|${coach.id}|${gameState.year}|${gameState.week}`;
+      if (Followers.noise(key + '|moment') < 0.18) {
+        const pGood = Utils.clamp(0.5 + ((coach.relationships ?? 55) - 55) / 120 + rapport / 60, 0.2, 0.85);
+        const size = 2 + Math.floor(Followers.noise(key + '|size') * 5); // 2..6
+        coachRel += Followers.noise(key + '|sign') < pGood ? size : -size;
+      }
+    }
+    athlete.coachRelationship = Utils.clamp(coachRel, 10, 99);
     const teamTarget = Utils.clamp((culture && culture.chemistry ? culture.chemistry : 55) + 6, 10, 95);
     athlete.teamRelationship = Utils.clamp(
       (athlete.teamRelationship ?? 60) + (teamTarget - (athlete.teamRelationship ?? 60)) * 0.08, 10, 99);
@@ -1174,7 +2148,8 @@
     // gentle reversion toward a fitness-anchored baseline keeps belief
     // dynamic without letting it drift permanently to the floor or ceiling.
     if (athlete.health !== 'Injured') {
-      const confTarget = Utils.clamp(52 + (athlete.fitness - 50) * 0.35 - (athlete.fatigue > 78 ? 10 : 0), 20, 90);
+      const selfBelief = naturalLevel(athlete, 'belief', 52, 13, 22, 82);
+      const confTarget = Utils.clamp(selfBelief + (athlete.fitness - 50) * 0.35 - (athlete.fatigue > 78 ? 10 : 0), 15, 92);
       athlete.confidence = Utils.clamp(
         (athlete.confidence ?? 60) + (confTarget - (athlete.confidence ?? 60)) * 0.06, 10, 99);
     }
@@ -1211,16 +2186,25 @@
         .sort((a, b) => b.leadership - a.leadership)
         .slice(0, 2);
     }
+    // Athlete Career: a runner voted captain leads their team.
+    const AT = window.XCD.engine.AthleteTeam;
+    const athleteMode = AT && gameState.isAthlete && gameState.isAthlete();
+    if (athleteMode && AT.isCaptain(gameState)) {
+      const me = gameState.world.athletes[gameState.playerAthleteId];
+      if (me && me.schoolId === school.id && me.gender === gender) captains = [me].concat(captains.filter((c) => c.id !== me.id)).slice(0, 2);
+    }
     const captainLeadership = captains.length
       ? Math.round(Utils.average(captains.map((a) => a.leadership)))
       : 45;
 
+    // Strong captains carry real weight in the locker room.
     const chemistry = Math.round(Utils.clamp(
-      Utils.average(roster.map((a) => a.morale)) * 0.40 +
+      Utils.average(roster.map((a) => a.morale)) * 0.35 +
       Utils.average(roster.map((a) => a.workEthic ?? 60)) * 0.20 +
-      captainLeadership * 0.25 +
+      captainLeadership * 0.30 +
       (coach ? coach.culture : 50) * 0.15 +
-      (asst ? (asst.culture - 55) * 0.06 : 0), // the assistant's locker-room touch
+      (asst ? (asst.culture - 55) * 0.06 : 0) + // the assistant's locker-room touch
+      (athleteMode ? AT.chemistryNudge(gameState, school, gender) : 0), // the runner's team bond
       0, 100));
     return { chemistry, captainLeadership, ...asstFx };
   }
@@ -1245,23 +2229,44 @@
         const roster = gender === 'M' ? school.rosterM : school.rosterW;
         // CPU squad monitoring (Update X): the staff reads the room's fatigue
         // before writing the week — a tired squad earns a recovery week.
-        let avgFatigue = 0;
+        let avgFatigue = 0, avgStale = 0;
+        let peak = null;
         if (!playerPlans && roster.length) {
-          let sum = 0, n = 0;
+          let sum = 0, st = 0, n = 0;
           roster.forEach((id) => {
             const a = gameState.world.athletes[id];
-            if (a && !a.injury) { sum += a.fatigue; n++; }
+            if (a && !a.injury) { sum += a.fatigue; st += a.staleness || 0; n++; }
           });
           avgFatigue = n ? sum / n : 0;
+          avgStale = n ? st / n : 0;
+          if (gameState.week <= CAL.NATIONAL_WEEK) peak = cpuPeakPlan(gameState, school, gender, coach);
         }
         const plan = playerPlans
           ? (gameState.training[gender] || defaultPlan())
-          : aiPlan(gameState, coach, avgFatigue);
+          : aiPlan(gameState, coach, avgFatigue, { peak, avgStale });
         const baseMeta = planMetaFor(plan);
         // Periodization fit (Update 6): does this week's plan match the phase?
         baseMeta.phaseFit = !!(phase.fit && phase.fit(baseMeta));
+        if (playerPlans && downWeekStatus(gameState, gender).active) baseMeta.downWeek = true;
+        // A CPU staff's championship rounds are a race-week trim, not the
+        // taper: the peak comes from the planned taper week alone. The rounds
+        // run the plan's raw number while the squad's chronic volume was built
+        // toward each runner's ideal, so the cut read as a taper and spent the
+        // peak a round early (Conference instead of the Nationals target).
+        if (!playerPlans && gameState.week >= CAL.CONFERENCE_WEEK && gameState.week <= CAL.NATIONAL_WEEK &&
+            !(peak && gameState.week === peak.taperWeek)) baseMeta.holdPeak = true;
         const culture = squadCulture(gameState, school, gender, coach);
         school.chemistry[gender] = culture.chemistry;
+        // In season, who's racing: the coach's Top 7 earns the bond, the rest
+        // of the depth chart feels the cold shoulder (see the relationship drift).
+        if (gameState.week >= CAL.REGULAR_SEASON_START && gameState.week <= CAL.NATIONAL_WEEK && roster.length) {
+          const squad = window.XCD.engine.Races.topSeven(gameState, school, gender);
+          culture.lineup = new Set(squad.map((a) => a.id));
+          culture.lineupFloor = squad.length ? Math.min(...squad.map((a) => a.currentOverall)) : 0;
+        }
+        // Captain leadership rides into race day (see Races.simulateRace).
+        school.captainLeadership = school.captainLeadership || {};
+        school.captainLeadership[gender] = culture.captainLeadership;
 
         roster.forEach((id) => {
           const athlete = gameState.world.athletes[id];
@@ -1269,19 +2274,39 @@
           let meta = baseMeta;
           if (playerPlans) {
             const override = gameState.training.overrides[id];
-            if (override) { meta = planMetaFor(plan, override); meta.phaseFit = baseMeta.phaseFit; }
-          } else if ((athlete.fatigue > 74 && craft >= 50) || athlete.fatigue > 86) {
+            if (override) { meta = planMetaFor(plan, override); meta.phaseFit = baseMeta.phaseFit; meta.downWeek = baseMeta.downWeek; }
+          } else if ((athlete.fatigue > 74 && craft >= 50) || athlete.fatigue > 86 ||
+              (athlete.health === 'Recovering' && craft >= 45)) {
             // AI staffs rest struggling athletes (Update 6, Section 5; buffed
             // in Update X): a runner deep in the red gets a reduced-load week.
             // Competent staffs react early; even poor ones finally notice a
-            // runner who is completely cooked.
+            // runner who is completely cooked. Competent staffs also ease a
+            // runner back from injury on a reduced load (Update 25).
             meta = planMetaFor(plan, 'reduced');
             meta.phaseFit = baseMeta.phaseFit;
+            meta.holdPeak = baseMeta.holdPeak;
           }
-          const miles = mileageFor(gameState, school, gender, athlete, coach);
-          const mMeta = mileageMeta(miles, athlete.chronicMileage);
+          let miles = mileageFor(gameState, school, gender, athlete, coach);
+          // Athlete Career: the player's runner shapes their own week (time
+          // budget, follow / push / ease / own plan). See athleteweek.js.
+          if (id === gameState.playerAthleteId && window.XCD.engine.AthleteWeek) {
+            const o = window.XCD.engine.AthleteWeek.trainingMods(gameState, athlete, meta, miles, normalizePlan(plan));
+            meta = o.meta; miles = o.miles;
+          }
+          const mMeta = mileageMeta(miles, athlete.chronicMileage, athlete);
           processAthlete(gameState, athlete, coach, school, meta, mMeta, rng, isPlayer, culture, philo);
         });
+        if (playerPlans) finishDownWeek(gameState, gender);
+        // The player's weekly form log feeds the Squad Form chart.
+        if (isPlayer && gameState.week <= CAL.NATIONAL_WEEK) {
+          if (!school.formLog || school.formLog.year !== gameState.year) school.formLog = { year: gameState.year, M: [], W: [] };
+          const f = squadForm(gameState, school, gender);
+          if (f) {
+            const log = school.formLog[gender];
+            const row = { w: gameState.week, base: f.base, sharp: f.sharp, form: f.form, stale: f.stale, peak: f.peak };
+            if (log.length && log[log.length - 1].w === gameState.week) log[log.length - 1] = row; else log.push(row);
+          }
+        }
       });
     }
   }
@@ -1296,6 +2321,11 @@
    * burnout, confidence, consistency, and hidden dev profiles all matter —
    * and regression is genuinely possible.
    */
+  // Summer dividend of the season's adapted high-volume base: up to +30%.
+  function summerBaseMult(athlete) {
+    return 1 + Utils.clamp((athlete.seasonBase || 0) / VOLUME.SUMMER_FULL, 0, 1) * VOLUME.SUMMER_MAX;
+  }
+
   function offseasonDevelopment(gameState, rng) {
     const improvers = [];
     // Offseason Progression Report (spec Part 2, Section 11): every returning
@@ -1318,14 +2348,30 @@
           const snapshot = isPlayerSchool
             ? REPORT_ATTRS.reduce((s, k) => { s[k] = a[k]; return s; }, {})
             : null;
+          // Whatever an injury took and the season didn't give back returns
+          // over the summer (Update 25).
+          if (a.injuryDeficit) restoreDeficit(a, injuryDeficitPoints(a));
+          // The summer absorbs what the season banked: half lands, the rest is gone.
+          if (a.absorbBank) { a.devProgress = (a.devProgress || 0) + a.absorbBank * 0.5; a.absorbBank = 0; }
 
-          const gap = a.potential - a.currentOverall;
-          let pts = Utils.clamp(gap * 0.16, 0, 4.2) * OFFSEASON_DEV_RATE; // headroom drives growth (Update 21: realism dial)
-          if (gap < 5) pts *= 0.3;                          // the plateau near the ceiling
+          // Attribute points, not overall: ~5.5 points across the five
+          // physical ratings move the overall by 1, so a +4/+5 summer is a
+          // ~22-28 point haul — only possible for a grinder with real headroom.
+          // The SAME core as the season (Development Rework): headroom to the
+          // ceiling the program and the development curve have opened this
+          // year, through the same growth curve — a raw talent's huge gap
+          // keeps paying out, the last few points crawl.
+          const ceil = effectiveCeiling(a, devEnvQuality(a, coach, school));
+          const open = openCeiling(a, ceil);
+          const gap = open - a.currentOverall;
+          let pts = gapGrowth(gap) * foundationBoost(a.currentOverall) * OFFSEASON_GAP_POINTS * OFFSEASON_DEV_RATE;
+          if (gap <= 0) pts = 0;                            // nothing open this summer
           // Work Ethic is the LARGEST factor (Section 11): summer is
-          // unsupervised, so the grinders separate themselves.
-          pts *= 0.42 + a.workEthic / 105;
-          if (a.workEthic >= 88) pts *= 1.12;               // elite grinders (90+) make the biggest summer leaps (Update 5, Part 7)
+          // unsupervised, so the grinders separate themselves. The curve is
+          // steep — a 90 work ethic gains ~2.5x what a 60 does, ~5x a 40.
+          const we = Utils.clamp(a.workEthic ?? 60, 0, 100) / 100;
+          pts *= 0.10 + Math.pow(we, 2.5) * 2;
+          if (a.workEthic >= 88) pts *= 1.15;               // elite grinders (90+) make the biggest summer leaps (Update 5, Part 7)
           pts *= 0.70 + coachSkill / 180;                   // the program's summer plan
           pts *= devProfileMult(a);                         // late bloomers pop here
           pts *= philo.devMult;                             // the coach's philosophy
@@ -1335,8 +2381,17 @@
           else if (a.morale > 78) pts *= 1.1;
           if ((a.seasonInjuryWeeks || 0) >= 4) pts *= Math.max(0.35, 1 - a.seasonInjuryWeeks * 0.07);
           pts *= careerInjuryDevMult(a);                    // repeated major injuries shrink the upside
+          pts *= summerBaseMult(a);                         // a big, healthy season base pays off again
           if (a.fatigue > 70) pts *= 0.65;                  // burnout eats the summer
           pts *= 0.7 + rng.next() * 0.6;
+          if (!isPlayerSchool) pts *= cpuDevMult(gameState); // CPU base rate + difficulty
+          // Athlete Career: the runner's spring running share shapes the summer.
+          if (id === gameState.playerAthleteId && window.XCD.engine.AthleteWeek) pts *= window.XCD.engine.AthleteWeek.summerMult(gameState, a);
+          // One summer can't remake a runner: ~30 points is a +5/+6 ceiling,
+          // so stacked late-bloomer multipliers never produce a +15 jump —
+          // except a raw talent with a huge gap, whose summer cap stretches
+          // (up to ~45 points, about +8) while the gap lasts.
+          pts = Math.min(pts, OFFSEASON_MAX_POINTS + Math.min(15, Math.max(0, gap - 25) * 0.5));
 
           // Regression: age, injuries, apathy, and burnout take ratings back.
           let loss = 0;
@@ -1352,11 +2407,11 @@
             attrs.reduce((o, k) => { o[k] = (philo.attrMult && philo.attrMult[k]) || 1; return o; }, {}), a);
           const attrWeight = (k) => bias[k] || 0.0001;
           const gain = Math.round(pts);
-          const cap = Math.min(97, a.potential + 8);
+          const cap = devRatingCap(open);
           for (let i = 0; i < gain; i++) {
-            const open = attrs.filter((k) => a[k] < cap);
-            if (!open.length) break;
-            const k = rng.weightedChoice(open, attrWeight);
+            const roomy = attrs.filter((k) => a[k] < cap);
+            if (!roomy.length) break;
+            const k = rng.weightedChoice(roomy, attrWeight);
             a[k] += 1;
           }
           for (let i = 0; i < loss; i++) {
@@ -1371,7 +2426,9 @@
           // rebuilds mental toughness (Update 21) — so a runner who took some
           // knocks can grow back a little tougher heading into the next year.
           if (a.consistency < 92 && rng.bool(0.10 + a.workEthic / 400)) a.consistency += 1;
-          if ((a.careerStats.races || 0) > 0 && a.raceIQ < 90 && rng.bool(0.30)) a.raceIQ += 1;
+          // Film study and time trials: everyone learns a little each summer,
+          // runners with real races to study learn more.
+          if (a.learnRaceCraft) a.learnRaceCraft((a.careerStats.races || 0) > 0 ? 1.4 : 0.6);
           if ((a.seasonRaces || 0) >= 3 && a.mentalToughness < 88 && (a.seasonInjuryWeeks || 0) < 5 && rng.bool(0.35)) {
             a.mentalToughness = Utils.clamp((a.mentalToughness ?? 60) + 1, 10, 99);
           }
@@ -1385,7 +2442,9 @@
               classYear: a.classYear, workEthic: a.workEthic,
               incoming: (a.yearsOnCampus || 1) <= 1, // signee who just enrolled
               before, after: a.currentOverall,
-              attrs: REPORT_ATTRS.map((k) => ({ key: k, from: snapshot[k], to: a[k] }))
+              // Ratings are stored fractionally (race-day swings move
+              // consistency by tenths) but always shown as whole numbers.
+              attrs: REPORT_ATTRS.map((k) => ({ key: k, from: Math.round(snapshot[k]), to: Math.round(a[k]) }))
                 .filter((r) => r.from !== r.to)
             });
           }
@@ -1399,6 +2458,11 @@
           a.morale = Utils.clamp(a.morale + 4, 0, 100);
           a.fitness = Utils.clamp(a.fitness - 8, 0, 100);
           a.sharpness = Utils.clamp((a.sharpness ?? 55) * 0.8 + 8, 0, 100);
+          // A new season: staleness gone, a fresh peak to earn (Update 25).
+          a.staleness = 0;
+          a.taperCharge = 0;
+          a.peakBonus = 0;
+          a.peakFresh = false;
 
           if (school.id === gameState.playerSchoolId && delta !== 0) {
             improvers.push({ a, delta });
@@ -1424,11 +2488,48 @@
     gameState.offseasonReport = { year: gameState.year, entries: report };
   }
 
+  /*
+   * Ideal mileage (Update 23): the most volume a runner's body can absorb
+   * right now — their durable limit, less a small cushion because fatigue
+   * and fitness move that limit week to week — trimmed for the season's
+   * phase: a championship taper (conference through nationals) and lighter
+   * offseason maintenance. Every runner gets their own number.
+   */
+  function idealMileage(gameState, athlete) {
+    let m = safeMileage(athlete) - 3;
+    const week = gameState.week;
+    if (week >= CAL.OFFSEASON_START) m *= 0.8;
+    // Championship weeks get a race-week trim only — the season's one taper
+    // is the coach's call, through the Championship Taper preset (Update 25).
+    else if (week >= CAL.CONFERENCE_WEEK && week <= CAL.NATIONAL_WEEK) m *= 0.88;
+    m = Math.min(m, rampLimit(athlete));
+    // Ideal Mileage never spends the peak by accident.
+    if (week <= CAL.NATIONAL_WEEK) m = Math.max(m, (athlete.chronicMileage || m) * TAPER_RATIO + 3); // build gradually — no load spikes (Update 25)
+    return Utils.clamp(Math.round(m), D.MILEAGE.MIN, D.MILEAGE.MAX);
+  }
+
+  // Set every runner (one squad, or both when gender is null) on the
+  // player's roster to their ideal mileage. Returns how many were set.
+  function applyIdealMileage(gameState, gender = null) {
+    const t = gameState.training;
+    t.mileageOverrides = t.mileageOverrides || {};
+    let n = 0;
+    (gender ? [gender] : ['M', 'W']).forEach((g) => {
+      gameState.getRoster(gameState.playerSchoolId, g).forEach((a) => {
+        const v = idealMileage(gameState, a);
+        if (t.mileage && v === t.mileage[g]) delete t.mileageOverrides[a.id];
+        else t.mileageOverrides[a.id] = v;
+        n++;
+      });
+    });
+    return n;
+  }
+
   // Race readiness (used by the race engine, shown in the UI): fitness,
   // freshness, and race sharpness in one number.
   function readiness(athlete) {
     return Math.round(Utils.clamp(
-      athlete.fitness * 0.50 + (100 - athlete.fatigue) * 0.30 + (athlete.sharpness ?? 55) * 0.20,
+      athlete.fitness * 0.50 + (100 - athlete.fatigue) * 0.30 + Math.min(100, formScore(athlete)) * 0.20,
       0, 100));
   }
 
@@ -1443,17 +2544,46 @@
     aiMileage,
     mileageFor,
     mileageMeta,
+    adaptedMiles,
+    summerBaseMult,
+    qualityCredit,
+    qualityStale,
+    VOLUME,
+    projectedFatigue,
     safeMileage,
+    idealMileage,
+    applyIdealMileage,
     planMetaFor,
     readiness,
     squadCulture,
     devProfileMult,
+    growthOutlook,
+    foundationBoost,
+    DEV_CURVES,
     careerInjuryDevMult,
     majorInjuryCount,
     recordCareerInjury,
     MAJOR_INJURY_WEEKS,
+    loadSpike,
+    rampLimit,
+    gapGrowth,
+    formScore,
+    sharpCeiling,
+    squadForm,
+    isTaperWeek,
+    DOWN_WEEK,
+    ABSORB,
+    downWeekStatus,
+    setDownWeek,
+    peakUsed,
+    TAPER_RATIO,
+    injuryDeficitOverall,
     philosophyEffect,
     coachCraft,
-    MEET_WEEKS
+    cpuPeakPlan,
+    seasonStyle,
+    MEET_WEEKS,
+    CPU_DEV_BASE,
+    cpuDevMult
   };
 })();

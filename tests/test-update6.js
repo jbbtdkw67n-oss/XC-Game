@@ -105,8 +105,11 @@ async function run() {
       if (elite.filter((d) => window.XCD.data.WORKOUTS[d].hard).length <= 1) eliteTapers++;
     }
     // Elite staffs rehearse championships late in the regular season.
-    g.week = CAL.MEET_WEEKS[CAL.MEET_WEEKS.length - 2] - 1;
-    const eliteSharp = TE.aiPlan(g, mk(85, 85, 'elite-x'));
+    // (Real Schedules: an off week for the coach's own program.)
+    g.week = CAL.CONFERENCE_WEEK - 4;
+    const MC = window.XCD.engine.MeetCalendar;
+    const off = Object.values(g.world.schools).find((s) => !MC.schoolRacesWeek(g, s.id, g.week));
+    const eliteSharp = TE.aiPlan(g, Object.assign(mk(85, 85, 'elite-x'), { schoolId: off && off.id }));
     g.week = wk;
     return { poorHammers, eliteTapers, eliteUsesSim: eliteSharp.includes('racesim') };
   });
@@ -150,10 +153,13 @@ async function run() {
     const g = window.XCD.ui.state.game;
     return g.getCoach(g.getPlayerSchool().assistantId).fullName;
   });
-  await page.click('#btn-manage-staff');
+  await page.click('#btn-manage-staff'); // opens the Staff tab (the staff market)
   await page.waitForSelector('[data-hire]');
+  await page.click('[data-staff-src="applicant"]');
   const candCount = await page.$$eval('[data-hire]', (els) => els.length);
-  await page.click('[data-hire="0"]');
+  await page.click('[data-hire]');           // an applicant: they applied, so it is a yes
+  await page.waitForSelector('#btn-confirm-hire');
+  await page.click('#btn-confirm-hire');
   await page.waitForTimeout(150);
   const staff = await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
@@ -161,7 +167,7 @@ async function run() {
     return { name: a.fullName, mentor: a.mentorName, role: a.role };
   });
   console.log('staff:', candCount, asstBefore, '→', JSON.stringify(staff));
-  ok(candCount === 3, 'expected 3 assistant candidates');
+  ok(candCount >= 2 && candCount <= 3, 'expected the weekly applicants (a free agent on the shortlist is listed with the free agents): ' + candCount);
   ok(staff.name !== asstBefore, 'hire must replace the incumbent');
   ok(staff.mentor && staff.role === 'Assistant', 'hired assistant must be linked to the head coach');
 
@@ -204,11 +210,15 @@ async function run() {
       school: g.getPlayerSchool().name,
       schools: Object.keys(g.world.schools).length,
       athletes: Object.keys(g.world.athletes).length,
+      // The offseason job market keeps open head chairs vacant until the
+      // rollover carousel (so the player can apply for them).
+      vacantChairs: Object.values(g.world.schools).filter((s) => !(s.coachId && g.world.coaches[s.coachId])).map((s) => s.id),
       canRetire: window.XCD.engine.Careers.canRetire(g)
     };
   });
   ok(pre.canRetire, 'retirement must be available in the offseason');
   await page.click('[data-nav="school"]');
+  await page.click('[data-stab="overview"]'); // the hire above left My Program on its Staff tab
   await page.waitForSelector('#btn-retire-coach');
   await page.click('#btn-retire-coach');
   await page.waitForSelector('#btn-retire-confirm');
@@ -265,7 +275,7 @@ async function run() {
       registryHasPlayer: (g.history.coachRegistry || []).some((r) => r.isPlayer),
       schools: Object.keys(g.world.schools).length,
       athletes: Object.keys(g.world.athletes).length,
-      chairs: Object.values(g.world.schools).every((s) => s.coachId && g.world.coaches[s.coachId]),
+      vacantChairs: Object.values(g.world.schools).filter((s) => !(s.coachId && g.world.coaches[s.coachId])).map((s) => s.id),
       asstChairs: Object.values(g.world.schools).every((s) => s.assistantId && g.world.coaches[s.assistantId])
     };
   });
@@ -276,7 +286,9 @@ async function run() {
   ok(post.lineage.includes(pre.coach), 'lineage must remember the retired coach');
   ok(post.registryHasPlayer, 'retired player coach missing from the registry');
   ok(post.schools === pre.schools && post.athletes === pre.athletes, 'the world must not reset');
-  ok(post.chairs && post.asstChairs, 'every chair must stay filled through succession');
+  // Succession may not open any new vacancy (the open market's chairs stay
+  // open until the rollover carousel fills them).
+  ok(post.vacantChairs.every((id) => pre.vacantChairs.includes(id)) && post.asstChairs, 'succession must not leave a new chair empty');
 
   // ---- 8) Continuity + coaching trees: six more seasons ----
   const longRun = await page.evaluate(() => {

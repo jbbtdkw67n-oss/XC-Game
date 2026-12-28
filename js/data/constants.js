@@ -32,6 +32,50 @@
   };
 
   /*
+   * Elite parity (Version 15.16): a Division I program at 85+ prestige is
+   * treated as a power-conference program whatever league it plays in —
+   * the same budget, NIL, travel money, school size, portal pull and
+   * big-stage recruiting appeal, and the same volatile Hot Seat. Northern
+   * Arizona in the Big Sky competes on the same footing as Oregon. Below 85
+   * the conference tier applies as before.
+   */
+  D.ELITE_PARITY_PRESTIGE = 85;
+  D.effectiveTier = function (school) {
+    if (!school) return 3;
+    const tier = school.conferenceTier || (D.CONFERENCES[school.conference] || { tier: 3 }).tier;
+    if ((school.division || 'DI') === 'DI' && (school.prestige || 0) >= D.ELITE_PARITY_PRESTIGE) return 1;
+    return tier;
+  };
+
+  /*
+   * Prestige floors and ceilings (Prestige Tiers update).
+   *   - Blue bloods: the sport's true powers never fall below
+   *     BLUE_BLOOD_PRESTIGE_FLOOR. A bad era still costs them standing, but
+   *     they stay near the top of the sport.
+   *   - Division ceilings: Division II and Division III programs can't climb
+   *     past their division's cap, so the divisions stay apart. Division I
+   *     has no ceiling below the normal 99.
+   * Every write to school.prestige goes through D.clampPrestige.
+   */
+  D.BLUE_BLOOD_PRESTIGE_FLOOR = 85;
+  D.BLUE_BLOOD_PROGRAMS = [
+    'Northern Arizona', 'BYU', 'Oklahoma State', 'Stanford', 'Oregon',
+    'Arkansas', 'Colorado', 'Wisconsin'
+  ];
+  D.DIVISION_PRESTIGE_CAP = { DI: 99, DII: 85, DIII: 75 };
+  D.prestigeBounds = function (school) {
+    const division = (school && school.division) || 'DI';
+    const max = D.DIVISION_PRESTIGE_CAP[division] || 99;
+    const floor = division === 'DI' && school && D.BLUE_BLOOD_PROGRAMS.includes(school.name)
+      ? D.BLUE_BLOOD_PRESTIGE_FLOOR : 5;
+    return [Math.min(floor, max), max];
+  };
+  D.clampPrestige = function (school, value) {
+    const [lo, hi] = D.prestigeBounds(school);
+    return Math.max(lo, Math.min(hi, Math.round(value)));
+  };
+
+  /*
    * Real-world program heritage (Update 4, Part 8). Historically successful
    * cross country programs start with elevated prestige AND a `heritage`
    * value that gives resilience: a blue blood must have several poor seasons
@@ -243,7 +287,9 @@
     'DePauw': 76, 'Wabash': 72, 'Hope': 66, 'North Central (IL)': 60,
     'UW-La Crosse': 58, 'RPI': 88, 'WPI': 86, 'Dickinson': 82, 'Gettysburg': 80,
     'Franklin & Marshall': 82, 'Vassar': 90, 'Skidmore': 80, 'Union': 82,
-    'Macalester': 88, 'Grand Valley': 60
+    'Macalester': 88, 'Grand Valley': 60,
+    'Wartburg': 68, 'Luther': 72, 'Coe': 72, 'Central (IA)': 66, 'Loras': 62,
+    'Simpson': 62, 'Nebraska Wesleyan': 64, 'Buena Vista': 56, 'Dubuque': 54
   };
 
   D.CLASS_YEARS = ['Freshman', 'Sophomore', 'Junior', 'Senior', 'Graduate'];
@@ -310,63 +356,89 @@
   ];
 
   /*
-   * Training Philosophy (Update 4, Part 2). A permanent identity chosen at
-   * coach creation — it can NEVER change. It is separate from the coach's four
+   * Training Philosophy (Update 4, Part 2). An identity chosen at coach
+   * creation; the player can switch it later from My Program. It is separate from the coach's four
    * ratings: its effectiveness scales with the coach's Training attribute
    * (higher Training = better execution), but it is never "upgraded" directly.
    *
-   * Effects are deliberately balanced trade-offs so every philosophy is
-   * viable and none is objectively best. Effects feed the training engine:
+   * Every philosophy is a real trade-off: each one is clearly the best at
+   * something and pays for it somewhere else, and none is best overall.
+   * Effects feed the training engine:
    *   attrMult   — multipliers on which core ratings a week develops
+   *                (below 1 = that rating develops slower)
    *   devMult    — flat development-rate multiplier
    *   fatigueMult— weekly fatigue accumulation multiplier
    *   injuryMult — overtraining/injury-risk multiplier
-   *   durability — tiny bonus chance to build Injury Resistance
+   *   baseMult   — how fast Base builds (the sharpening ceiling)
+   *   sharpMult  — how fast Sharpening builds, and how high it can go
+   *   staleMult  — how fast hard work goes stale
+   *   peakMult   — size of the season's one taper peak
+   *   hillMult   — how fast hill strength builds from hill sessions
+   *   durability — bonus chance to build Injury Resistance
    * The magnitude of every bonus/penalty scales with Training via
-   * Training.philosophyEffect(coach).
+   * Training.philosophyEffect(coach). Each philosophy also has a signature
+   * comfort zone in the engine (philoFatigueRelief / philoStaleRelief).
+   *
+   * Balance (measured, one season + what it leaves behind, identical squads
+   * on identical plans): on a textbook week every philosophy lands within
+   * about a second or two per 8K of the others; each is 1.5-5 seconds better
+   * than the field on the training it is built around; and no philosophy is better
+   * than another on every style. Speed squads are quickest in September and
+   * October and give it back in November; High Mileage is the mirror image.
+   * `pros` / `cons` are the player-facing strengths and weaknesses shown
+   * wherever a philosophy is picked or displayed — keep them in sync with
+   * `effects` (and the signature relief in the training engine).
+   * (The old "Threshold Focus" was folded into the Norwegian Method; saves
+   * that carry it are moved across on load.)
    */
   D.TRAINING_PHILOSOPHIES = [
     {
       key: 'norwegian', label: 'Norwegian Method', icon: '🇳🇴',
-      short: 'Threshold-driven, controlled, low-risk.',
-      desc: 'Double-threshold work and tight pace control. Threshold sessions land harder, aerobic development gets a bump, and disciplined intensity reduces overtraining risk.',
-      effects: { attrMult: { lactateThreshold: 1.22, vo2Max: 1.06, stamina: 1.05 }, devMult: 1.04, fatigueMult: 0.94, injuryMult: 0.86 }
+      short: 'Controlled threshold work, healthy legs.',
+      desc: 'Double-threshold work and tight pace control. Threshold sessions land harder and disciplined intensity keeps runners healthy — but the legs rarely touch race speed.',
+      pros: ['Lactate Threshold develops 25% faster (Stamina +5%)', 'Lowest injury risk of any philosophy (−14%)', 'Less weekly fatigue (−4%); double-threshold & tempo weeks recover easier'],
+      cons: ['Speed develops 15% slower — runners can get out-kicked', 'Controlled paces leave legs a little blunt: Sharpening builds 5% slower and tops out lower', 'Needs threshold-heavy plans (doubles, tempos) to earn its fatigue relief'],
+      effects: { attrMult: { lactateThreshold: 1.25, stamina: 1.05, speed: 0.85 }, devMult: 1.0, fatigueMult: 0.96, injuryMult: 0.86, sharpMult: 0.95 }
     },
     {
       key: 'high-mileage', label: 'High Mileage', icon: '🛣️',
-      short: 'Relentless aerobic volume.',
-      desc: 'Big weeks build enormous engines. Easy runs and long runs pay off more and endurance soars — at the cost of extra fatigue.',
-      effects: { attrMult: { stamina: 1.28, vo2Max: 1.08 }, devMult: 1.03, fatigueMult: 1.14, injuryMult: 1.06 }
+      short: 'A huge aerobic base and the biggest November peak.',
+      desc: 'Big weeks build enormous engines. The base is deeper and the taper peak is bigger than anyone else\'s — at the cost of flat legs through the regular season and more injuries.',
+      pros: ['Biggest Stamina boost in the game (+30%), VO2 Max +8%', 'Base builds 18% faster and the taper peak is 13% bigger — built for championships', 'Big weeks (82+ mpw men, 68+ women) cost less fatigue than for anyone else; overall development +3%'],
+      cons: ['Flat legs all regular season: Sharpening builds 10% slower and tops out lower', 'Higher injury risk (+5%)', 'Speed develops 15% slower'],
+      effects: { attrMult: { stamina: 1.3, vo2Max: 1.08, speed: 0.85 }, devMult: 1.03, fatigueMult: 1.0, injuryMult: 1.05, baseMult: 1.18, sharpMult: 0.9, peakMult: 1.13 }
     },
     {
       key: 'polarized', label: 'Polarized Training', icon: '🎿',
       short: 'Easy days easy, hard days hard.',
-      desc: 'Most running truly easy, the rest genuinely hard. Easy days become more productive, hard workouts more impactful, and fatigue is well managed.',
-      effects: { attrMult: { vo2Max: 1.16, stamina: 1.12, lactateThreshold: 1.08 }, devMult: 1.05, fatigueMult: 0.9, injuryMult: 0.95 }
-    },
-    {
-      key: 'threshold', label: 'Threshold Focus', icon: '⏱️',
-      short: 'Tempo and lactate threshold.',
-      desc: 'Tempo work is the centerpiece. Lactate threshold develops noticeably faster and race-pace strength comes early.',
-      effects: { attrMult: { lactateThreshold: 1.3, runningEconomy: 1.08 }, devMult: 1.02, fatigueMult: 1.0, injuryMult: 0.96 }
+      desc: 'Most running truly easy, the rest genuinely hard. Fresh legs and big VO2 engines — as long as the easy days stay easy. It skips the middle zone, and the hard days carry real risk.',
+      pros: ['Biggest VO2 Max boost in the game (+20%), Stamina +5%', 'Best fatigue control (−5% weekly, more with 4+ easy days)', 'With 5+ easy or rest days in the week, hard work goes stale 10% slower'],
+      cons: ['Skips the middle: Lactate Threshold develops 18% slower', 'Hard days hit harder: injury risk +6%', 'Cram in quality (3 or fewer easy days) and the squad goes stale 25% faster'],
+      effects: { attrMult: { vo2Max: 1.2, stamina: 1.05, lactateThreshold: 0.82 }, devMult: 1.0, fatigueMult: 0.95, injuryMult: 1.06 }
     },
     {
       key: 'speed', label: 'Speed Development', icon: '⚡',
-      short: 'Sharp legs and a finishing kick.',
-      desc: 'Interval and speed sessions cut deeper. Raw speed, economy, and the finishing kick sharpen faster — endurance builds a touch slower.',
-      effects: { attrMult: { speed: 1.32, runningEconomy: 1.12, vo2Max: 1.06, stamina: 0.95 }, devMult: 1.02, fatigueMult: 1.02, injuryMult: 1.0 }
+      short: 'Race-sharp early, with a kick to finish.',
+      desc: 'Interval and speed sessions cut deeper. Raw speed, economy, and race sharpness come fast — the quickest squad in September and October — on a thinner base that gives some of it back in November.',
+      pros: ['Biggest Speed boost in the game (+32%), Running Economy +12% — best finishing kicks', 'Sharpening builds 14% faster and tops out higher — the fastest squad of the regular season', 'Interval & speed weeks recover faster; overall development +3%'],
+      cons: ['Stamina develops 12% slower', 'Thin base: Base builds 6% slower and the taper peak is 5% smaller — fades in November', 'Slightly higher injury risk (+3%)'],
+      effects: { attrMult: { speed: 1.32, runningEconomy: 1.12, stamina: 0.88 }, devMult: 1.03, fatigueMult: 1.0, injuryMult: 1.03, sharpMult: 1.14, peakMult: 0.95, baseMult: 0.94 }
     },
     {
       key: 'strength-endurance', label: 'Strength Endurance', icon: '⛰️',
-      short: 'Hills, strength, late-race power.',
-      desc: 'Hill work and strength sessions matter more. Late-race strength and durability improve, so your runners are still moving up when others fade.',
-      effects: { attrMult: { runningEconomy: 1.18, stamina: 1.12, speed: 1.06 }, devMult: 1.02, fatigueMult: 1.0, injuryMult: 0.9, durability: 1.6 }
+      short: 'Hills, durability, late-race power.',
+      desc: 'Hill work and strength sessions matter more. Runners get more economical, more durable, and stronger on hard courses — heavy legs take longer to sharpen.',
+      pros: ['Running Economy +20%, Stamina +10%', 'Injury risk −12%, and runners build Injury Resistance over a career', 'Hill strength builds 50% faster (gains time on hilly courses); Base +5%; hill and long-run weeks cost less fatigue'],
+      cons: ['VO2 Max develops 5% slower', 'Heavy legs: Sharpening builds 4% slower and tops out lower', 'Its edge is durability over a career — the smallest payoff in any single season'],
+      effects: { attrMult: { runningEconomy: 1.2, stamina: 1.1, vo2Max: 0.95 }, devMult: 1.0, fatigueMult: 1.0, injuryMult: 0.88, baseMult: 1.05, sharpMult: 0.96, hillMult: 1.5, durability: 1.6 }
     },
     {
       key: 'balanced', label: 'Balanced', icon: '⚖️',
-      short: 'A little of everything, no weaknesses.',
-      desc: 'Small, steady improvements across every workout type. No glaring strengths, but no weaknesses either — supremely dependable.',
-      effects: { attrMult: { vo2Max: 1.06, stamina: 1.06, lactateThreshold: 1.06, runningEconomy: 1.06, speed: 1.06 }, devMult: 1.05, fatigueMult: 0.97, injuryMult: 0.97 }
+      short: 'Steady everywhere, special nowhere.',
+      desc: 'Small, steady improvements across every workout type. Nothing develops slowly and nothing goes badly wrong — but nothing is ever the best in the field either.',
+      pros: ['No blind spots: no rating develops slower', 'Slightly faster overall development (+2%)', 'Slightly less fatigue and injury risk (−2% each)'],
+      cons: ['No rating develops faster — specialists out-develop it in their focus area', 'Never hits the highest peak: the taper peak is 6% smaller', 'No signature: the weakest fatigue relief, and no form edge at any point in the season'],
+      effects: { attrMult: {}, devMult: 1.02, fatigueMult: 0.98, injuryMult: 0.98, peakMult: 0.94 }
     }
   ];
 
@@ -380,33 +452,66 @@
    * changed after creation (on the My Program screen). It shapes how a coach's
    * athletes behave in a race — pack discipline, energy conservation, surging,
    * and the finish. Every option is a genuine trade-off; none dominates.
-   * The race engine reads these `tactic` weights per runner.
+   * The race engine reads these `tactic` weights per runner:
+   *   packBias     — how tightly runners tuck into the pack around them
+   *   reserveBonus — extra (or less) energy in the tank at the gun
+   *   surge        — how often runners throw in a mid-race surge
+   *   kick         — strength of the finishing kick
+   *   earlyPace    — pace off the line (below 1 = out hard, above 1 = held back)
+   *   lateGrind    — time won back through the final third
+   *   evenness     — steadier day-to-day form
+   *   drift        — mid-race pace drift (below 1 = holds pace better)
+   *   costMult     — energy cost of every stretch (below 1 = cheaper running)
+   *   teamPack     — the team's five run as one group early and mid-race
+   * `pros` / `cons` spell those weights out for the player (keep them in sync).
+   *
+   * Balance (measured head to head: every team in a 24-team DI field takes a
+   * turn running each strategy on the identical field and course): on fresh
+   * legs at 8K all five land within ~0.05 of the same average team place.
+   * What differs is WHERE each one wins. Aggressive gives title contenders
+   * the best shot and wins the most individual races, but is the worst choice
+   * for a tired squad or a 10K. Conservative is among the best for a tired
+   * squad and at 10K, but the worst for a fresh contender chasing a win. Even
+   * Pace swings least; Pack Running holds its best runner back and pulls the
+   * rest along. (Conservative used to tuck into the pack around it, so its
+   * slow start left runners stuck in slower traffic all race: it finished
+   * ~4s behind at 7K and rarely made it back.)
    */
   D.RACE_PHILOSOPHIES = [
     {
       key: 'sit-and-kick', label: 'Sit &amp; Kick', icon: '🏹',
       desc: 'Stay tucked in the pack, conserve energy, and unleash a decisive kick over the final stretch.',
-      tactic: { packBias: 0.18, reserveBonus: 0.10, surge: 0.6, kick: 1.35, earlyPace: 0.99 }
+      pros: ['Strongest finishing kick in the game (+22%)', 'Banks 5% extra energy by sitting in the pack', 'The kick lifts your 4th and 5th runners most — places stolen late'],
+      cons: ['Surges 40% less often — gives up time mid-race to front-runners', 'Only as good as your Speed and Economy; slow kickers gain little', 'Tucked in tight: your runners run the pack\'s race, not their own'],
+      tactic: { packBias: 0.18, reserveBonus: 0.05, surge: 0.6, kick: 1.22, earlyPace: 1.0 }
     },
     {
       key: 'aggressive', label: 'Aggressive Front Running', icon: '🔥',
-      desc: 'Push the pace from the gun and try to break the field early. High reward, higher fade risk.',
-      tactic: { packBias: -0.16, reserveBonus: -0.06, surge: 1.7, kick: 0.85, earlyPace: 0.975 }
+      desc: 'Push the pace from the gun and try to break the field early. The fastest times and the biggest blow-ups.',
+      pros: ['Hardest early pace and 60% more surges — the fastest raw times of any strategy', 'Your front-runners win the most individual races, and a fresh contender has its best shot at the team title', 'Best when your runners have strong Stamina and Threshold to hold the pace'],
+      cons: ['Weakest finishing kick (−18%)', 'Most late fades and DNFs — the worst strategy for a tired squad or a 10K', 'Biggest swings from race to race'],
+      tactic: { packBias: -0.16, reserveBonus: 0.03, surge: 1.6, kick: 0.82, earlyPace: 0.986 }
     },
     {
       key: 'conservative', label: 'Conservative', icon: '🧊',
       desc: 'Avoid early burnout and grind steadily through the field in the second half.',
-      tactic: { packBias: 0.08, reserveBonus: 0.12, surge: 0.75, kick: 1.05, earlyPace: 1.012, lateGrind: 1.18 }
+      pros: ['Most energy saved of any strategy (+12%) and the fewest late fades — one of the best strategies for a tired or low-Stamina squad', 'Runs its own steady race instead of getting stuck in slower traffic, then spends the saved energy in the final third to move up', 'Strongest at the longer championship distances (10K); modest kick boost (+5%)'],
+      cons: ['Starts slower: a couple of seconds down at 2K, so expect to see your runners well back early in the broadcast', 'Fewer mid-race surges (−25%)', 'The worst pick for a fresh title contender — bolder front-runners get away and you win fewer races outright'],
+      tactic: { packBias: 0, reserveBonus: 0.12, surge: 0.75, kick: 1.05, earlyPace: 1.008, lateGrind: 1.28 }
     },
     {
       key: 'even', label: 'Even Pace', icon: '📏',
       desc: 'Run metronomic, evenly-paced efforts. Fewer highs and lows, very consistent finishes.',
-      tactic: { packBias: 0.02, reserveBonus: 0.05, surge: 0.55, kick: 1.0, earlyPace: 1.0, evenness: 1.0 }
+      pros: ['Steadiest day-to-day form of any strategy (swings −28%)', 'Metronomic pacing: 15% less mid-race drift and slightly cheaper running', 'Small energy saving (+5%) and the fewest DNFs'],
+      cons: ['Fewest surges of any strategy (−45%)', 'No extra kick', 'Lowest ceiling — rarely produces a breakout upset'],
+      tactic: { packBias: 0.02, reserveBonus: 0.05, surge: 0.55, kick: 1.0, earlyPace: 1.0, evenness: 1.0, drift: 0.85, costMult: 0.98 }
     },
     {
       key: 'pack', label: 'Pack Running', icon: '🐺',
-      desc: 'Teammates run together as long as possible for stronger, more consistent team scoring.',
-      tactic: { packBias: 0.22, reserveBonus: 0.06, surge: 0.7, kick: 1.08, earlyPace: 1.0, teamPack: 1.0 }
+      desc: 'Your top five run together through the early and middle miles for a tighter, steadier team score.',
+      pros: ['Runs as one group: a tighter 1-5 spread and steadier team scores (swings −18%)', 'Shared work makes the running 7% cheaper, and your 4th and 5th are pulled along', 'Modest kick boost (+10%)'],
+      cons: ['Your best runner is held back to the group — several seconds slower and the fewest individual wins', 'Fewer surges (−30%)', 'The back of the group pays extra energy to hang on'],
+      tactic: { packBias: 0.22, reserveBonus: 0.04, surge: 0.7, kick: 1.10, earlyPace: 1.0, teamPack: 0.7, costMult: 0.93 }
     }
   ];
 
@@ -495,8 +600,29 @@
     { key: 'altitude-seeker', label: 'Believes in altitude training' },
     { key: 'family-first', label: 'Parents heavily influence the decision' },
     { key: 'spotlight', label: 'Wants big-conference atmosphere' },
-    { key: 'underdog', label: 'Likes the idea of building something new' }
+    { key: 'underdog', label: 'Likes the idea of building something new' },
+    // Version 15.16: three more reasons a kid picks a school.
+    // A staff that will still be there in four years: a long-tenured head
+    // coach with a safe seat, never a staff that just turned over.
+    { key: 'stability', label: 'Wants a stable coaching staff' },
+    // A believer in one way of training. The recruit's style is stored on
+    // `philosophyPref` and named once the motivation is revealed.
+    { key: 'philosophy-fit', label: 'Believes in a specific training philosophy' },
+    // Wants to go where runners become All-Americans and national champions
+    // (the school's rolling `pipeline` score, see Prestige.yearlyUpdate).
+    { key: 'pro-pipeline', label: 'Wants a program that produces All-Americans' }
   ];
+
+  // A motivation's label for one recruit: the philosophy believer names
+  // their philosophy.
+  D.motivationLabel = function (key, rec) {
+    const m = D.MOTIVATIONS.find((x) => x.key === key);
+    if (key === 'philosophy-fit' && rec && rec.philosophyPref) {
+      const p = (D.TRAINING_PHILOSOPHIES || []).find((x) => x.key === rec.philosophyPref);
+      if (p) return `Believes in ${p.label} training`;
+    }
+    return m ? m.label : key;
+  };
 
   D.RECRUIT_SOURCES = ['HS', 'JUCO', 'International'];
 
@@ -570,20 +696,27 @@
   // Easy Run fatigue eased (Update 13, Phase 7): easy running is genuine
   // recovery, so its net fatigue is a touch lower (−4) — fresher legs across a
   // training block without touching the hard-day balance.
+  // Form trade-offs (Update 25, Stage 3): every session also feeds the
+  // season-form model —
+  //   base  = Base built (slow to build, slow to fade; sets the ceiling)
+  //   sharp = Sharpening stimulus (fast to build, fast to fade)
+  //   stale = staleness it piles on (intensity held too long goes flat)
+  //   stack = sessions per week before stacking penalties (threshold work
+  //           stacks deeper than intervals)
   D.WORKOUTS = {
-    rest:      { label: 'Rest Day',          short: 'Rest',  fatigue: -13, injury: 0.0, hard: false, attrs: {}, isRest: true },
-    easy:      { label: 'Easy Run',          short: 'Easy',  fatigue: -4, injury: 0.4, hard: false, attrs: { stamina: 0.5 } },
-    long:      { label: 'Long Run',          short: 'Long',  fatigue: 10, injury: 1.1, hard: true,  attrs: { stamina: 3.0, vo2Max: 1.0 } },
-    tempo:     { label: 'Tempo',             short: 'Tempo', fatigue: 9,  injury: 1.0, hard: true,  attrs: { lactateThreshold: 3.0, stamina: 1.0 } },
+    rest:      { label: 'Rest Day',          short: 'Rest',  fatigue: -13, injury: 0.0, hard: false, attrs: {}, isRest: true, base: 0, sharp: 0, stale: 0 },
+    easy:      { label: 'Easy Run',          short: 'Easy',  fatigue: -4, injury: 0.4, hard: false, attrs: { stamina: 0.5 }, base: 0, sharp: 0, stale: 0 },
+    long:      { label: 'Long Run',          short: 'Long',  fatigue: 10, injury: 1.1, hard: true,  attrs: { stamina: 3.0, vo2Max: 1.0 }, base: 0.9, sharp: 0, stale: 0, stack: 1 },
+    tempo:     { label: 'Tempo',             short: 'Tempo', fatigue: 9,  injury: 1.0, hard: true,  attrs: { lactateThreshold: 3.0, stamina: 1.0 }, base: 0.8, sharp: 0.3, stale: 0.1, stack: 3 },
     // Double Threshold (Update 13, Phase 7): two threshold sessions in a day —
     // roughly twice the physiological benefit of one Tempo, fatigue on par
     // with an Interval session, and a higher injury risk when overused. An
     // advanced tool that should complement, not replace, single tempo work.
-    double:    { label: 'Double Threshold', short: '2×Thr', fatigue: 12, injury: 1.25, hard: true, attrs: { lactateThreshold: 6.0, stamina: 2.0 } },
-    hills:     { label: 'Hills',             short: 'Hills', fatigue: 11, injury: 1.4, hard: true,  attrs: { vo2Max: 2.0, speed: 2.0, runningEconomy: 2.0 } },
-    intervals: { label: 'Intervals',         short: 'Int',   fatigue: 12, injury: 1.3, hard: true,  attrs: { vo2Max: 3.0, speed: 1.0 } },
-    speed:     { label: 'Speed Development', short: 'Spd',   fatigue: 8,  injury: 1.2, hard: true,  attrs: { speed: 3.0, runningEconomy: 2.0 } },
-    racesim:   { label: 'Championship Simulation', short: 'Sim', fatigue: 13, injury: 1.5, hard: true, attrs: { vo2Max: 1.5, lactateThreshold: 1.5, stamina: 0.5 } }
+    double:    { label: 'Double Threshold', short: '2×Thr', fatigue: 12, injury: 1.25, hard: true, attrs: { lactateThreshold: 6.0, stamina: 2.0 }, base: 1.3, sharp: 0.3, stale: 0.2, stack: 1 },
+    hills:     { label: 'Hills',             short: 'Hills', fatigue: 11, injury: 1.4, hard: true,  attrs: { vo2Max: 2.0, speed: 2.0, runningEconomy: 2.0 }, base: 0.6, sharp: 0.6, stale: 0.3, stack: 2 },
+    intervals: { label: 'Intervals',         short: 'Int',   fatigue: 12, injury: 1.3, hard: true,  attrs: { vo2Max: 3.0, speed: 1.0 }, base: 0.35, sharp: 2.0, stale: 1.0, stack: 2, track: true },
+    speed:     { label: 'Speed Development', short: 'Spd',   fatigue: 8,  injury: 1.2, hard: true,  attrs: { speed: 3.0, runningEconomy: 2.0 }, base: 0.15, sharp: 1.6, stale: 0.6, stack: 2, track: true },
+    racesim:   { label: 'Championship Simulation', short: 'Sim', fatigue: 13, injury: 1.5, hard: true, attrs: { vo2Max: 1.5, lactateThreshold: 1.5, stamina: 0.5 }, base: 0.5, sharp: 2.6, stale: 0.8, stack: 1, track: true }
   };
 
   D.DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -616,7 +749,7 @@
       ideal: 'Sharpen while shedding load: at most 2 hard days, speed or a race simulation, mostly easy running.',
       fit: (m) => m.hardDays >= 1 && m.hardDays <= 2 && (m.speedDays > 0 || m.racesimDays > 0) },
     { key: 'championship', label: 'Championship Phase', icon: '🏆', upTo: 15,
-      ideal: 'The taper: one hard touch at most, rest days banked, everything else easy.',
+      ideal: 'Peak once: the week BEFORE your target meet, run the Championship Taper miles with one quality session. You get one peak per season.',
       fit: (m) => m.hardDays <= 1 && (m.restDays > 0 || m.easyDays >= 4) },
     // Postseason recovery (Update 13, Phase 7): the week immediately after
     // Nationals is a mandatory complete recovery week — skip it and
@@ -661,20 +794,24 @@
     { type: 'late',   weight: 20 },  // slow start, junior/senior leap
     { type: 'bust',   weight: 11 }   // never quite gets there
   ];
+  // Phenom (the 'legend' curve): every generational talent carries it, and a
+  // very rare ordinary runner does too — about 1 in 700 recruits or
+  // generated athletes (a few per class across the whole country).
+  D.PHENOM_RATE = 0.0015;
 
   /*
-   * Development curve (visible profile stat). An athlete's hidden devProfile
-   * shapes WHEN their career growth arrives; this maps it to a player-facing
-   * label. "bust" and the rare "legend" surprises are deliberately shown as
-   * "Steady" so they stay a genuine surprise — the curve tells you the SHAPE
-   * of expected growth, not whether a recruit will secretly over/under-deliver.
+   * Development curve (visible profile stat — Development Rework). An
+   * athlete's devProfile shapes WHEN their career growth arrives and how much
+   * of their potential they ever reach; this maps it to the player-facing
+   * label. Every curve is shown honestly, so reading them — and building a
+   * roster and a training plan around them — is a skill the coach can learn.
    */
   D.GROWTH_CURVES = {
-    early:  { label: 'Early Riser',  icon: '🚀', desc: 'Big gains as a freshman and sophomore, then plateaus earlier — often near their peak by junior year.' },
-    late:   { label: 'Late Bloomer', icon: '🌙', desc: 'Develops slowly at first, then makes dramatic jumps as a junior and senior.' },
-    normal: { label: 'Steady',       icon: '📈', desc: 'Consistent, roughly linear improvement across all four or five years.' },
-    bust:   { label: 'Steady',       icon: '📈', desc: 'Consistent, roughly linear improvement across all four or five years.' },
-    legend: { label: 'Steady',       icon: '📈', desc: 'Consistent, roughly linear improvement across all four or five years.' }
+    early:  { label: 'Early Riser',  icon: '🚀', desc: 'Huge gains as a freshman and sophomore, then levels off — usually near their peak by junior year.' },
+    late:   { label: 'Late Bloomer', icon: '🌙', desc: 'Held back early: their top end stays locked until junior year, then opens all at once for dramatic junior/senior jumps.' },
+    normal: { label: 'Steady',       icon: '📈', desc: 'Consistent improvement every year, reaching their ceiling around junior year.' },
+    bust:   { label: 'Limited',      icon: '🪨', desc: 'Develops slowly and tops out well short of their potential, however well they are coached.' },
+    legend: { label: 'Phenom',       icon: '🌟', desc: 'A rare talent who develops fast every single year of their career.' }
   };
   D.growthCurve = function (devProfile) {
     return D.GROWTH_CURVES[devProfile] || D.GROWTH_CURVES.normal;
@@ -684,8 +821,8 @@
    * The season calendar — Update 2 (Part 5).
    *
    *   Wk 1-3   Summer Training (3 weeks)
-   *   Wk 4-12  Regular Season (9 weeks): meets at 4/6/8/10/12 with one
-   *            bye week between every meet
+   *   Wk 4-12  Regular Season (9 weeks): every weekend has meets; each
+   *            program races its own 3-7 meet schedule (Real Schedules)
    *   Wk 13    Conference Championships   ┐
    *   Wk 14    NCAA Regionals             ├ no bye weeks between rounds
    *   Wk 15    NCAA Nationals             ┘
@@ -695,7 +832,7 @@
     WEEKS_PER_YEAR: 21,
     SUMMER_WEEKS: 3,
     REGULAR_SEASON_START: 4,
-    MEET_WEEKS: [4, 6, 8, 10, 12],
+    MEET_WEEKS: [4, 5, 6, 7, 8, 9, 10, 11, 12],
     CONFERENCE_WEEK: 13,
     REGIONAL_WEEK: 14,
     NATIONAL_WEEK: 15,
@@ -799,6 +936,31 @@
   };
 
   /*
+   * Course speed (fast vs slow courses). A course's speed is its fixed
+   * terrain — hills and elevation — never the day's weather: flat, low-lying
+   * courses are the fast ones (PR courses), and genuinely hilly or
+   * high-altitude courses are slow. Race times follow this directly in the
+   * race engine; the label is what every screen shows.
+   *   → { key: 'fast' | 'average' | 'slow', label, icon }
+   */
+  D.COURSE_SPEED = {
+    fast: { key: 'fast', label: 'Fast', icon: '⚡' },
+    average: { key: 'average', label: 'Average', icon: '' },
+    slow: { key: 'slow', label: 'Slow', icon: '🐢' }
+  };
+  D.courseSpeed = function (hilliness, altitude) {
+    const h = hilliness == null ? 45 : hilliness;
+    const alt = typeof altitude === 'number' ? D.altitudeCategory(altitude) : (altitude || 'Low');
+    if (alt === 'High' || h >= 55 || (alt === 'Medium' && h >= 42)) return D.COURSE_SPEED.slow;
+    if (alt === 'Low' && h < 30) return D.COURSE_SPEED.fast;
+    return D.COURSE_SPEED.average;
+  };
+
+  // Representative elevation (ft) for a bare Low / Medium / High category, for
+  // older meets that only stored the category.
+  D.ALTITUDE_FT_FOR = { Low: 600, Medium: 4200, High: 6600 };
+
+  /*
    * Pre-Nationals (Update 3; reworked Update 20). Division I only, a
    * selectable Week 10 elite meet on the NCAA Championship course. Racing it
    * earns a small, non-decisive familiarity edge on the same course at NCAA
@@ -824,6 +986,7 @@
     // odds are per CLASS (below), not per recruit, so the cadence holds.
     CLASS_SIZE_PER_GENDER: 3000,
     SIGNING_WEEK: 19,       // national signing day (offseason)
+    STATE_MEET_WEEK: 12,    // high-school state championships crown each state's champion
     EARLY_COMMIT_WEEK: 3,   // earliest anyone verbals
     AI_SIGNEES_TARGET: 5,   // fallback signing target when roster needs are unknown
     // Per-gender signing-target CAPS by division (Update 11.1). The real
@@ -842,6 +1005,13 @@
    * They tend to share tells — huge work ethic, coachability, consistency,
    * late physical growth — surfaced only as soft scouting notes that plenty
    * of ordinary grinders also earn, so nothing ever outs a gem outright.
+   *
+   * The scout's notebook only ever praises REAL upside: a line appears only
+   * for a recruit whose true ceiling sits well above today's ability
+   * (MIN_HEADROOM) and is genuinely high (MIN_CEILING). A runner already at
+   * (or near) their potential never earns one. Each line also has to fit
+   * the athlete: "Late bloomer." only for a Late Bloomer's curve, the
+   * work-ethic lines only for a real grinder.
    */
   D.HIDDEN_GEMS = {
     SHARE_MIN: 0.03,   // 3-7% of each class carries hidden upside
@@ -855,7 +1025,13 @@
       'Coaches rave about the work ethic.',
       'Body still catching up to the engine.',
       'Outworked everyone at camp.'
-    ]
+    ],
+    MIN_HEADROOM: 22,  // true potential − current overall needed for ANY note
+    MIN_CEILING: 66,   // and the true ceiling itself must be genuinely high
+    // Lines that need more than headroom to be true of the athlete.
+    LATE_HINTS: ['Late bloomer.', 'Body still catching up to the engine.'],
+    WORK_HINTS: ['Exceptional training habits.', 'Coaches rave about the work ethic.', 'Outworked everyone at camp.'],
+    WORK_ETHIC_MIN: 80
   };
 
   /* ------------------------------------------------------------------ *
@@ -879,9 +1055,7 @@
     PRESETS: [
       { key: 'plus10',    label: '+10 mi',                   desc: 'Bump every runner +10 miles from their current load', delta: +10, filter: 'all' },
       { key: 'minus10',   label: '−10 mi',                   desc: 'Ease every runner −10 miles from their current load',  delta: -10, filter: 'all' },
-      { key: 'freshmen',  label: 'Freshmen preset',          desc: 'New arrivals absorb less volume', delta: -15, filter: 'freshmen' },
-      { key: 'taper',     label: 'Championship taper',       desc: 'Cut volume, sharpen, race fast',   scale: 0.55, filter: 'all' },
-      { key: 'recovery',  label: 'Recovery preset',          desc: 'Back off everyone to recharge',    absolute: 42, filter: 'all' }
+      { key: 'taper',     label: 'Championship taper',       desc: 'Cut volume, sharpen, race fast',   scale: 0.55, filter: 'all' }
     ]
   };
 
@@ -997,7 +1171,8 @@
     stagnant:     'Limited development',
     injuries:     'Injury frustration',
     miserable:    'Completely unhappy',
-    fresh:        'Fresh start'
+    fresh:        'Fresh start',
+    followCoach:  'Following their coach'
   };
 
   /*

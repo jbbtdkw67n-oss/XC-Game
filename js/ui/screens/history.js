@@ -13,6 +13,11 @@
   let champYear = '';   // Champions page year filter (Update 12, Phase 8)
   let awardDiv = 'DI';  // Awards page division filter (Update 4, Part 6)
   let awardYear = '';   // Awards page year filter
+  const YEARS_PAGE = 8; // Champions/Awards show this many seasons at a time
+  let champShown = YEARS_PAGE;
+  let awardShown = YEARS_PAGE;
+  const CAREER_PAGE = 5; // My Career shows this many seasons at a time
+  let careerShown = CAREER_PAGE;
   let goatSub = 'athletes';   // GOAT Lists sub-page
   const goatFilters = { query: '', division: '', gender: '', status: '' }; // Update 12: GOAT list filters
   let boardSub = 'programs';  // Leaderboards sub-page
@@ -33,14 +38,17 @@
 
   function render(container) {
     const game = UI.state.game;
+    // Athlete Career: no coaching career yet, so My Career is a coach-only tab.
+    const athlete = !!(game.isAthlete && game.isAthlete());
+    if (athlete && activeTab === 'career') activeTab = 'goat';
 
     container.innerHTML = `
       <div class="screen-header">
-        <h1>History</h1>
+        ${UI.screenTitle('History', 'Your career and the record of the sport')}
         <div class="actions">
           <div class="pill-tabs">
-            <button data-tab="career" class="${activeTab === 'career' ? 'active' : ''}">My Career</button>
-            <button data-tab="goat" class="${activeTab === 'goat' ? 'active' : ''}">🐐 GOAT Lists</button>
+            ${athlete ? '' : `<button data-tab="career" class="${activeTab === 'career' ? 'active' : ''}">My Career</button>`}
+            <button data-tab="goat" data-keep-emoji class="${activeTab === 'goat' ? 'active' : ''}">🐐 GOAT Lists</button>
             <button data-tab="boards" class="${activeTab === 'boards' ? 'active' : ''}">Leaderboards</button>
             <button data-tab="champions" class="${activeTab === 'champions' ? 'active' : ''}">Champions</button>
             <button data-tab="awards" class="${activeTab === 'awards' ? 'active' : ''}">Awards</button>
@@ -50,7 +58,7 @@
           </div>
         </div>
       </div>
-      <div id="hist-body"></div>`;
+      <div id="hist-body"${activeTab === 'goat' ? ' data-keep-emoji' : ''}></div>`;
 
     const body = container.querySelector('#hist-body');
     ({ career, goat, boards, champions, awards, records, legends, hof })[activeTab](game, body);
@@ -60,72 +68,138 @@
     });
   }
 
+  // Athlete Career (Phase 7): the coach started this dynasty as a runner.
+  function runningCareer(game) {
+    const g = game.athleteCareer && game.athleteCareer.graduation;
+    if (!g || !g.done || !g.runner) return '';
+    const r = g.runner;
+    const h = r.honors || {};
+    const cs = r.careerStats || {};
+    const honors = [h.natChamp ? `${h.natChamp}× NCAA champion` : '', h.allAmerican ? `${h.allAmerican}× All-American` : '',
+      h.confChamp ? `${h.confChamp}× conference champion` : '', h.allConference ? `${h.allConference}× All-Conference` : ''].filter(Boolean);
+    const first = r.stops && r.stops[0] ? r.stops[0].startYear : null;
+    return `${UI.sectionLabel('Running Career')}
+      <div class="card">
+        ${UI.listGroup([UI.listRow({
+          badge: UI.avatar({ gender: r.gender, appearance: r.appearance, firstName: r.first, lastName: r.last, id: r.athleteId }, { size: 40 }),
+          tone: h.natChamp ? 'gold' : h.allAmerican ? 'good' : 'accent',
+          title: `<span class="person-name">${Utils.escapeHtml(r.name)}</span>`,
+          tag: Utils.escapeHtml((r.stops || []).map((x) => x.school).join(' → ')),
+          sub: `${first ? `${first}–${g.startYear - 1} · ` : ''}peak ${r.peak || r.overall || '—'} OVR · ${cs.races || 0} races, ${cs.wins || 0} wins${honors.length ? ` · ${honors.join(', ')}` : ''}`,
+          meta: g.points ? `<div class="big" style="font-size:13px;">🏆 ${g.points}</div><div class="sub">points carried</div>` : '',
+          attrs: { runner: r.athleteId }
+        })], { scroll: false })}
+      </div>`;
+  }
+
   function career(game, el) {
     const c = game.career;
     const coach = game.getPlayerCoach();
-    const school = game.getPlayerSchool();
+    const school = UI.homeSchool(game);
     const summaries = game.history.seasonSummaries || {};
-    const years = Object.keys(summaries).sort((a, b) => b - a);
+    // A runner-turned-coach's résumé starts with the coaching (Phase 7).
+    const grad = game.athleteCareer && game.athleteCareer.graduation;
+    const years = Object.keys(summaries).filter((y) => !(grad && grad.done) || Number(y) >= grad.startYear).sort((a, b) => b - a);
 
     el.innerHTML = `
       <div class="grid cols-4" style="margin-bottom:16px;">
         <div class="stat-tile"><div class="label">Seasons</div><div class="value">${c.seasons}</div><div class="sub">at ${Utils.escapeHtml(school.name)}</div></div>
-        <div class="stat-tile"><div class="label">Conference Titles</div><div class="value">${c.conferenceTitles}</div></div>
+        <div class="stat-tile"><div class="label">Conference Titles</div><div class="value">${c.conferenceTitles}</div><div class="sub">${(c.stops || []).length} coaching stop${(c.stops || []).length === 1 ? '' : 's'}</div></div>
         <div class="stat-tile"><div class="label">National Titles</div><div class="value">${c.nationalTitles}</div><div class="sub">${c.podiums} podiums</div></div>
         <div class="stat-tile"><div class="label">Nationals Trips</div><div class="value">${c.nationalsAppearances}</div><div class="sub">best finish: ${c.bestFinish ? Utils.ordinal(c.bestFinish) : '—'}</div></div>
       </div>
+      ${runningCareer(game)}
       ${(game.history.playerCareers || []).length ? `
-        <div class="card" style="margin-bottom:16px; border-left:3px solid var(--gold, #d4a017);">
-          <h2>🏛 Dynasty Lineage — ${game.history.playerCareers.length + 1} coach${game.history.playerCareers.length ? 'es' : ''}</h2>
-          <div style="color:var(--text-dim); font-size:12.5px; margin-bottom:8px;">
-            Every coach who has led this dynasty. Retired careers are sealed in the record books forever.
+        ${UI.sectionLabel('Dynasty Lineage')}
+        <div class="card">
+          <div class="note-card" style="font-size:12.5px; margin-bottom:8px;">
+            ${game.history.playerCareers.length + 1} coaches have led this dynasty. Retired careers are sealed in the record books forever.
           </div>
           ${UI.listGroup([
             ...game.history.playerCareers.map((p, i) => UI.listRow({
-              badge: '🧢', tone: (p.careerRecord || {}).nationalTitles > 0 ? 'gold' : 'muted',
-              title: Utils.escapeHtml(p.name),
+              badge: UI.avatar(p, { size: 40, outfit: 'polo' }), tone: (p.careerRecord || {}).nationalTitles > 0 ? 'gold' : 'muted',
+              title: `<span class="person-name">${Utils.escapeHtml(p.name)}</span>`,
               tag: `retired ${p.retiredYear}`,
-              sub: `${(p.careerRecord || {}).seasons || 0} szn • ${(p.careerRecord || {}).nationalTitles || 0} natl • ${(p.careerRecord || {}).conferenceTitles || 0} conf • ${p.winPct || 0}%`,
+              sub: `${(p.careerRecord || {}).seasons || 0} szn • ${(p.careerRecord || {}).nationalTitles || 0} natl • ${(p.careerRecord || {}).conferenceTitles || 0} conf`,
               attrs: { lineage: i }
             })),
             UI.listRow({
-              badge: '🧢', tone: 'accent', mine: true,
-              title: Utils.escapeHtml(coach.fullName), tag: '(current)',
+              badge: UI.avatar(coach, { size: 40, outfit: 'polo' }), tone: 'accent', mine: true,
+              title: `<span class="person-name">${Utils.escapeHtml(coach.fullName)}</span>`, tag: '(current)',
               sub: `${c.seasons} szn • ${c.nationalTitles} natl • ${c.conferenceTitles} conf`
             })
           ], { scroll: false })}
         </div>` : ''}
       ${(c.stops || []).length ? `
-        <div class="card" style="margin-bottom:16px;">
-          <h2>Coaching Stops</h2>
-          ${UI.listGroup(c.stops.map((s, i) => UI.listRow({
-            badge: '🏫', tone: 'muted',
-            title: Utils.escapeHtml(s.school),
-            meta: `${s.startYear}${i < c.stops.length - 1 ? '–' + (c.stops[i + 1].startYear - 1) : '–present'}`
-          })), { scroll: false })}
+        ${UI.sectionLabel('Coaching Stops')}
+        <div class="card">
+          ${UI.listGroup(c.stops.map((s, i) => {
+            const end = i < c.stops.length - 1 ? c.stops[i + 1].startYear - 1 : null;
+            const span = end ? Math.max(1, end - s.startYear + 1) : Math.max(1, game.year - s.startYear + 1);
+            return UI.listRow({
+              badge: '🏫', tone: end ? 'muted' : 'accent', mine: !end,
+              title: Utils.escapeHtml(s.school),
+              tag: `${s.role === 'Assistant' ? 'Assistant coach' : 'Head coach'}${s.fired ? ' · after being let go' : ''}`,
+              sub: `${span} season${span === 1 ? '' : 's'}`,
+              meta: `<div class="big" style="font-size:14px;">${s.startYear}–${end || 'present'}</div>`,
+              clickable: false
+            });
+          }).reverse(), { scroll: false })}
         </div>` : ''}
       ${c.awards.length ? `
-        <div class="card" style="margin-bottom:16px;">
-          <h2>Personal Honors</h2>
+        ${UI.sectionLabel('Personal Honors')}
+        <div class="card">
           ${UI.listGroup(c.awards.map((a) => UI.listRow({
-            badge: '🏅', tone: 'gold', title: Utils.escapeHtml(a)
+            badge: '🏅', tone: 'gold', title: Utils.escapeHtml(a), clickable: false
           })), { scroll: false })}
         </div>` : ''}
-      <div class="card">
-        <h2>Season-by-Season</h2>
-        ${years.length ? years.map((year) => {
-          const rows = summaries[year];
-          const champ = (game.history.nationalChampions || {})[year];
-          return `
-            <h3 style="margin-top:12px;">${year} ${champ ? `— Natl champs: ${Utils.escapeHtml(champ.M?.team || '?')} (M), ${Utils.escapeHtml(champ.W?.team || '?')} (W)` : ''}</h3>
-            ${rows.length ? `<div class="table-wrap"><table class="data">
-              <thead><tr><th>Wk</th><th>Meet</th><th></th><th class="num">Place</th><th class="num">Field</th></tr></thead>
-              <tbody>${rows.map((r) => `
-                <tr><td>${r.week}</td><td>${Utils.escapeHtml(r.meet)}</td><td>${r.gender}</td>
-                <td class="num">${Utils.ordinal(r.place)}</td><td class="num">${r.teams}</td></tr>`).join('')}
-              </tbody></table></div>` : '<div style="color:var(--text-dim);">No completed meets.</div>'}`;
-        }).join('') : '<div style="color:var(--text-dim);">Complete a season and your résumé builds here.</div>'}
-      </div>`;
+      ${UI.sectionLabel('Season-by-Season')}
+      ${years.length ? years.slice(0, careerShown).map((year) => {
+        // One row per meet: the men's and women's finish side by side, in
+        // the order the season was run.
+        const meets = [];
+        (summaries[year] || []).forEach((r) => {
+          let m = meets.find((x) => x.week === r.week && x.meet === r.meet);
+          if (!m) { m = { week: r.week, meet: r.meet, teams: r.teams }; meets.push(m); }
+          m[r.gender] = r.place;
+          m.teams = Math.max(m.teams || 0, r.teams || 0);
+        });
+        meets.sort((x, y) => x.week - y.week);
+        const champ = (game.history.nationalChampions || {})[year];
+        const best = (m) => Math.min(m.M || 999, m.W || 999);
+        const wins = meets.reduce((n, m) => n + (m.M === 1 ? 1 : 0) + (m.W === 1 ? 1 : 0), 0);
+        const place = (g, p) => p ? `<span class="career-place${p === 1 ? ' win' : p <= 3 ? ' pod' : ''}">${g} ${Utils.ordinal(p)}</span>` : '';
+        return `
+          <div class="card career-season">
+            <div class="kit-head">
+              <div>
+                <h3 style="margin:0;">${year} Season</h3>
+                <div class="kit-sub">${meets.length} meet${meets.length === 1 ? '' : 's'}${wins ? ` · ${wins} team win${wins === 1 ? '' : 's'}` : ''}${champ ? ` · national champions: ${Utils.escapeHtml(champ.M?.team || '?')} (M), ${Utils.escapeHtml(champ.W?.team || '?')} (W)` : ''}</div>
+              </div>
+            </div>
+            ${meets.length ? UI.listGroup(meets.map((m) => UI.listRow({
+              badge: `<span style="font-size:11.5px; font-weight:800;">W${m.week}</span>`,
+              tone: best(m) === 1 ? 'gold' : best(m) <= 3 ? 'good' : 'muted',
+              title: Utils.escapeHtml(m.meet),
+              sub: `${m.teams} team${m.teams === 1 ? '' : 's'}`,
+              meta: `${place('M', m.M)}${place('W', m.W)}`,
+              clickable: false
+            })), { scroll: false }) : '<div class="note-card" style="margin-top:8px;">No completed meets.</div>'}
+          </div>`;
+      }).join('') + (years.length > careerShown
+        ? `<div style="text-align:center; margin-top:12px;"><button class="btn" id="career-more">Show more (${years.length - careerShown} earlier season${years.length - careerShown === 1 ? '' : 's'})</button></div>` : '')
+      : '<div class="card note-card">Complete a season and your résumé builds here.</div>'}`;
+
+    const more = el.querySelector('#career-more');
+    if (more) more.addEventListener('click', () => { careerShown += CAREER_PAGE; career(game, el); });
+
+    // Your own running career opens the runner's alumni profile.
+    el.querySelectorAll('[data-runner]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const rec = (game.history.alumni || []).find((x) => x.athleteId === row.dataset.runner);
+        if (rec) UI.showLegendCard(rec, game);
+      });
+    });
 
     // A retired predecessor's full historical profile, forever.
     el.querySelectorAll('[data-lineage]').forEach((row) => {
@@ -248,8 +322,8 @@
         </div>
         ${rows.length ? UI.listGroup(rows.map((r, i) => UI.listRow({
           badge: i + 1, tone: rankTone(i),
-          mine: r.schoolId === game.playerSchoolId,
-          title: `${r.generational ? '⭐ ' : ''}${Utils.escapeHtml(r.name)}`,
+          mine: r.schoolId === UI.homeId(game),
+          title: UI.personName(game, 'ath', r.athleteId, r.name, { link: false, prefix: r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '', extra: { gender: r.gender, schoolId: r.schoolId } }),
           tag: r.years === 'active' ? '● active' : Utils.escapeHtml(r.years || ''),
           sub: `${r.gender} • ${Utils.escapeHtml(r.school)} • ${honorBits([['NC', r.natTitles], ['AoY', r.aoyAwards], ['AA', r.allAmerican], ['Conf', r.confChamps], ['wins', r.wins]])}`,
           meta: `<span class="big">${r.score}</span><div class="small">legacy</div>`,
@@ -278,9 +352,9 @@
         </div>
         ${rows.length ? UI.listGroup(rows.map((r, i) => UI.listRow({
           badge: i + 1, tone: rankTone(i), mine: r.isPlayer,
-          title: `${Utils.escapeHtml(r.name)}${r.isPlayer ? ' (You)' : ''}`,
+          title: `${UI.personName(game, 'coach', r.coachId, r.name, { link: false, person: r.record || undefined })}${r.isPlayer ? ' (You)' : ''}`,
           tag: r.years === 'active' ? '● active' : Utils.escapeHtml(r.years || ''),
-          sub: `${Utils.escapeHtml(r.school)} • ${honorBits([['NC', r.natTitles], ['RU', r.natRunnerUp], ['CoY', r.coy], ['Conf', r.confTitles], ['Reg', r.regTitles]])} • ${r.winPct}% · ${r.seasons} szn`,
+          sub: `${Utils.escapeHtml(r.school)} • ${honorBits([['NC', r.natTitles], ['RU', r.natRunnerUp], ['CoY', r.coy], ['Conf', r.confTitles], ['Reg', r.regTitles]])} · ${r.seasons} szn`,
           meta: `<span class="big">${r.score}</span><div class="small">legacy</div>`,
           attrs: { gcoach: i }
         })), { scroll: false })
@@ -291,7 +365,7 @@
         <h2>National Coach Rankings — Active</h2>
         ${UI.listGroup(active.map((r) => UI.listRow({
           badge: r.rank, tone: rankTone(r.rank - 1), mine: r.isPlayer,
-          title: `${Utils.escapeHtml(r.name)}${r.isPlayer ? ' (You)' : ''}`,
+          title: `${UI.personName(game, 'coach', r.coachId, r.name, { link: false })}${r.isPlayer ? ' (You)' : ''}`,
           sub: `${Utils.escapeHtml(r.school)} • ${r.natTitles} NC · ${r.confTitles} Conf${r.bestRank < 900 ? ` · best #${r.bestRank}` : ''}`,
           meta: `<span class="big">${r.reputation}</span><div class="small">${Utils.escapeHtml(r.repLabel)}</div>`,
           attrs: { coach: r.coachId }
@@ -328,10 +402,10 @@
     const draw = (q) => {
       const filtered = registry.filter((c) => !q || c.name.toLowerCase().includes(q));
       list.innerHTML = filtered.length ? UI.listGroup(filtered.slice(0, 40).map((c, i) => UI.listRow({
-        badge: '🧢', tone: (c.careerRecord.nationalTitles > 0 ? 'gold' : 'muted'), mine: c.isPlayer,
-        title: `${Utils.escapeHtml(c.name)}${c.isPlayer ? ' (You)' : ''}`,
-        sub: `${Utils.escapeHtml(c.reputationLabel || '')} • ${c.reason === 'retired' ? `retired ${c.year}, age ${c.age}` : `left the profession ${c.year}`}<br>${(c.stints || []).map((s) => `${Utils.escapeHtml(s.school)} '${String(s.startYear).slice(2)}–'${String(s.endYear).slice(2)}`).join(' → ')}`,
-        meta: `<span class="small">${c.careerRecord.wins}-${c.careerRecord.losses} (${c.winPct}%)<br>${c.careerRecord.nationalTitles} natl · ${c.careerRecord.conferenceTitles} conf · ${c.careerRecord.allAmericans || 0} AAs</span>`,
+        badge: UI.avatar(c, { size: 40, outfit: 'polo' }), tone: (c.careerRecord.nationalTitles > 0 ? 'gold' : 'muted'), mine: c.isPlayer,
+        title: `<span class="person-name">${Utils.escapeHtml(c.name)}</span>${c.isPlayer ? ' (You)' : ''}`,
+        sub: `${Utils.escapeHtml(c.reputationLabel || '')} • ${c.reason === 'retired' ? `retired ${c.year}, age ${c.age}` : c.reason === 'pro' ? `left for the pros ${c.year}` : `left the profession ${c.year}`}<br>${(c.stints || []).map((s) => `${Utils.escapeHtml(s.school)} '${String(s.startYear).slice(2)}–'${String(s.endYear).slice(2)}`).join(' → ')}`,
+        meta: `<span class="small">${c.careerRecord.seasons || 0} seasons<br>${c.careerRecord.nationalTitles} natl · ${c.careerRecord.conferenceTitles} conf · ${c.careerRecord.allAmericans || 0} AAs</span>`,
         attrs: { reg: i }
       })), { scroll: false }) : '<div style="color:var(--text-dim); font-size:13px;">No matches.</div>';
       list.querySelectorAll('[data-reg]').forEach((row) => {
@@ -348,14 +422,14 @@
         <h2>🐐 Greatest Programs of All Time</h2>
         <div style="color:var(--text-dim); font-size:12.5px; margin-bottom:8px;">
           Historical prestige: national championships and runner-up finishes lead, then top-25 seasons,
-          conference and regional titles, NCAA appearances, winning percentage, and longevity.
+          conference and regional titles, NCAA appearances, and longevity.
           Programs rise and fall throughout history.
         </div>
         ${rows.length ? UI.listGroup(rows.map((r, i) => UI.listRow({
-          badge: i + 1, tone: rankTone(i), mine: r.schoolId === game.playerSchoolId,
+          badge: i + 1, tone: rankTone(i), mine: r.schoolId === UI.homeId(game),
           title: Utils.escapeHtml(r.name),
           tag: `${DIV_LABELS[r.division] || r.division}`,
-          sub: `${Utils.escapeHtml(r.conference)} • ${honorBits([['NC', r.natTitles], ['RU', r.natRunnerUp], ['Conf', r.confTitles], ['Top25', r.top25], ['apps', r.natApps]])} • ${r.winPct}%`,
+          sub: `${Utils.escapeHtml(r.conference)} • ${honorBits([['NC', r.natTitles], ['RU', r.natRunnerUp], ['Conf', r.confTitles], ['Top25', r.top25], ['apps', r.natApps]])}`,
           meta: `<span class="big">${r.score}</span><div class="small">legacy</div>`,
           attrs: { gprog: i }
         })), { scroll: false })
@@ -379,10 +453,10 @@
           not just legendary programs.
         </div>
         ${rows.length ? UI.listGroup(rows.map((r, i) => UI.listRow({
-          badge: i + 1, tone: rankTone(i), mine: r.schoolId === game.playerSchoolId,
+          badge: i + 1, tone: rankTone(i), mine: r.schoolId === UI.homeId(game),
           title: `${r.year} ${Utils.escapeHtml(r.school)}`,
           tag: `${r.gender} • ${DIV_LABELS[r.division] || r.division}`,
-          sub: `🧢 <span class="clickable" data-team-coach="${i}" style="color:var(--accent-hover);">${Utils.escapeHtml(r.coachName || '—')}</span> • OVR ${r.teamOverall} · Perf ${r.teamPerformance}${r.margin != null ? ` · margin ${r.margin}` : ''}`,
+          sub: `<span class="clickable" data-team-coach="${i}">${r.coachName ? UI.personName(game, 'coach', r.coachId, r.coachName, { link: false, size: 18 }) : '—'}</span> • OVR ${r.teamOverall} · Perf ${r.teamPerformance}${r.margin != null ? ` · margin ${r.margin}` : ''}`,
           meta: `<span class="big">${r.score}</span><div class="small">legacy</div>`,
           attrs: { gteam: i }
         })), { scroll: false })
@@ -453,8 +527,6 @@
           { key: 'natRunnerUp', label: 'RU', numeric: true },
           { key: 'confTitles', label: 'Conf', numeric: true },
           { key: 'regTitles', label: 'Reg', numeric: true },
-          { key: 'winPct', label: 'Win%', numeric: true, render: (r) => `${r.winPct}%` },
-          { key: 'wins', label: 'Wins', numeric: true },
           { key: 'top25', label: 'Top25', numeric: true },
           { key: 'natApps', label: 'Apps', numeric: true },
           { key: 'streak', label: 'Streak', numeric: true },
@@ -475,7 +547,7 @@
       }));
       config = {
         columns: [
-          { key: 'name', label: 'Coach', render: (r) => `<strong>${Utils.escapeHtml(r.name)}</strong>${r.isPlayer ? ' (You)' : ''} <span style="color:var(--text-faint); font-size:11px;">${r.years === 'active' ? '●' : Utils.escapeHtml(r.years)}</span>` },
+          { key: 'name', label: 'Coach', render: (r) => `${UI.personName(game, 'coach', r.coachId, r.name, { link: false, person: r.record || undefined })}${r.isPlayer ? ' (You)' : ''} <span style="color:var(--text-faint); font-size:11px;">${r.years === 'active' ? '●' : Utils.escapeHtml(r.years)}</span>` },
           { key: 'school', label: 'School' },
           { key: 'natTitles', label: 'NC', numeric: true },
           { key: 'natRunnerUp', label: 'RU', numeric: true },
@@ -484,8 +556,6 @@
           { key: 'regTitles', label: 'Reg', numeric: true },
           { key: 'top25', label: 'Top25', numeric: true },
           { key: 'natApps', label: 'Apps', numeric: true },
-          { key: 'winPct', label: 'Win%', numeric: true, render: (r) => `${r.winPct}%` },
-          { key: 'wins', label: 'Wins', numeric: true },
           { key: 'seasons', label: 'Szn', numeric: true },
           { key: 'score', label: 'Legacy', numeric: true, render: (r) => `<strong>${r.score}</strong>` }
         ],
@@ -500,7 +570,7 @@
       allRows = GOAT.athletes(game);
       config = {
         columns: [
-          { key: 'name', label: 'Athlete', render: (r) => `<strong>${r.generational ? '⭐ ' : ''}${Utils.escapeHtml(r.name)}</strong> <span style="color:var(--text-faint); font-size:11px;">${r.years === 'active' ? '●' : Utils.escapeHtml(r.years || '')}</span>` },
+          { key: 'name', label: 'Athlete', render: (r) => `${UI.personName(game, 'ath', r.athleteId, r.name, { link: false, prefix: r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '', extra: { gender: r.gender, schoolId: r.schoolId } })} <span style="color:var(--text-faint); font-size:11px;">${r.years === 'active' ? '●' : Utils.escapeHtml(r.years || '')}</span>` },
           { key: 'gender', label: '' },
           { key: 'school', label: 'School' },
           { key: 'natTitles', label: 'NC', numeric: true },
@@ -511,7 +581,6 @@
           { key: 'regChamps', label: 'Reg', numeric: true },
           { key: 'allConference', label: 'AllC', numeric: true },
           { key: 'wins', label: 'Wins', numeric: true },
-          { key: 'winPct', label: 'Win%', numeric: true, render: (r) => `${r.winPct}%` },
           { key: 'seasons', label: 'Szn', numeric: true },
           { key: 'score', label: 'Legacy', numeric: true, render: (r) => `<strong>${r.score}</strong>` }
         ],
@@ -552,6 +621,8 @@
    * D1/D2/D3, plus conference champions grouped by division → conference.
    * A division filter keeps the page readable; conference lists collapse.
    * Update 12: a year filter jumps straight to any season in history.
+   * Every athlete and coach carries their avatar; years page in a few at a
+   * time and the collapsed conference/regional lists render when opened.
    */
   function champions(game, el) {
     const natl = game.history.nationalChampions || {};
@@ -574,12 +645,22 @@
       const sid = schoolId || (Object.values(game.world.schools).find((s) => s.name === schoolName) || {}).id;
       return sid ? Legacy.coachForSchoolYear(game, sid, year) : '';
     };
-    const coachTag = (name, coachId) => name
-      ? ` <span style="color:var(--text-faint); font-size:11.5px;">🧢 <span class="clickable" data-coach="${coachId || ''}" data-coach-name="${Utils.escapeHtml(name)}" style="cursor:pointer; color:var(--accent-hover);">${Utils.escapeHtml(name)}</span></span>`
-      : '';
+    const athTag = (id, name, gender, schoolId) => UI.personName(game, 'ath', id, name, { extra: { gender, schoolId } });
+    // A coach's name as a quiet, clickable line under a champion tile.
+    const coachLine = (name, coachId) => name
+      ? `Coach <span class="clickable" data-coach="${coachId || ''}" data-coach-name="${Utils.escapeHtml(name)}">${Utils.escapeHtml(name)}</span>` : '';
     let years = [...new Set([...Object.keys(natl), ...Object.keys(conf), ...Object.keys(regional)])].sort((a, b) => b - a);
     if (champYear) years = years.filter((y) => String(y).includes(champYear));
     const ft = window.XCD.engine.Races.formatTime;
+    const lazy = [];
+    const lazyDetails = (summary, renderFn) => {
+      lazy.push(renderFn);
+      return `
+          <details class="honor-details" data-lazy="${lazy.length - 1}">
+            <summary>${summary}</summary>
+            <div class="lazy-body" style="margin-top:10px;"></div>
+          </details>`;
+    };
 
     const filterBar = `
       <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px;">
@@ -589,22 +670,25 @@
         <input type="text" id="champ-year" class="search-input" placeholder="Filter year… e.g. 2031" value="${Utils.escapeHtml(champYear)}" style="max-width:170px;">
       </div>`;
 
-    const body = !years.length ? '<div class="card" style="color:var(--text-dim);">No championships match the current filters.</div>'
-      : years.slice(0, 60).map((year) => {
+    const cards = years.map((year) => {
         const n = natl[year] || {};
         // National team + individual champions for the selected division.
-        const natBlock = ['M', 'W'].map((g) => {
+        const natCol = (g) => {
           const rec = n[natKey(champDiv, g)];
           if (!rec) return '';
           const teamCoach = coachFor(rec.team, year, rec.coach, rec.teamId);
-          const indivCoach = coachFor(rec.individualSchool, year, rec.individualCoach, rec.individualSchoolId);
+          const timeTxt = rec.individualTime ? ' · ' + ft(rec.individualTime) : '';
           return `
-            <div class="attr-row">
-              <span>🏆 ${g === 'M' ? "Men's" : "Women's"} National Champions:
-                <strong class="clickable-school" data-school="${rec.teamId || ''}" style="cursor:pointer; color:var(--accent-hover);">${Utils.escapeHtml(rec.team)}</strong>${coachTag(teamCoach, rec.coachId)}</span>
-              <span style="color:var(--text-dim);">🥇 <span class="${rec.individualId ? 'clickable' : ''}" ${rec.individualId ? `data-ath="${rec.individualId}" data-ath-name="${Utils.escapeHtml(rec.individual)}" style="cursor:pointer; color:var(--accent-hover);"` : ''}>${Utils.escapeHtml(rec.individual)}</span> (<span class="${rec.individualSchoolId ? 'clickable' : ''}" ${rec.individualSchoolId ? `data-school="${rec.individualSchoolId}" style="cursor:pointer;"` : ''}>${Utils.escapeHtml(rec.individualSchool)}</span>)${rec.individualTime ? ' — ' + ft(rec.individualTime) : ''}${coachTag(indivCoach)}</span>
+            <div class="honor-col">
+              <div class="mini-label">${g === 'M' ? 'Men' : 'Women'}</div>
+              <div class="honor-row">
+                ${UI.honorTeam(game, ':trophy-national: Team Champion', rec.team, rec.teamId, coachLine(teamCoach, rec.coachId))}
+                ${UI.honorAthlete(game, '🥇 Individual Champion', { athleteId: rec.individualId, name: rec.individual, school: rec.individualSchool, schoolId: rec.individualSchoolId }, g,
+                  `${Utils.escapeHtml(rec.individualSchool || '')}${timeTxt}`)}
+              </div>
             </div>`;
-        }).join('');
+        };
+        const natBlock = (natCol('M') || natCol('W')) ? `<div class="honor-cols">${natCol('M')}${natCol('W')}</div>` : '';
 
         // Regional champions in this division (Archive fix): every region's
         // team champion — with the coach responsible — plus the individual
@@ -619,34 +703,26 @@
             return (schoolDiv[r[`${rg}-${g}`]] || 'DI') === champDiv;
           }))
           .sort();
-        const regBlock = regionNames.length ? `
-          <details style="margin-top:10px;">
-            <summary style="cursor:pointer; color:var(--text-dim); font-size:13px;">Regional Champions (${regionNames.length} regions)</summary>
-            <div style="margin-top:8px;">
-              ${regionNames.map((rg) => {
-                const teamLine = (g) => {
-                  const m = rm[`${champDiv}:${rg}-${g}`];
-                  const nameOnly = r[`${rg}-${g}`];
-                  const champName = m ? m.school : nameOnly;
-                  if (!champName) return '';
-                  if (!m && (schoolDiv[champName] || 'DI') !== champDiv) return '';
-                  const coach = coachFor(champName, year, m && m.coach, m && m.schoolId);
-                  return `<div style="font-size:12.5px;">${g}: <strong>${Utils.escapeHtml(champName)}</strong>${coachTag(coach, m && m.coachId)}</div>`;
-                };
-                const indivLine = (g) => {
-                  const rec = ri[`${rg}-${g}`];
-                  if (!rec) return '';
-                  if ((schoolDiv[rec.school] || 'DI') !== champDiv) return '';
-                  return `<div style="color:var(--text-faint); font-size:11.5px;">🥇${g}: <span class="clickable" data-ath="${rec.athleteId}" data-ath-name="${Utils.escapeHtml(rec.name)}" style="cursor:pointer; color:var(--accent-hover);">${Utils.escapeHtml(rec.name)}</span> (${Utils.escapeHtml(rec.school)})${rec.coach ? ` — 🧢 ${Utils.escapeHtml(rec.coach)}` : ''}</div>`;
-                };
-                return `
-                <div class="attr-row" style="align-items:flex-start;">
-                  <span class="attr-name">🗺 ${Utils.escapeHtml(rg)}</span>
-                  <span style="text-align:right;">${teamLine('M')}${teamLine('W')}${indivLine('M')}${indivLine('W')}</span>
-                </div>`;
-              }).join('')}
-            </div>
-          </details>` : '';
+        const regBlock = regionNames.length ? lazyDetails(`Regional Champions (${regionNames.length} regions)`, () => {
+          const teamCell = (rg, g) => {
+            const m = rm[`${champDiv}:${rg}-${g}`];
+            const champName = m ? m.school : r[`${rg}-${g}`];
+            if (!champName || (!m && (schoolDiv[champName] || 'DI') !== champDiv)) return '<span style="color:var(--text-faint);">—</span>';
+            const coach = coachFor(champName, year, m && m.coach, m && m.schoolId);
+            return `:trophy-regional: <strong>${Utils.escapeHtml(champName)}</strong>${coach ? `<div class="cell-sub">${coachLine(coach, m && m.coachId)}</div>` : ''}`;
+          };
+          const indivCell = (rg, g) => {
+            const rec = ri[`${rg}-${g}`];
+            if (!rec || (schoolDiv[rec.school] || 'DI') !== champDiv) return '<span style="color:var(--text-faint);">—</span>';
+            return `${athTag(rec.athleteId, rec.name, g)}<div class="cell-sub">${Utils.escapeHtml(rec.school)}</div>`;
+          };
+          return `<div class="table-wrap"><table class="data">
+            <thead><tr><th>Region</th><th>Men</th><th>Women</th><th class="hide-mobile">Men's Individual</th><th class="hide-mobile">Women's Individual</th></tr></thead>
+            <tbody>${regionNames.map((rg) => `<tr>
+              <td><strong>${Utils.escapeHtml(rg)}</strong></td><td>${teamCell(rg, 'M')}</td><td>${teamCell(rg, 'W')}</td>
+              <td class="hide-mobile">${indivCell(rg, 'M')}</td><td class="hide-mobile">${indivCell(rg, 'W')}</td></tr>`).join('')}</tbody>
+          </table></div>`;
+        }) : '';
 
         // Conference champions in this division, grouped by conference.
         const c = conf[year] || {};
@@ -655,44 +731,61 @@
         const confNames = [...new Set(Object.keys(c).map((k) => k.slice(0, k.lastIndexOf('-'))))]
           .filter((name) => (confDiv[name] || 'DI') === champDiv)
           .sort();
-        const confBlock = confNames.length ? `
-          <details style="margin-top:10px;">
-            <summary style="cursor:pointer; color:var(--text-dim); font-size:13px;">Conference Champions (${confNames.length})</summary>
-            <div style="margin-top:8px;">
-              ${confNames.map((name) => {
-                const teamBit = (g) => {
-                  const champName = c[`${name}-${g}`];
-                  if (!champName) return '';
-                  const m = cm[`${name}-${g}`];
-                  const coach = coachFor(champName, year, m && m.coach, m && m.schoolId);
-                  return `${g === 'W' ? ' · ' : ''}${g}: ${Utils.escapeHtml(champName)}${coachTag(coach, m && m.coachId)}`;
-                };
-                const indivLine = (g) => {
-                  const rec = ci[`${name}-${g}`];
-                  if (!rec) return '';
-                  return ` <span style="color:var(--text-faint); font-size:11.5px;">🥇${g}: <span class="clickable" data-ath="${rec.athleteId}" data-ath-name="${Utils.escapeHtml(rec.name)}" style="cursor:pointer; color:var(--accent-hover);">${Utils.escapeHtml(rec.name)}</span></span>`;
-                };
-                return `
-                <div class="attr-row">
-                  <span class="attr-name">${Utils.escapeHtml(name)}</span>
-                  <span style="font-size:12.5px;">${teamBit('M')}${teamBit('W')}${indivLine('M')}${indivLine('W')}</span>
-                </div>`;
-              }).join('')}
-            </div>
-          </details>` : '';
+        const confBlock = confNames.length ? lazyDetails(`Conference Champions (${confNames.length})`, () => {
+          const teamCell = (name, g) => {
+            const champName = c[`${name}-${g}`];
+            if (!champName) return '<span style="color:var(--text-faint);">—</span>';
+            const m = cm[`${name}-${g}`];
+            const coach = coachFor(champName, year, m && m.coach, m && m.schoolId);
+            return `:trophy-conference: <strong>${Utils.escapeHtml(champName)}</strong>${coach ? `<div class="cell-sub">${coachLine(coach, m && m.coachId)}</div>` : ''}`;
+          };
+          const indivCell = (name, g) => {
+            const rec = ci[`${name}-${g}`];
+            return rec ? athTag(rec.athleteId, rec.name, g) : '<span style="color:var(--text-faint);">—</span>';
+          };
+          return `<div class="table-wrap"><table class="data">
+            <thead><tr><th>Conference</th><th>Men</th><th>Women</th><th class="hide-mobile">Men's Individual</th><th class="hide-mobile">Women's Individual</th></tr></thead>
+            <tbody>${confNames.map((name) => `<tr>
+              <td><strong>${Utils.escapeHtml(name)}</strong></td><td>${teamCell(name, 'M')}</td><td>${teamCell(name, 'W')}</td>
+              <td class="hide-mobile">${indivCell(name, 'M')}</td><td class="hide-mobile">${indivCell(name, 'W')}</td></tr>`).join('')}</tbody>
+          </table></div>`;
+        }) : '';
 
         if (!natBlock && !confBlock && !regBlock) return '';
-        return `<div class="card" style="margin-bottom:16px;"><h2>${year} — ${window.XCD.data.divisionFor(champDiv).label}</h2>${natBlock}${regBlock}${confBlock}</div>`;
-      }).join('') || '<div class="card" style="color:var(--text-dim);">No championships in this division yet.</div>';
+        return `<div class="card" style="margin-bottom:16px;">
+          <div class="card-title"><h2>${year} Champions</h2><span class="phase-pill">${window.XCD.data.divisionFor(champDiv).label}</span></div>
+          ${natBlock}${regBlock}${confBlock}</div>`;
+      });
+    const populated = cards.filter(Boolean);
+    const body = !years.length ? '<div class="card" style="color:var(--text-dim);">No championships match the current filters.</div>'
+      : (populated.slice(0, champShown).join('') || '<div class="card" style="color:var(--text-dim);">No championships in this division yet.</div>') +
+        (populated.length > champShown ? `<button class="btn" id="champ-more" style="width:100%; margin-bottom:16px;">Show more years (${populated.length - champShown} older)</button>` : '');
 
     el.innerHTML = filterBar + body;
 
     el.querySelectorAll('[data-champ-div]').forEach((btn) => {
-      btn.addEventListener('click', () => { champDiv = btn.dataset.champDiv; champions(game, el); });
+      btn.addEventListener('click', () => { champDiv = btn.dataset.champDiv; champShown = YEARS_PAGE; champions(game, el); });
     });
     const yearInput = el.querySelector('#champ-year');
-    yearInput.addEventListener('change', () => { champYear = yearInput.value.trim(); champions(game, el); });
+    yearInput.addEventListener('change', () => { champYear = yearInput.value.trim(); champShown = YEARS_PAGE; champions(game, el); });
+    const more = el.querySelector('#champ-more');
+    if (more) more.addEventListener('click', () => { champShown += YEARS_PAGE; champions(game, el); });
+    wireLazyDetails(game, el, lazy);
     wireProfileClicks(game, el);
+  }
+
+  // Collapsed sections render their (avatar-heavy) contents the first time
+  // they are opened, then wire their profile links.
+  function wireLazyDetails(game, el, lazy) {
+    el.querySelectorAll('details[data-lazy]').forEach((d) => {
+      d.addEventListener('toggle', () => {
+        if (!d.open || d.dataset.filled) return;
+        d.dataset.filled = '1';
+        const target = d.querySelector('.lazy-body');
+        target.innerHTML = lazy[Number(d.dataset.lazy)]();
+        wireProfileClicks(game, target);
+      });
+    });
   }
 
   // Shared click wiring for champions/awards profile navigation. Every name
@@ -720,11 +813,21 @@
   /*
    * Awards (Update 4, Part 6): national awards for D1/D2/D3 and conference
    * awards for every conference. Division + year filters keep it browsable.
+   * Every honoree — athlete or coach — is shown with their avatar.
    */
   function awards(game, el) {
     const A = game.history.awards || {};
     let years = Object.keys(A).sort((a, b) => b - a);
     if (awardYear) years = years.filter((y) => String(y).includes(awardYear));
+    const lazy = [];
+    const lazyDetails = (summary, renderFn) => {
+      lazy.push(renderFn);
+      return `
+          <details class="honor-details" data-lazy="${lazy.length - 1}">
+            <summary>${summary}</summary>
+            <div class="lazy-body" style="margin-top:10px;"></div>
+          </details>`;
+    };
 
     const filterBar = `
       <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px;">
@@ -734,59 +837,76 @@
         <input type="text" id="award-year" class="search-input" placeholder="Filter year…" value="${Utils.escapeHtml(awardYear)}" style="max-width:170px;">
       </div>`;
 
-    const nameSpan = (x) => x ? `<span class="${x.athleteId ? 'clickable' : ''}" ${x.athleteId ? `data-ath="${x.athleteId}" data-ath-name="${Utils.escapeHtml(x.name)}" style="cursor:pointer; color:var(--accent-hover);"` : ''}>${Utils.escapeHtml(x.name)}</span> — ${Utils.escapeHtml(x.school)}` : '';
-    const coachSpan = (x) => x ? `<span class="clickable" ${x.coachId ? `data-coach="${x.coachId}"` : 'data-coach=""'} data-coach-name="${Utils.escapeHtml(x.name)}" style="cursor:pointer; color:var(--accent-hover);">${Utils.escapeHtml(x.name)}</span> — ${Utils.escapeHtml(x.school)}` : '';
+    const nameCell = (x, gender) => x ? `${UI.personName(game, 'ath', x.athleteId, x.name, { size: 18, extra: { gender } })}<div class="cell-sub">${Utils.escapeHtml(x.school || '')}</div>` : '<span style="color:var(--text-faint);">—</span>';
+    const coachCell = (x) => x ? `${UI.personName(game, 'coach', x.coachId, x.name, { size: 18 })}<div class="cell-sub">${Utils.escapeHtml(x.school || '')}</div>` : '<span style="color:var(--text-faint);">—</span>';
+    // A short, numbered All-America list in the same player cards as News.
+    const teamList = (list, gender, max, label) => {
+      if (!list || !list.length) return '';
+      const cards = list.slice(0, max).map((x, i) => UI.playerCardHtml
+        ? UI.playerCardHtml(game, x, { rank: i + 1, gender })
+        : UI.personName(game, 'ath', x.athleteId, x.name, { extra: { gender } })).join('');
+      return `<div class="mini-label">${label} (${list.length})</div>
+        <div class="pcard-grid">${cards}</div>
+        ${list.length > max ? `<div class="honor-more">+ ${list.length - max} more — the full team is on News → Awards.</div>` : ''}`;
+    };
 
-    const body = !years.length ? '<div class="card" style="color:var(--text-dim);">Awards are handed out after each NCAA Championships.</div>'
-      : years.slice(0, 60).map((year) => {
+    const cards = years.map((year) => {
         // Prefer the per-division slate; fall back to legacy top-level M/W.
         const slate = ((A[year].divisions || {})[awardDiv]) || (awardDiv === 'DI' ? A[year] : null);
         if (!slate) return '';
-        const natBlock = (gender) => {
+        const natCol = (gender) => {
           const g = slate[gender];
           if (!g) return '';
           return `
-            <h3 style="margin-top:10px;">${gender === 'M' ? 'Men' : 'Women'}</h3>
-            ${g.runnerOfYear ? `<div class="attr-row"><span class="attr-name">Runner of the Year</span><span>${nameSpan(g.runnerOfYear)}</span></div>` : ''}
-            ${g.freshmanOfYear ? `<div class="attr-row"><span class="attr-name">Freshman of the Year</span><span>${nameSpan(g.freshmanOfYear)}</span></div>` : ''}
-            ${g.coachOfYear ? `<div class="attr-row"><span class="attr-name">Coach of the Year</span><span>${coachSpan(g.coachOfYear)}</span></div>` : ''}
-            ${g.allAmericans && g.allAmericans.length ? `<div class="attr-row"><span class="attr-name">All-Americans</span><span style="font-size:12px; color:var(--text-dim);">${g.allAmericans.slice(0, 10).map((x) => `<span class="clickable" data-ath="${x.athleteId || ''}" data-ath-name="${Utils.escapeHtml(x.name)}" style="cursor:pointer;">${Utils.escapeHtml(x.name)}</span>`).join(', ')}${g.allAmericans.length > 10 ? '…' : ''}</span></div>` : ''}
-            ${g.academicAllAmericans && g.academicAllAmericans.length ? `<div class="attr-row"><span class="attr-name">Academic All-Americans</span><span style="font-size:12px; color:var(--text-dim);">${g.academicAllAmericans.slice(0, 5).map((x) => `<span class="clickable" data-ath="${x.athleteId || ''}" data-ath-name="${Utils.escapeHtml(x.name)}" style="cursor:pointer;">${Utils.escapeHtml(x.name)}</span>`).join(', ')}</span></div>` : ''}`;
+            <div class="honor-col">
+              <div class="mini-label">${gender === 'M' ? 'Men' : 'Women'}</div>
+              <div class="honor-row stack">
+                ${UI.honorAthlete(game, 'Runner of the Year', g.runnerOfYear, gender)}
+                ${UI.honorAthlete(game, 'Freshman of the Year', g.freshmanOfYear, gender)}
+                ${UI.honorCoach(game, 'Coach of the Year', g.coachOfYear)}
+              </div>
+              ${teamList(g.allAmericans, gender, 6, 'All-Americans')}
+              ${teamList(g.academicAllAmericans, gender, 4, 'Academic All-Americans')}
+            </div>`;
         };
+        const natBlock = (slate.M || slate.W) ? `<div class="honor-cols">${natCol('M')}${natCol('W')}</div>` : '';
 
-        // Conference awards for every conference in this division.
+        // Conference awards for every conference in this division: one row
+        // per conference, the same columns every time.
         const confs = slate.conferences || {};
         const confNames = Object.keys(confs).sort();
-        const confBlock = confNames.length ? `
-          <details style="margin-top:12px;">
-            <summary style="cursor:pointer; color:var(--text-dim); font-size:13px;">Conference Awards (${confNames.length})</summary>
-            <div style="margin-top:8px;">
-              ${confNames.map((conf) => {
-                const cb = confs[conf];
-                const line = (gender) => {
-                  const g = cb[gender]; if (!g) return '';
-                  const bits = [];
-                  if (g.runnerOfYear) bits.push(`RoY: ${nameSpan(g.runnerOfYear)}`);
-                  if (g.freshmanOfYear) bits.push(`FoY: ${nameSpan(g.freshmanOfYear)}`);
-                  if (g.coachOfYear) bits.push(`CoY: ${coachSpan(g.coachOfYear)}`);
-                  return bits.length ? `<div style="font-size:12px; color:var(--text-dim); margin-left:8px;">${gender}: ${bits.join(' &nbsp;·&nbsp; ')}</div>` : '';
-                };
-                return `<div style="margin-bottom:8px;"><strong style="font-size:12.5px;">${Utils.escapeHtml(conf)}</strong>${line('M')}${line('W')}</div>`;
-              }).join('')}
-            </div>
-          </details>` : '';
+        const confBlock = confNames.length ? lazyDetails(`Conference Awards (${confNames.length})`, () => `
+          <div class="table-wrap"><table class="data">
+            <thead><tr><th>Conference</th><th>Men's Runner of the Year</th><th>Women's Runner of the Year</th><th class="hide-mobile">Men's Coach</th><th class="hide-mobile">Women's Coach</th></tr></thead>
+            <tbody>${confNames.map((conf) => {
+              const cb = confs[conf] || {};
+              const M = cb.M || {}; const W = cb.W || {};
+              return `<tr><td><strong>${Utils.escapeHtml(conf)}</strong></td>
+                <td>${nameCell(M.runnerOfYear, 'M')}</td><td>${nameCell(W.runnerOfYear, 'W')}</td>
+                <td class="hide-mobile">${coachCell(M.coachOfYear)}</td><td class="hide-mobile">${coachCell(W.coachOfYear)}</td></tr>`;
+            }).join('')}</tbody>
+          </table></div>`) : '';
 
         if (!slate.M && !slate.W && !confNames.length) return '';
-        return `<div class="card" style="margin-bottom:16px;"><h2>${year} Awards — ${window.XCD.data.divisionFor(awardDiv).label}</h2>${natBlock('M')}${natBlock('W')}${confBlock}</div>`;
-      }).join('') || '<div class="card" style="color:var(--text-dim);">No awards recorded for this division yet.</div>';
+        return `<div class="card" style="margin-bottom:16px;">
+          <div class="card-title"><h2>${year} Awards</h2><span class="phase-pill">${window.XCD.data.divisionFor(awardDiv).label}</span></div>
+          ${natBlock}${confBlock}</div>`;
+      });
+    const populated = cards.filter(Boolean);
+    const body = !years.length ? '<div class="card" style="color:var(--text-dim);">Awards are handed out after each NCAA Championships.</div>'
+      : (populated.slice(0, awardShown).join('') || '<div class="card" style="color:var(--text-dim);">No awards recorded for this division yet.</div>') +
+        (populated.length > awardShown ? `<button class="btn" id="award-more" style="width:100%; margin-bottom:16px;">Show more years (${populated.length - awardShown} older)</button>` : '');
 
     el.innerHTML = filterBar + body;
 
     el.querySelectorAll('[data-award-div]').forEach((btn) => {
-      btn.addEventListener('click', () => { awardDiv = btn.dataset.awardDiv; awards(game, el); });
+      btn.addEventListener('click', () => { awardDiv = btn.dataset.awardDiv; awardShown = YEARS_PAGE; awards(game, el); });
     });
     const yearInput = el.querySelector('#award-year');
-    yearInput.addEventListener('change', () => { awardYear = yearInput.value.trim(); awards(game, el); });
+    yearInput.addEventListener('change', () => { awardYear = yearInput.value.trim(); awardShown = YEARS_PAGE; awards(game, el); });
+    const more = el.querySelector('#award-more');
+    if (more) more.addEventListener('click', () => { awardShown += YEARS_PAGE; awards(game, el); });
+    wireLazyDetails(game, el, lazy);
     wireProfileClicks(game, el);
   }
 
@@ -804,12 +924,12 @@
         <h2>All-Time National Records</h2>
         ${keys.length ? UI.listGroup(keys.map((k) => {
           const r = R[k];
-          const holder = `<span class="clickable" data-ath="${r.athleteId}" data-ath-name="${Utils.escapeHtml(r.name)}" style="cursor:pointer; color:var(--accent-hover);">${Utils.escapeHtml(r.name)}</span>`;
+          const person = UI.resolvePerson(game, 'ath', r.athleteId, r.name, { gender: k[0], schoolId: r.schoolId });
           return UI.listRow({
-            badge: '🏁', tone: 'gold',
+            badge: UI.avatar(person, { size: 40, outfit: 'jersey' }), tone: 'gold',
             title: k.replace('M-', "Men's ").replace('W-', "Women's "),
-            sub: `${holder} — <span class="${r.schoolId ? 'clickable' : ''}" ${r.schoolId ? `data-school="${r.schoolId}" style="cursor:pointer;"` : ''}>${Utils.escapeHtml(r.school)}</span> (${r.year})`,
-            meta: `<span class="big">${window.XCD.engine.Races.formatTime(r.time)}</span>`
+            sub: `${UI.personName(game, 'ath', r.athleteId, r.name, { person, size: 18 })} — <span class="${r.schoolId ? 'clickable' : ''}" ${r.schoolId ? `data-school="${r.schoolId}" style="cursor:pointer;"` : ''}>${Utils.escapeHtml(r.school)}</span>`,
+            meta: `<span class="big">${window.XCD.engine.Races.formatTime(r.time)}</span><div class="small">set ${r.year}</div>`
           });
         }), { scroll: false }) : '<div style="color:var(--text-dim);">No national records yet — they will be set by the runners once racing begins.</div>'}
       </div>`;
@@ -838,8 +958,8 @@
             ? window.XCD.engine.Legacy.badgesFor(active)
             : (alum ? alum.badges : []);
           return UI.listRow({
-            badge: '⭐', tone: 'gold',
-            title: Utils.escapeHtml(g.name),
+            badge: UI.avatar(active || alum || { name: g.name, gender: g.gender }, { size: 40, outfit: 'jersey' }), tone: 'gold',
+            title: `<span class="person-name">⭐ ${Utils.escapeHtml(g.name)}</span>`,
             tag: active ? '● active' : '',
             sub: `${g.gender} • ${Utils.escapeHtml(g.school)} • Class of ${g.classYear}`,
             meta: `<span class="small">${badges.filter((b) => b.key !== 'generational').map((b) => `${b.icon}×${b.years.length}`).join(' ') || 'story still being written'}</span>`,
@@ -865,8 +985,8 @@
     const draw = (q) => {
       const filtered = alumni.filter((a) => !q || a.name.toLowerCase().includes(q) || (a.school || '').toLowerCase().includes(q));
       list.innerHTML = filtered.length ? UI.listGroup(filtered.slice(0, 50).map((a, i) => UI.listRow({
-        badge: a.generational ? '⭐' : '🎽', tone: a.generational ? 'gold' : 'muted',
-        title: Utils.escapeHtml(a.name),
+        badge: UI.avatar(a, { size: 40, outfit: 'jersey' }), tone: a.generational ? 'gold' : 'muted',
+        title: `<span class="person-name">${a.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${Utils.escapeHtml(a.name)}</span>`,
         sub: `${a.gender} • ${Utils.escapeHtml(a.school)} '${String(a.gradYear).slice(2)}`,
         meta: `<span class="small">${a.badges.filter((b) => b.key !== 'generational').map((b) => `<span title="${b.label}: ${b.years.join(', ')}">${b.icon} ${b.years.join(' ')}</span>`).join(' ') || 'career winner'}</span>`,
         attrs: { alum: i }
@@ -895,7 +1015,7 @@
     }
     const table = UI.renderSortableTable(tableEl, {
       columns: [
-        { key: 'name', label: 'Legend', render: (r) => `${UI.avatar(r, { size: 24, outfit: 'jersey' })} <strong>${r.generational ? '⭐ ' : ''}${Utils.escapeHtml(r.name)}</strong>` },
+        { key: 'name', label: 'Legend', render: (r) => UI.personName(game, 'ath', r.athleteId, r.name, { link: false, person: r, size: 24, prefix: r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '' }) },
         { key: 'gender', label: '' },
         { key: 'school', label: 'School' },
         { key: 'wins', label: 'Wins', numeric: true, sortValue: (r) => r.stats.wins, render: (r) => r.stats.wins },
@@ -912,5 +1032,23 @@
     el.querySelector('#hof-search').addEventListener('input', (e) => table.setQuery(e.target.value));
   }
 
-  UI.screens.history = { render };
+  // Back to the screen's load-in defaults (tabs, sub-tabs, toggles, filters).
+  // Called by the shell whenever the player navigates INTO this screen, so
+  // leaving a tab and coming back always lands on its default view.
+  function reset() {
+    activeTab = 'career';
+    careerShown = CAREER_PAGE;
+    champDiv = 'DI';
+    champYear = '';
+    awardDiv = 'DI';
+    awardYear = '';
+    champShown = YEARS_PAGE;
+    awardShown = YEARS_PAGE;
+    goatSub = 'athletes';
+    boardSub = 'programs';
+    Object.assign(goatFilters, { query: '', division: '', gender: '', status: '' });
+    Object.assign(boardFilters, { query: '', division: '', conference: '' });
+  }
+
+  UI.screens.history = { render, reset };
 })();

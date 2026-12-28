@@ -64,6 +64,9 @@
       prestige = Utils.clamp(seed + rng.int(-3, 3), pMin, 99);
       heritage = seed;
     }
+    // Blue-blood floor and division ceiling (no RNG draw, so worlds stay
+    // deterministic).
+    prestige = D.clampPrestige({ name, division }, prestige);
     const divRules = D.divisionFor(division);
 
     // Consume the same RNG draws as before (world determinism is preserved),
@@ -91,14 +94,17 @@
 
     // Budgets scale by conference tier AND by division: DII operates on a
     // fraction of DI money, DIII on far less (data-driven via divisionFor).
-    const budgetScale = ({ 1: 1.0, 2: 0.65, 3: 0.4, 4: 0.22 }[tier]) * divRules.budgetScale;
+    // Elite parity (Version 15.16): an 85+ DI program starts with a power
+    // school's money whatever its conference.
+    const budgetTier = division === 'DI' && prestige >= D.ELITE_PARITY_PRESTIGE ? 1 : tier;
+    const budgetScale = ({ 1: 1.0, 2: 0.65, 3: 0.4, 4: 0.22 }[budgetTier]) * divRules.budgetScale;
     const budgetTotal = Math.round((300000 + prestige * 4000) * budgetScale);
     const budget = {
       total: budgetTotal,
       recruiting: Math.round(budgetTotal * 0.16),
       travel: Math.round(budgetTotal * 0.22),
       scholarships: divRules.scholarshipModel === 'none' ? 0 : Math.round(budgetTotal * 0.42),
-      nil: divRules.nil ? Math.round(budgetTotal * 0.08 * (tier === 1 ? 2 : 1)) : 0,
+      nil: divRules.nil ? Math.round(budgetTotal * 0.08 * (budgetTier === 1 ? 2 : 1)) : 0,
       facilitiesFund: Math.round(budgetTotal * 0.12)
     };
 
@@ -147,6 +153,9 @@
     return { city: rng.choice(towns), state, region };
   }
 
+  // Race IQ banked by class year at world creation (years of races behind them).
+  const RACE_IQ_CLASS_BONUS = { Freshman: 0, Sophomore: 5, Junior: 10, Senior: 14, Graduate: 17 };
+
   function buildAthlete(rng, school, gender) {
     const classYear = rng.weightedChoice(D.CLASS_YEARS, (c) => (c === 'Graduate' ? 6 : 24));
     const devFactor = CLASS_DEV_FACTOR[classYear];
@@ -181,12 +190,15 @@
       major: rng.choice(D.MAJORS),
 
       academics: academicsBase,
-      leadership: rng.gaussianRange(classYear === 'Senior' || classYear === 'Graduate' ? 62 : 48, 15, 15, 99),
+      leadership: rng.gaussianRange(classYear === 'Senior' || classYear === 'Graduate' ? 72 : classYear === 'Junior' ? 66 : 60, 13, 20, 99),
       confidence: rng.gaussianRange(58, 15, 15, 99),
       consistency: rng.gaussianRange(58, 14, 15, 99),
       workEthic: rng.gaussianRange(62, 14, 20, 99),
-      mentalToughness: statFor(),
-      raceIQ: rng.gaussianRange(statMean - 5, 10, 15, 99),
+      // The mental side follows talent only loosely (a gifted runner can be
+      // fragile or naive; a modest one tough and savvy), and race IQ is
+      // mostly experience: upperclassmen have simply raced more.
+      mentalToughness: rng.gaussianRange(statMean * 0.65 + 15, 13, 10, 99),
+      raceIQ: rng.gaussianRange((statMean - 5) * 0.45 + 13 + RACE_IQ_CLASS_BONUS[classYear], 14, 10, 99),
       personality: rng.choice(D.ATHLETE_PERSONALITIES),
 
       preferredDistance: rng.choice(D.PREFERRED_DISTANCES),
@@ -206,7 +218,8 @@
       sharpness: rng.int(45, 65),
       chronicMileage: gender === 'M' ? rng.int(55, 80) : rng.int(45, 70),
       morale: rng.int(55, 85),
-      devProfile: rng.weightedChoice(D.DEV_PROFILES, (p) => p.weight).type,
+      // Phenom: a very rare ordinary runner develops fast every year.
+      devProfile: rng.bool(D.PHENOM_RATE) ? 'legend' : rng.weightedChoice(D.DEV_PROFILES, (p) => p.weight).type,
 
       // Eligibility (Update 20 — redshirts removed): every athlete gets five
       // straight years; a Freshman has all five, a Senior two, and so on.
@@ -216,6 +229,7 @@
       yearsOnCampus: { Freshman: 1, Sophomore: 2, Junior: 3, Senior: 4, Graduate: 5 }[classYear],
       schoolId: school.id
     });
+    M.Athlete.rollBuild(rng, athlete, 10, 99); // a clear strength and weakness
     athlete.recalculateOverall();
     return athlete;
   }
@@ -223,7 +237,7 @@
   function buildCoach(rng, school, isPlayer, role = 'Head') {
     const gender = rng.bool(0.75) ? 'M' : 'W';
     const firstName = gender === 'M' ? rng.choice(D.FIRST_NAMES_M) : rng.choice(D.FIRST_NAMES_W);
-    const tierBonus = { 1: 14, 2: 6, 3: 0, 4: -6 }[school.conferenceTier];
+    const tierBonus = { 1: 14, 2: 6, 3: 0, 4: -6 }[D.effectiveTier(school)]; // elite parity (Version 15.16)
     // Strong programs are led by strong coaches (Realism Update): a head
     // coach's quality tracks the PROGRAM'S prestige and heritage, so an elite
     // historical program is never handed a poor coach — even when it sits in a
@@ -288,7 +302,7 @@
 
     // Coaching philosophies (Update 4): seeded from identity for variety, with
     // real randomness so every philosophy appears across the simulation. The
-    // training philosophy is permanent; the race philosophy is a tactic.
+    // training philosophy is the coach's identity; the race philosophy is a tactic.
     coach.trainingPhilosophy = pickTrainingPhilosophy(rng, coach);
     coach.racePhilosophy = pickRacePhilosophy(rng, coach);
 
@@ -312,7 +326,7 @@
     if (t.includes('mileage-heavy') && rng.bool(0.6)) return 'high-mileage';
     if (t.includes('low-mileage') && rng.bool(0.6)) return 'speed';
     if (coach.archetype === 'Developer' && rng.bool(0.4)) return 'polarized';
-    if (coach.archetype === 'Tactician' && rng.bool(0.4)) return 'threshold';
+    if (coach.archetype === 'Tactician' && rng.bool(0.4)) return 'strength-endurance';
     if (coach.lactateThreshold >= 72 && rng.bool(0.4)) return 'norwegian';
     return rng.choice(D.TRAINING_PHILOSOPHIES).key;
   }
@@ -446,6 +460,28 @@
     return { schools, coaches, athletes, schoolOrder, seed };
   }
 
+  // One complete program: the school, its head coach and assistant, and full
+  // rosters, added into the `out` maps (schools / coaches / athletes / order).
+  function buildProgram(rng, raw, division, rosterMin, rosterMax, out) {
+    const school = buildSchool(rng, raw, division);
+    const coach = buildCoach(rng, school, false);
+    school.coachId = coach.id;
+    const assistant = buildCoach(rng, school, false, 'Assistant');
+    school.assistantId = assistant.id;
+    assistant.mentorName = coach.fullName;
+    assistant.mentorId = coach.id;
+    assistant.workedFor = [{ name: coach.fullName, school: school.name, year: null }];
+    out.coaches[assistant.id] = assistant;
+    out.coaches[coach.id] = coach;
+    const rM = rng.int(rosterMin, rosterMax);
+    const rW = rng.int(rosterMin, rosterMax);
+    for (let i = 0; i < rM; i++) { const a = buildAthlete(rng, school, 'M'); out.athletes[a.id] = a; school.rosterM.push(a.id); }
+    for (let i = 0; i < rW; i++) { const a = buildAthlete(rng, school, 'W'); out.athletes[a.id] = a; school.rosterW.push(a.id); }
+    out.schools[school.id] = school;
+    out.order.push(school.id);
+    return school;
+  }
+
   /*
    * Build only the Division II and III worlds (Update 3 save migration):
    * existing DI-only dynasties gain the lower divisions so all three
@@ -455,33 +491,38 @@
     const rng = new window.XCD.core.SeededRNG((seed ^ 0xD22D33) >>> 0);
     const rosterMin = options.rosterMin ?? 14;
     const rosterMax = options.rosterMax ?? 14;
-    const schools = {};
-    const coaches = {};
-    const athletes = {};
-    const order = [];
-
+    const out = { schools: {}, coaches: {}, athletes: {}, order: [] };
     [['DII', D.RAW_SCHOOLS_DII || []], ['DIII', D.RAW_SCHOOLS_DIII || []]].forEach(([division, raws]) => {
       if (!D.divisionFor(division).active) return;
+      raws.forEach((raw) => buildProgram(rng, raw, division, rosterMin, rosterMax, out));
+    });
+    return out;
+  }
+
+  /*
+   * Programs added to the real-school database after a dynasty began (e.g.
+   * the American Rivers Conference joining Division III). Builds every real
+   * school whose name isn't already in the world, so older saves gain them
+   * with full rosters and staffs; they join the schedule, conference meets
+   * and every filter from the next season built. Idempotent: a world that
+   * already has every school returns empty maps.
+   */
+  function generateMissingSchools(existingNames, seed, options = {}) {
+    const have = new Set(existingNames || []);
+    const rng = new window.XCD.core.SeededRNG(((seed || 1) ^ 0x5C0075) >>> 0);
+    const rosterMin = options.rosterMin ?? 14;
+    const rosterMax = options.rosterMax ?? 14;
+    const out = { schools: {}, coaches: {}, athletes: {}, order: [] };
+    [['DI', D.RAW_SCHOOLS], ['DII', D.RAW_SCHOOLS_DII || []], ['DIII', D.RAW_SCHOOLS_DIII || []]].forEach(([division, raws]) => {
+      if (!D.divisionFor(division).active) return;
       raws.forEach((raw) => {
-        const school = buildSchool(rng, raw, division);
-        const coach = buildCoach(rng, school, false);
-        school.coachId = coach.id;
-        const assistant = buildCoach(rng, school, false, 'Assistant');
-        school.assistantId = assistant.id;
-        assistant.mentorName = coach.fullName;
-        assistant.mentorId = coach.id;
-        assistant.workedFor = [{ name: coach.fullName, school: school.name, year: null }];
-        coaches[assistant.id] = assistant;
-        coaches[coach.id] = coach;
-        const rM = rng.int(rosterMin, rosterMax);
-        const rW = rng.int(rosterMin, rosterMax);
-        for (let i = 0; i < rM; i++) { const a = buildAthlete(rng, school, 'M'); athletes[a.id] = a; school.rosterM.push(a.id); }
-        for (let i = 0; i < rW; i++) { const a = buildAthlete(rng, school, 'W'); athletes[a.id] = a; school.rosterW.push(a.id); }
-        schools[school.id] = school;
-        order.push(school.id);
+        if (have.has(raw[0])) return;
+        have.add(raw[0]);
+        buildProgram(rng, raw, division, rosterMin, rosterMax, out);
       });
     });
-    return { schools, coaches, athletes, order };
+    assignRivalries(Object.values(out.schools));
+    return out;
   }
 
   /* ================================================================ *
@@ -567,7 +608,21 @@
   }
 
   function applyCustomLeague(world, spec, seed) {
-    if (!spec || !Array.isArray(spec.teams) || !spec.teams.length) return world;
+    if (!spec) return world;
+    // Whole-conference renames ({ "Big Ten": "Heartland League" }) first, so
+    // team entries can name the new conference. The tier carries over.
+    const confNames = spec.conferenceNames && typeof spec.conferenceNames === 'object' ? spec.conferenceNames : null;
+    if (confNames) {
+      Object.values(world.schools).forEach((school) => {
+        const to = confNames[school.conference];
+        if (!to || typeof to !== 'string') return;
+        if (!D.CONFERENCES[to]) D.CONFERENCES[to] = Object.assign({}, D.CONFERENCES[school.conference] || { tier: school.conferenceTier || 3 });
+        // The real conference still decides the DII/DIII championship region.
+        school.homeConference = school.homeConference || school.conference;
+        school.conference = to;
+      });
+    }
+    if (!Array.isArray(spec.teams) || !spec.teams.length) return world;
     const rng = new window.XCD.core.SeededRNG((seed ^ 0xC0FFEE) >>> 0);
     const byName = {};
     Object.values(world.schools).forEach((s) => { byName[s.name.toLowerCase()] = s; });
@@ -599,6 +654,7 @@
   window.XCD.engine.WorldGenerator = {
     generate,
     generateLowerDivisions,
+    generateMissingSchools,
     applyCustomLeague,
     buildAthlete,
     buildWalkOn,

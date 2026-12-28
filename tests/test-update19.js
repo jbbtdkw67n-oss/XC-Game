@@ -25,9 +25,11 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
     const g = window.XCD.ui.state.game;
     const R = window.XCD.engine.Races;
     const Rng = window.XCD.core.SeededRNG;
-    for (let i = 0; i < 5; i++) g.advanceWeek(); // reach a real invitational
-    const meet = Object.values(g.season.meets).find((m) =>
+    // Reach a real invitational (schedules vary, so advance until one has run).
+    const raced = () => Object.values(g.season.meets).find((m) =>
       m.results && m.results.M && m.schoolIds.includes(g.playerSchoolId));
+    for (let i = 0; i < 5 || (!raced() && g.week < 12); i++) g.advanceWeek();
+    const meet = raced();
     if (!meet) return { error: 'no player meet found' };
 
     // Snapshot the mutable athlete state so repeated sims stay independent —

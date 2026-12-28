@@ -8,14 +8,17 @@
     "ios:add": "npm run build:www && npx cap add ios",
     "ios:sync": "npm run build:www && npx cap sync ios",
     "ios:open": "npx cap open ios",
-    "test": "node tests/test-update13-features.js"
+    "test": "node scripts/run-tests.js",
+    "test:soak": "node scripts/run-tests.js --soak"
   },
   "dependencies": {
     "@capacitor/core": "^8.4.2",
+    "@capacitor/haptics": "^8.0.3",
     "@capacitor/ios": "^8.4.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.4.2",
+    "esbuild": "^0.25.12",
     "playwright": "^1.61.1"
   }
 }
