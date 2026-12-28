@@ -571,14 +571,30 @@
    *   onRowClick?(row), searchKeys?: [key,...], rowClass?(row) -> class,
    *   onSort?(key, dir) — told when the player changes the sort,
    *   pinBottom?(row) -> bool — rows kept at the bottom whatever the sort
+   *   pageSize?: n — draw the first n rows, with a "Show more" button for the
+   *     next n (big lists open fast; sorting and search still cover every row)
    * }
    */
   UI.renderSortableTable = function (container, config) {
     const state = {
       sortKey: config.defaultSort || config.columns[0].key,
       sortDir: config.defaultDir || 'desc',
-      query: ''
+      query: '',
+      shown: config.pageSize || 0
     };
+    // The footer under a cut list: "Show more" while there's a next page
+    // within the cap, then the cap notice.
+    function footHtml(drawn, total, capTotal) {
+      if (drawn < capTotal) {
+        const next = Math.min(config.pageSize, capTotal - drawn);
+        return `<div class="table-more"><button class="btn small" data-show-more>Show ${next} more</button><span>Showing ${drawn.toLocaleString()} of ${total.toLocaleString()}</span></div>`;
+      }
+      return drawn < total ? `<div style="color:var(--text-faint); font-size:12px; padding:8px 2px 0;">Showing ${drawn} of ${total.toLocaleString()} — narrow with search or sorting.</div>` : '';
+    }
+    function wireMore(root) {
+      const more = root.querySelector('[data-show-more]');
+      if (more) more.addEventListener('click', (e) => { e.stopPropagation(); state.shown += config.pageSize; draw(); });
+    }
 
     // Optional per-row class (e.g. 'mine' to highlight the player's own).
     const rowCls = (row) => (config.rowClass ? config.rowClass(row) || '' : '');
@@ -633,8 +649,9 @@
       // lower — hundreds of card nodes is what makes mobile Safari stutter.
       const totalRows = rows.length;
       const cap = (useCards && mobile) ? Math.min(config.maxRows || 400, 120) : (config.maxRows || 400);
-      const truncated = totalRows > cap;
-      if (truncated) rows = rows.slice(0, cap);
+      const capTotal = Math.min(totalRows, cap);
+      const drawn = state.shown ? Math.min(capTotal, state.shown) : capTotal;
+      if (drawn < totalRows) rows = rows.slice(0, drawn);
 
       /* Card rendering: a sort bar + one tappable card per row instead of a
        * wide table. The same rows, sorting, search, and row-click behavior.
@@ -687,7 +704,8 @@
               ? rows.map((row, i) => `<div class="m-card ${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}"${rowIdAttr(row)}>${cardRenderer(row, i)}</div>`).join('')
               : `<div class="m-empty">${config.emptyMessage || 'No results match the current filters.'}</div>`}
           </div>
-          ${truncated ? `<div style="color:var(--text-faint); font-size:12px; padding:8px 2px 0;">Showing ${cap} of ${totalRows.toLocaleString()} — narrow with search or sorting.</div>` : ''}`;
+          ${footHtml(drawn, totalRows, capTotal)}`;
+        wireMore(cardsBody);
 
         if (config.onRowClick) {
           cardsBody.querySelectorAll('.m-card[data-row]').forEach((el) => {
@@ -729,7 +747,8 @@
             <tbody>${tbody}</tbody>
           </table>
         </div>
-        ${truncated ? `<div style="color:var(--text-faint); font-size:12px; padding:8px 2px 0;">Showing ${cap} of ${totalRows.toLocaleString()} — narrow with search or sorting.</div>` : ''}`;
+        ${footHtml(drawn, totalRows, capTotal)}`;
+      wireMore(container);
 
       container.querySelectorAll('th').forEach((th) => {
         th.addEventListener('click', () => {
@@ -755,10 +774,10 @@
 
     draw();
     return {
-      setQuery(q) { state.query = q; draw(); },
+      setQuery(q) { state.query = q; state.shown = config.pageSize || 0; draw(); },
       // Swap the underlying dataset in place (filters, live updates) —
       // sort order and search query survive; no screen re-render needed.
-      setRows(rows) { config.rows = rows || []; draw(); },
+      setRows(rows) { config.rows = rows || []; state.shown = config.pageSize || 0; draw(); },
       refresh: draw
     };
   };

@@ -40,6 +40,7 @@
  *   nationals:selection ({M, W} bid status)                races.js (field set)
  *   jobs:newOpening     (schoolId, name, division)         careers.js evolveJobMarket
  *   jobs:promotionOffer (schoolId, name)                   careers.js (assistant out-rates head coach)
+ *   achievement:unlocked (id, name, mode)                  achievements.js
  */
 (function () {
   const Utils = window.XCD.core.Utils;

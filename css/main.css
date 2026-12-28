@@ -3360,3 +3360,6 @@ html[data-theme="light"] .ach-tile.unlocked .ach-name { color: #8a6100; }
 @media (max-width: 760px) {
   .ach-grid { grid-template-columns: 1fr; }
 }
+
+/* "Show more" under a paged list (UI.renderSortableTable pageSize) */
+.table-more { display: flex; align-items: center; gap: 10px; padding: 10px 2px 2px; color: var(--text-faint); font-size: 12px; }
