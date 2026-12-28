@@ -376,7 +376,7 @@
   /*
    * Walk-ons: fill roster spots below the 14-per-gender requirement.
    * Clearly weaker than scholarship athletes with poor ceilings — but
-   * roughly 1 in 750 is a hidden legend who blossoms into a star.
+   * roughly 1 in 500 is a hidden legend who blossoms into a star.
    */
   function buildWalkOn(rng, school, gender) {
     const athlete = buildAthlete(rng, school, gender);
@@ -393,8 +393,8 @@
     athlete.devProfile = rng.weightedChoice(
       [{ t: 'normal', w: 50 }, { t: 'bust', w: 35 }, { t: 'late', w: 15 }], (p) => p.w).t;
 
-    // The legend roll: about 1 in 750 walk-ons secretly has a superstar ceiling.
-    if (rng.bool(1 / 750)) {
+    // The legend roll: about 1 in 500 walk-ons secretly has a superstar ceiling.
+    if (rng.bool(1 / 500)) {
       athlete.potential = rng.int(88, 99);
       athlete.devProfile = 'legend';
       athlete.workEthic = rng.int(85, 99);

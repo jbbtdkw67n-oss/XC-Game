@@ -1018,7 +1018,7 @@
       yield;
       // 3) Every program must field 14 men and 14 women. If recruiting
       //    left a roster short, walk-ons fill the gap — weak, low-ceiling
-      //    runners, except the ~1-in-750 hidden legend.
+      //    runners, except the ~1-in-500 hidden legend.
       let playerWalkOns = 0;
       Object.values(this.world.schools).forEach((school) => {
         ['rosterM', 'rosterW'].forEach((rosterKey) => {
