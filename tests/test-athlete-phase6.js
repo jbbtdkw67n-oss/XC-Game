@@ -11,7 +11,7 @@
 //     ratings move your overall
 //   - Saving: unspent points show as coach points for later
 //   - The portal on your own: closed during the season and in your first
-//     summer; open after nationals and in later summers; once per cycle; not
+//     summer; open after nationals, and in the summer only for a runner the coach cut; once per cycle; not
 //     while ineligible or out of eligibility; entering costs trust and team
 //     bond; offers from any division come with a fit score; withdrawing can
 //     cost aid; a commit moves you
@@ -73,15 +73,21 @@ async function run() {
     a.raceLog.unshift({ y: g.year, w: 5, m: 'Test Invitational', p: 1, t: 1500, d: '8k' });
     a.raceLog.unshift({ y: g.year, w: 6, m: 'Test Classic', p: 3, t: 1510, d: '8k' });
     a.raceLog.unshift({ y: g.year, w: CAL.CONFERENCE_WEEK, m: 'Test Conference', p: 12, t: 1520, d: '8k' });
+    // Only the injected term counts (a real one may already be on file).
+    AW.state(g).academics.history = AW.state(g).academics.history.filter((h) => h.level !== 'college');
     AW.state(g).academics.history.push({ y: g.year, term: 'fall', level: 'college', gpa: 3.8, credits: 15 });
     C.state(g).goalLog.push({ year: g.year - 1, key: 'develop', label: 'Develop', met: true });
-    const inbox0 = g.inbox.length;
+    const inbox0 = new Set(g.inbox.map((i) => i.id));
+    const log0 = s.log.length;
     PT.processWeek(g);
-    out.earned = s.balance - b0;
+    // A rating milestone the runner happened to reach on their own isn't
+    // one of the injected honors.
+    const own = s.log.slice(0, s.log.length - log0).filter((r) => /^Reached \d+ overall/.test(r.label)).reduce((t, r) => t + r.pts, 0);
+    out.earned = s.balance - b0 - own;
     out.expected = 4 + 2 + 1 + 1 + 1 + 2;
     PT.processWeek(g);
-    out.again = s.balance - b0;
-    out.inbox = g.inbox.slice(inbox0).some((i) => i.eventType === 'athlete:points');
+    out.again = s.balance - b0 - own;
+    out.inbox = g.inbox.filter((i) => !inbox0.has(i.id)).some((i) => i.eventType === 'athlete:points');
     out.logLabels = s.log.slice(0, 6).map((r) => r.label);
 
     // Spending.
@@ -106,7 +112,10 @@ async function run() {
     s.balance = 9;
     out.coachValue = PT.summary(g).coachValue;
 
-    // The portal on your own.
+    // The portal on your own. Week 1 is roster week: closed unless you're cut.
+    out.weekOne = g.week === 1 ? P.canEnter(g) : { ok: false, closed: true };
+    while (g.week < 2) { settle(); g.advanceWeek(); }
+    settle();
     out.firstSummer = P.canEnter(g);
     while (g.week !== 8) { settle(); g.advanceWeek(); }
     out.inSeason = P.canEnter(g);
@@ -122,6 +131,10 @@ async function run() {
     const rel0 = a.coachRelationship, bond0 = AW.state(g).bond;
     const e = P.enter(g);
     out.enter = e.ok && e.offers >= 3;
+    // The coach you are leaving calls no meetings (no end-of-season one).
+    const met0 = C.state(g).met.exit; C.state(g).met.exit = null;
+    out.noMeetingLeaving = g.week === CAL.AWARDS_WEEK + 1 && C.dueMeeting(g, new X.core.SeededRNG(5)) === null;
+    C.state(g).met.exit = met0;
     out.relDrop = rel0 - a.coachRelationship;
     out.bondDrop = bond0 - AW.state(g).bond;
     const v = P.view(g);
@@ -134,12 +147,18 @@ async function run() {
     out.aidNotUp = C.scholarshipPct(g) <= pct0;
     out.sameCycle = P.canEnter(g);
     // The summer after is the same offseason; the one after that is new.
-    while (g.week !== 1) { settle(); g.advanceWeek(); }
+    while (g.week !== 2) { settle(); g.advanceWeek(); }
     settle();
     out.sameSummer = P.canEnter(g);
     g.advanceWeek();
     while (g.week !== 1) { settle(); g.advanceWeek(); }
     settle();
+    out.weekOneLater = P.canEnter(g);
+    g.advanceWeek();
+    settle();
+    // The summer window is only for a runner the coach cut.
+    out.summerUncut = P.canEnter(g);
+    C.state(g).cutYear = g.year - 1;
     out.summer = P.canEnter(g);
     const from = a.schoolId;
     const e2 = P.enter(g);
@@ -167,14 +186,17 @@ async function run() {
   ok(eng.coachValue === 9, 'saved points show as coach points');
   ok(!eng.firstSummer.ok && /season first/.test(eng.firstSummer.reason), 'no portal in your first summer: ' + JSON.stringify(eng.firstSummer));
   ok(!eng.inSeason.ok, 'no portal during the season');
+  ok(!eng.weekOne.ok && eng.weekOne.closed && !eng.weekOneLater.ok && eng.weekOneLater.closed, 'the portal is closed in Week 1 (roster week): ' + JSON.stringify([eng.weekOne, eng.weekOneLater]));
   ok(!eng.inelig.ok && !eng.noElig.ok, 'no portal while ineligible or without eligibility to use');
   ok(eng.open.ok && eng.open.window === 'offseason' && eng.open.consequences.length >= 3, 'the portal opens after nationals and spells out the cost');
   ok(eng.enter && eng.voluntary, 'you can enter on your own and get offers');
+  ok(eng.noMeetingLeaving, 'the coach you are leaving calls no end-of-season meeting');
   ok(eng.relDrop >= 10 && eng.bondDrop > 0, 'entering costs trust and team bond: ' + [eng.relDrop, eng.bondDrop]);
   ok(eng.fit, 'offers show how well each program fits what you want');
   ok(!eng.twice.ok && !eng.sameCycle.ok && !eng.sameSummer.ok, 'once per offseason (the summer after counts as the same one)');
   ok(eng.withdrew && eng.aidNotUp, 'withdrawing sends you back (aid can only go down)');
-  ok(eng.summer.ok && eng.summer.window === 'summer' && eng.summerMove, 'a later summer opens again; a commit moves you now');
+  ok(!eng.summerUncut.ok && /cut/.test(eng.summerUncut.reason), 'the summer window is closed to a runner who was not cut: ' + JSON.stringify(eng.summerUncut));
+  ok(eng.summer.ok && eng.summer.window === 'summer' && eng.summerMove, 'a runner cut last season can enter in the summer; a commit moves you now');
   ok(!eng.justArrived.ok, 'a new transfer cannot re-enter right away');
   ok(eng.transfers.join() === 'withdrew*,transferred', 'the transfer ledger records each trip: ' + eng.transfers);
   ok(eng.roundTrip, 'points and portal state survive a save round-trip');
@@ -209,19 +231,72 @@ async function run() {
   ok(after.v === before + 1 && after.bal < 20, 'buying from the screen raises the rating: ' + JSON.stringify([before, after]));
   await page.evaluate(() => window.XCD.ui.navigate('athcoach'));
   ok(await page.$('[data-penter]'), 'the Coach screen offers the portal after nationals');
+  const entryRoom = await page.evaluate(() => {
+    const c = document.querySelector('[data-penter]').closest('.card');
+    const top = c.closest('.ac-coach-top');
+    const next = top && top.nextElementSibling;
+    const text = c.querySelector('.ac-pe-text');
+    return { gap: next ? Math.round(next.getBoundingClientRect().top - c.getBoundingClientRect().bottom) : null, inner: text ? Math.round(document.querySelector('[data-penter]').getBoundingClientRect().top - text.getBoundingClientRect().bottom) : null };
+  });
+  ok(entryRoom.gap >= 24 && entryRoom.inner >= 24, 'the "Enter the transfer portal" card has room inside and below: ' + JSON.stringify(entryRoom));
   await page.click('[data-penter]');
   await page.click('#active-modal #pe-yes');
   await page.click('#active-modal [data-cresult-close]');
+  // On good terms the coach may make a last-ditch offer: keep shopping.
+  await page.waitForTimeout(200);
+  if (await page.$('#active-modal [data-ld="go"]')) {
+    await page.click('#active-modal [data-ld="go"]');
+    await page.click('#active-modal [data-cresult-close]');
+  }
   await page.waitForSelector('[data-pdiv]', { timeout: 4000 }).catch(() => {});
   ok(await page.$('[data-pdiv="all"]') && await page.$('.ac-portal [data-pcommit]'), 'portal offers list with a division filter');
+  // Room around the portal: a clear gap before the coach tiles below it,
+  // and "Withdraw" in its own footer under the offers.
+  const room = await page.evaluate(() => {
+    const p = document.querySelector('.ac-portal');
+    const top = p && p.closest('.ac-coach-top');
+    const next = top && top.nextElementSibling;
+    const foot = p && p.querySelector('.ac-po-foot');
+    const grid = p && p.querySelector('.ac-po-grid');
+    return { gap: top && next ? Math.round(next.getBoundingClientRect().top - p.getBoundingClientRect().bottom) : null, foot: foot && grid ? Math.round(foot.getBoundingClientRect().top - grid.getBoundingClientRect().bottom) : null };
+  });
+  ok(room.gap >= 20 && room.foot >= 16, 'the portal has room: a gap before the tiles and a footer for Withdraw: ' + JSON.stringify(room));
   const divs = await page.$$eval('[data-pdiv]', (bs) => bs.map((b) => b.dataset.pdiv));
   if (divs.length > 1) {
     await page.click(`[data-pdiv="${divs[1]}"]`);
-    const shown = await page.$$eval('.ac-portal-table tbody tr', (rs) => rs.length);
+    const shown = await page.$$eval('.ac-po-card', (rs) => rs.length);
     const want = await page.evaluate((d) => window.XCD.engine.AthletePortal.view(window.XCD.ui.state.game).offers.filter((o) => o.division === d).length, divs[1]);
     ok(shown === want, 'the division filter narrows the offers: ' + [shown, want]);
   }
 
+  // The last-ditch offer: on good terms the coach may try to keep you; on
+  // poor terms never. Taking it pulls you out with no penalty for coming
+  // back, and no old-coach meeting waits while you are in the portal.
+  const ld = await page.evaluate(() => {
+    const X = window.XCD, g = X.ui.state.game, C = X.engine.AthleteCoach, P = X.engine.AthletePortal, AW = X.engine.AthleteWeek, L = X.engine.AthleteLife;
+    const a = g.getPlayerAthlete();
+    const base = g.seed;
+    const reset = () => { g.athleteCareer.transfer = null; g.athleteCareer.portalCycles = []; C.state(g).notices = []; };
+    const tries = (r, bond) => { let n = 0; for (let i = 0; i < 20; i++) { reset(); a.coachRelationship = r; AW.state(g).bond = bond; g.seed = base + i * 11; const e = P.enter(g); if (e.ok && e.lastDitch) n++; } reset(); g.seed = base; return n; };
+    const out = { good: tries(88, 78), poor: tries(48, 50) };
+    for (let i = 0; i < 30; i++) {
+      reset(); a.coachRelationship = 90; AW.state(g).bond = 80; g.seed = base + i * 13;
+      L._present(g, 'coach', 'exit', null, new X.core.SeededRNG(3), null);
+      const e = P.enter(g);
+      out.meetingDropped = !(L.state(g).pending && L.state(g).pending.kind === 'coach');
+      if (!e.lastDitch) continue;
+      const n = C.pendingNotice(g);
+      const r = C.answerLastDitch(g, n.id, true);
+      const t = (g.athleteCareer.transfers || []).slice(-1)[0];
+      out.stayed = r.ok && !g.athleteCareer.transfer && t && t.outcome === 'stayed on a last-ditch offer' && !C.pendingNotice(g);
+      break;
+    }
+    g.seed = base;
+    return out;
+  });
+  ok(ld.good >= 4 && ld.poor === 0, 'a last-ditch offer comes only on good terms: ' + JSON.stringify(ld));
+  ok(ld.stayed, 'taking the last-ditch offer pulls you out of the portal: ' + JSON.stringify(ld));
+  ok(ld.meetingDropped, 'no old-coach meeting waits once you are in the portal');
   ok(!errors.length, 'no page errors: ' + errors.slice(0, 3).join(' | '));
   await browser.close();
   if (fails.length) {

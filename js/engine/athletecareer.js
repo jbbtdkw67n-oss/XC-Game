@@ -14,6 +14,9 @@
  *   AthleteCareer.previewRatings(spec)      { physical, mental, overall }
  *   AthleteCareer.buildPlayerRecruit(gs, spec, rng)
  *   AthleteCareer.has(athlete, key)         does this runner carry a tendency?
+ *   AthleteCareer.applyTemplate(spec, key)  fill a spec from a quick-start template
+ *   AthleteCareer.applyPriorities(spec)     college priorities → preference values
+ *   AthleteCareer.targetDivisions(gsOrSpec) the divisions that recruit you (all three if unset)
  */
 (function () {
   const D = window.XCD.data;
@@ -41,6 +44,7 @@
       personality: [],
       prefs,
       locationDir: 'any',
+      targetDivisions: AC().DIVISIONS.slice(),
       shifts: { physical: {}, mental: {} },
       sandbox: false
     };
@@ -155,6 +159,9 @@
     }
     if (!(spec.first || '').trim() || !(spec.last || '').trim()) errors.push('Your runner needs a first and last name.');
     if (!spec.hometownState) errors.push('Pick a home state.');
+    const divs = spec.targetDivisions;
+    if (divs && (!Array.isArray(divs) || !divs.length || divs.some((d) => !AC().DIVISIONS.includes(d)))) errors.push('Pick at least one division.');
+    if (!(spec.hometownCity || '').trim()) errors.push('Pick your hometown.');
     return errors;
   }
 
@@ -276,6 +283,7 @@
       rec.devProfile = 'legend';
     }
 
+    rec.divisionPreference = divisionPreferenceFor(targetDivisions(spec));
     gs.world.recruits[rec.id] = rec;
 
     // Re-rank the class with the player in it, then pin the chosen stars.
@@ -303,8 +311,11 @@
         ac.schoolId = a.schoolId;
         gs.logNews(`${a.fullName} arrives on campus at ${school ? school.name : 'school'} as a ${a.classYear.toLowerCase()}.`);
       }
+      const fromHs = ac.phase !== 'college';
       ac.phase = 'college';
       if (ac.recruiting && ac.recruiting.signed) ac.recruiting.signed.seen = true;
+      // High-school decisions stay in high school: one still open settles now.
+      if (fromHs && window.XCD.engine.AthleteLife && window.XCD.engine.AthleteLife.settleLeftover) window.XCD.engine.AthleteLife.settleLeftover(gs);
     } else if (!a && !(gs.world.recruits || {})[gs.playerAthleteId]) {
       ac.phase = ac.phase === 'college' ? 'graduated' : 'unsigned';
     }
@@ -332,8 +343,71 @@
     return !!(athlete && athlete.tendencies && athlete.tendencies.includes(key));
   }
 
+  /* ---------------- College priorities and templates (the creator) ---------------- */
+  // The top priorities (up to three, in order) a spec's preference values
+  // already express: the highest values at or above the motivation line.
+  function prioritiesFromPrefs(prefs) {
+    const T = AC().MOTIVATION_THRESHOLD;
+    return AC().RECRUITING_PREFS
+      .filter((p) => p.key !== 'location' && ((prefs || {})[p.key] ?? p.def) >= T)
+      .sort((a, b) => ((prefs || {})[b.key] ?? b.def) - ((prefs || {})[a.key] ?? a.def))
+      .slice(0, AC().PRIORITY_PICKS)
+      .map((p) => p.key);
+  }
+
+  // Write `spec.priorities` and `spec.locationDir` into `spec.prefs`: picks
+  // at 95 / 85 / 75, everything else at its default, and Distance From Home
+  // high when a direction was chosen.
+  function applyPriorities(spec) {
+    const picks = (spec.priorities || []).filter((k) => k !== 'location').slice(0, AC().PRIORITY_PICKS);
+    spec.priorities = picks;
+    const prefs = {};
+    AC().RECRUITING_PREFS.forEach((p) => { prefs[p.key] = p.def; });
+    picks.forEach((k, i) => { if (k in prefs) prefs[k] = AC().PRIORITY_VALUES[i]; });
+    prefs.location = spec.locationDir === 'near' || spec.locationDir === 'far' ? AC().LOCATION_VALUE : AC().RECRUITING_PREFS.find((p) => p.key === 'location').def;
+    spec.prefs = prefs;
+    return spec;
+  }
+
+  // Fill Talent, Style and College from a quick-start template. Name,
+  // gender, hometown, major and look are kept.
+  function applyTemplate(spec, key) {
+    const t = (AC().TEMPLATES || []).find((x) => x.key === key);
+    if (!t) return spec;
+    const v = t.set;
+    spec.stars = v.stars;
+    spec.potential = v.potential;
+    spec.devType = v.devType;
+    spec.generational = false;
+    spec.running = (v.running || []).slice();
+    spec.personality = (v.personality || []).slice();
+    spec.priorities = (v.priorities || []).slice();
+    spec.locationDir = v.locationDir || 'any';
+    spec.shifts = { physical: {}, mental: {} };
+    if (v.targetDivisions) spec.targetDivisions = v.targetDivisions.slice();
+    spec.template = t.key;
+    return applyPriorities(spec);
+  }
+
+  // The divisions that recruit the runner, from a game or a spec. Old saves
+  // (and specs without the list) hear from all three.
+  function targetDivisions(gsOrSpec) {
+    const spec = gsOrSpec && gsOrSpec.athleteCareer ? gsOrSpec.athleteCareer.spec : gsOrSpec;
+    const list = spec && Array.isArray(spec.targetDivisions) ? spec.targetDivisions.filter((d) => AC().DIVISIONS.includes(d)) : [];
+    return list.length ? AC().DIVISIONS.filter((d) => list.includes(d)) : AC().DIVISIONS.slice();
+  }
+
+  // The CPU side of the runner's own recruit: a runner who only wants one
+  // lower division reads like a recruit who prefers it.
+  function divisionPreferenceFor(divs) {
+    const low = divs.filter((d) => d !== 'DI');
+    return !divs.includes('DI') && low.length === 1 ? low[0] : null;
+  }
+
   window.XCD.engine.AthleteCareer = {
+    targetDivisions, divisionPreferenceFor,
     defaultSpec, effective, cost, validate, baseRatings, previewRatings,
-    buildPlayerRecruit, has, overallOf, onRollover, blockingDecision
+    buildPlayerRecruit, has, overallOf, onRollover, blockingDecision,
+    prioritiesFromPrefs, applyPriorities, applyTemplate
   };
 })();

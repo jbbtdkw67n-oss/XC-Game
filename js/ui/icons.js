@@ -153,7 +153,7 @@
     manila: ['#ffe6a8', '#f4bf55', '#d0901f'], cloud: ['#ffffff', '#e5ebf3', '#b3bfcf'],
     dawn: ['#ffd27f', '#ff8e5e', '#d9507a'], chalk: ['#5c9a78', '#367556', '#1f4d36'],
     lung: ['#ffc2cd', '#f2849a', '#c44a64'], lizard: ['#dcf2a6', '#a2d05e', '#5f9a32'],
-    wolf: ['#e2e7ef', '#a3afc0', '#66738a'], straw: ['#fbe7a2', '#e6bd55', '#b8862a'],
+    wolf: ['#e2e7ef', '#a3afc0', '#66738a'], wolfnight: ['#a9bbdc', '#6276a0', '#3a4868'], straw: ['#fbe7a2', '#e6bd55', '#b8862a'],
     sand: ['#ffe9a8', '#f2c75a', '#d29a2a'], asphalt: ['#8a95a6', '#5a6576', '#3a4250']
   };
   const RAD = {
@@ -790,6 +790,19 @@
       `<ellipse cx="16" cy="22" rx="3.2" ry="2.6" fill="#f5c9c4" stroke-width=".8"/><circle cx="14.8" cy="22" r=".6" fill="#8a4b4b" ${N}/><circle cx="17.2" cy="22" r=".6" fill="#8a4b4b" ${N}/>` +
       `<ellipse cx="12.9" cy="14.2" rx="1.6" ry="1.2" fill="#f2b84a" stroke-width=".8"/><rect x="12.1" y="13.9" width="1.6" height=".6" fill="${O}" ${N}/>` +
       `<ellipse cx="19.1" cy="14.2" rx="1.6" ry="1.2" fill="#f2b84a" stroke-width=".8"/><rect x="18.3" y="13.9" width="1.6" height=".6" fill="${O}" ${N}/>`],
+    ['underdog', ':underdog:', 'Underdog',
+      // A lone wolf sitting on a rock ledge, howling up at a big gold moon.
+      `<circle cx="6.8" cy="8" r="5.6" fill="@gold"/>` +
+      `<circle cx="5.2" cy="6.8" r="1.1" fill="#e8a90c" ${N} opacity=".55"/><circle cx="8.4" cy="10.2" r=".9" fill="#e8a90c" ${N} opacity=".55"/><circle cx="4.6" cy="10.2" r=".6" fill="#e8a90c" ${N} opacity=".55"/>` +
+      `<path d="M3.4 5c.8-1.1 1.9-1.8 3.2-2" fill="none" stroke="#fff" stroke-width="1" opacity=".75"/>` +
+      sparkle(27.4, 6, 1.6) + sparkle(4.2, 19.6, 1.3) + sparkle(11, 16.6, 1) +
+      `<path d="M14 31l2.6-3.6H30l1.4 3.6z" fill="@rock"/><path d="M16.6 27.4H20L18 31h-4z" ${SH}/>` +
+      `<path d="M13.6 6.8l3.8-2.4.8-.4.4-3.2 1.8 2.8 1-2 1 3.6c1.4 1.6 2 3.8 2.2 5.8 2.6 2.6 4 6.4 3.8 10.4 1.2-.4 2.4 0 3 .8-.8 2.4-2.2 3.8-3.8 4.2l.2 1H18.6l.6-1.4.2-6c-.4-3.4-1.2-6.4-2.6-8.6-.8-.8-1.4-1.4-1.8-2.2l-1.2-.2 1.6-1z" fill="@wolfnight"/>` +
+      `<path d="M17.6 12.2c1.2 2.2 2 5 2.2 8l1.2-.2c-.2-3-1-5.8-2.4-8z" fill="#e4ebf5" ${N}/>` +
+      `<path d="M23 27.4c1.8-2.4 2.8-5 2.6-7.8M21.4 27.4V21.6" fill="none" stroke-width=".9"/>` +
+      `<path d="M18.8 3.4l.1-1.5.9 1.7z" fill="#f2a5b4" ${N}/>` +
+      `<circle cx="19.2" cy="5.8" r=".75" fill="${O}" ${N}/>` +
+      `<path d="M21.8 8c.9 1 1.4 2.2 1.6 3.6" fill="none" stroke="#fff" stroke-width=".9" opacity=".35"/>`],
     ['wolf', '🐺', 'Wolf',
       `<path d="M6 4l5 6h10l5-6 1 10c0 2-1 3.6-2.4 4.6L21 22l-2 5h-6l-2-5-3.6-3.4C6 17.6 5 16 5 14z" fill="@wolf"/>` +
       `<path d="M7.4 7.4l2.4 3-1.8 1.4zM24.6 7.4l-2.4 3 1.8 1.4z" fill="#f2a5b4" ${N}/>` +
@@ -973,6 +986,81 @@
     });
   }
 
+  /* ---- Phones: clean line icons, far fewer of them ----
+   * When XCD.icons.phoneMode(el) says so (the iPhone layout, set by
+   * mshell.js), an emoji that sits alone in its slot (an icon tile, an
+   * icon-only button) becomes the matching line icon from the side menu's
+   * set (XCD.icons.lineFor), and an emoji inside a sentence, a title or a
+   * button label is dropped. Desktop keeps the art icons. */
+  const RE_ANY = /(?:[0-9#*]\uFE0F?\u20E3|[\u{1F1E6}-\u{1F1FF}]{2}|\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic}\uFE0F?)*)\uFE0F?/gu;
+  const KEEP_CH = new Set(['▶', '◀', '↔', '↕', '↪', '™', '©', '®', '✔', '♦', '♥', '♀', '♂', '➖', '⬜']);
+  function phoneOn(el) {
+    const f = XCD.icons.phoneMode;
+    return !!(f && el && el.nodeType === 1 && f(el));
+  }
+  const RE_CODE = /:([a-z][a-z-]+):/g;
+  function phoneEmoji(text) {
+    const codes = (text.match(RE_CODE) || []).filter((c) => BY_ID[c.slice(1, -1)]).map((c) => c.slice(1, -1));
+    return codes.concat((text.match(RE_ANY) || []).filter((m) => !KEEP_CH.has(m.replace(/\uFE0F/g, ''))));
+  }
+  // Honours and championships keep their emoji on phones too (mshell.js
+  // answers 'KEEP' for them): the trophies, medals and All-American flag.
+  const keeps = (m) => {
+    const key = BY_ID[m] ? m : (BY_EMOJI[strip(m)] || strip(m));
+    return lineMarkup(key) === 'KEEP';
+  };
+  function phoneStrip(text, keepHonours) {
+    if (keepHonours) {
+      text = text.replace(RE_CODE, (c) => (BY_ID[c.slice(1, -1)] && !keeps(c.slice(1, -1)) ? '\u0000' : c))
+        .replace(RE_ANY, (m) => (KEEP_CH.has(m.replace(/\uFE0F/g, '')) || keeps(m) ? m : '\u0000'));
+      return text.replace(/\s*\u0000+\s*/g, (m, off, all) => (off === 0 || off + m.length === all.length || !/\s/.test(m) ? '' : ' '));
+    }
+    let out = text.replace(RE_CODE, (c) => (BY_ID[c.slice(1, -1)] ? '\u0000' : c)).replace(RE_ANY, (m) => (KEEP_CH.has(m.replace(/\uFE0F/g, '')) ? m : '\u0000'));
+    out = out.replace(/\s*\u0000+\s*/g, (m, off, all) => (off === 0 || off + m.length === all.length || !/\s/.test(m) ? '' : ' '));
+    return out;
+  }
+  function soloIn(parent, node) {
+    if (!parent || parent.nodeType !== 1 || TEXT_ONLY.has(parent.nodeName) || parent.namespaceURI === SVG_NS) return false;
+    return [...parent.childNodes].every((c) => c === node || (c.nodeType === 3 && !c.data.trim()));
+  }
+  function lineMarkup(emojiOrId) {
+    const f = XCD.icons.lineFor;
+    return f ? f(emojiOrId) : '';
+  }
+  function phoneText(node, parent) {
+    const hits = phoneEmoji(node.data);
+    if (!hits.length) return;
+    if (!phoneStrip(node.data).trim() && soloIn(parent, node)) {
+      const key = BY_ID[hits[0]] ? hits[0] : BY_EMOJI[strip(hits[0])] || strip(hits[0]);
+      const m = lineMarkup(key);
+      if (m === 'KEEP') { paintArt(node, parent); return; }
+      if (!m) { node.data = ''; parent.classList.add('li-gone'); return; }
+      parent.classList.add('li-slot');
+      parent.innerHTML = m;
+      return;
+    }
+    const kept = phoneStrip(node.data, true);
+    if (kept !== node.data) node.data = kept;
+    if (hits.some(keeps)) paintArt(node, parent);
+  }
+  function phoneSvgs(root) {
+    const list = root.matches && root.matches('svg.gi') ? [root] : [...(root.querySelectorAll ? root.querySelectorAll('svg.gi') : [])];
+    list.forEach((el) => {
+      const parent = el.parentNode;
+      if (!parent || !phoneOn(parent)) return;
+      const use = el.querySelector('use');
+      const id = use ? (use.getAttribute('href') || '').replace('#gi-', '') : '';
+      if (lineMarkup(id) === 'KEEP') return;
+      if (soloIn(parent, el)) {
+        const m = lineMarkup(id);
+        if (!m) { el.remove(); parent.classList.add('li-gone'); return; }
+        parent.classList.add('li-slot');
+        el.insertAdjacentHTML('afterend', m);
+      }
+      el.remove();
+    });
+  }
+
   function iconNode(doc, id) {
     const el = doc.createElementNS(SVG_NS, 'svg');
     el.setAttribute('class', 'gi');
@@ -994,8 +1082,12 @@
 
   function paintText(node) {
     const parent = node.parentNode;
-    if (!parent || !RE_TEST.test(node.data)) return;
-    if (SKIP.has(parent.nodeName)) return;
+    if (!parent || SKIP.has(parent.nodeName)) return;
+    if (phoneOn(parent)) { phoneText(node, parent); return; }
+    paintArt(node, parent);
+  }
+  function paintArt(node, parent) {
+    if (!RE_TEST.test(node.data)) return;
     LEGACY_TITLES.forEach(([re, code]) => { if (re.test(node.data)) node.data = node.data.replace(re, code); });
     if (TEXT_ONLY.has(parent.nodeName) || parent.namespaceURI === SVG_NS) {
       node.data = stripEmoji(node.data);
@@ -1012,9 +1104,12 @@
   }
 
   function paintAttrs(el) {
+    const phone = phoneOn(el);
     ATTRS.forEach((a) => {
       const v = el.getAttribute(a);
-      if (v && RE_TEST.test(v)) el.setAttribute(a, stripEmoji(v));
+      if (!v) return;
+      if (phone && phoneEmoji(v).length) el.setAttribute(a, phoneStrip(v).trim());
+      else if (RE_TEST.test(v)) el.setAttribute(a, stripEmoji(v));
     });
   }
 
@@ -1028,11 +1123,14 @@
       paintAttrs(root);
     }
     root.querySelectorAll('[title],[aria-label],[placeholder],optgroup[label]').forEach(paintAttrs);
-    if (!RE_TEST.test(root.textContent || '')) return;
+    if (XCD.icons.phoneMode) phoneSvgs(root);
+    const txt = root.textContent || '';
+    const phone = !!XCD.icons.phoneMode && phoneEmoji(txt).length > 0;
+    if (!phone && !RE_TEST.test(txt)) return;
     const doc = root.ownerDocument || root;
     const walker = doc.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
     const hits = [];
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (RE_TEST.test(n.data)) hits.push(n);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (RE_TEST.test(n.data) || (phone && phoneEmoji(n.data).length)) hits.push(n);
     hits.forEach(paintText);
   }
 

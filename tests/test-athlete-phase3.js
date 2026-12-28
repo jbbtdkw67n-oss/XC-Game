@@ -18,7 +18,7 @@
 //   - Grades, ineligibility and the Top 7 call reach the Inbox; the state
 //     survives a save round-trip; the My Runner hub drives it all
 const { chromium } = require('playwright');
-const { wireErrors, launchOpts, pinRandom } = require('./helpers');
+const { wireErrors, launchOpts, pinRandom, settlePopups } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -118,9 +118,14 @@ async function run() {
     while (g.athleteCareer.phase !== 'college') g.advanceWeek();
     out.hsGpa = L.hsGpa;
     out.freshEligible = !L.academics.ineligible;
-    // College: neglect the books in Engineering and fail the fall.
+    // College: neglect the books in Engineering and fail the fall. (Since
+    // Phase 4B a first failed semester is probation; this runner is already
+    // on it, so the fall makes them ineligible. Probation's study plan holds
+    // academics at 35%, so a run of bad choices sinks the grades.)
     const a = g.getPlayerAthlete();
     a.academics = 30;
+    L.academics.probation = { since: { y: g.year - 1, w: 21, term: 'spring' }, gpa: 1.9, fails: 1 };
+    X.engine.AthleteLife.state(g).mods.push({ kind: 'gpa', value: -1.6, until: 1e9, src: 'test' });
     AW.setBudget(g, { academics: 5, running: 65, social: 30 });
     AW.setTraining(g, 'follow');
     const buy0 = L.buyIn;
@@ -134,6 +139,7 @@ async function run() {
     while (g.week <= CAL.NATIONAL_WEEK) g.advanceWeek();
     out.champRaces = (a.raceLog || []).filter((r) => r.y === g.year && r.w >= CAL.CONFERENCE_WEEK && r.w <= CAL.NATIONAL_WEEK).length;
     // A passing spring restores eligibility at the rollover.
+    X.engine.AthleteLife.state(g).mods = [];
     a.academics = 80;
     AW.applyPreset(g, 'student');
     while (g.week !== 1) g.advanceWeek();
@@ -165,6 +171,13 @@ async function run() {
     const kick = AW.raceTactic(g, a, teamT);
     out.kickPlan = kick !== teamT && kick.kick > X.data.racePhilosophy('sit-and-kick').tactic.kick && AW.strategyFits(g);
     out.badStrategy = AW.setRaceStrategy(g, 'teleport');
+    // Your own "go out hard" is bolder than a conservative coach's plan, and
+    // bolder than the same philosophy run by a whole team.
+    AW.setRaceStrategy(g, 'aggressive');
+    const hard = AW.raceTactic(g, a, X.data.racePhilosophy('conservative').tactic);
+    const teamHard = X.data.racePhilosophy('aggressive').tactic;
+    out.ownHard = hard.earlyPace < teamHard.earlyPace && hard.packBias < teamHard.packBias && hard.reserveBonus > teamHard.reserveBonus;
+    AW.setRaceStrategy(g, 'sit-and-kick');
     // Inbox: grades, ineligibility, reinstatement, the Top 7 call.
     const types = new Set((g.inbox || []).map((m) => m.type || (m.payload && m.payload.type)).filter(Boolean));
     out.inboxTitles = (g.inbox || []).map((m) => m.title).filter((t) => /grades|Midterm|ineligible|Eligible again|Top 7/i.test(t)).slice(0, 8);
@@ -188,6 +201,7 @@ async function run() {
   ok(wk.ownFocus && wk.buyDown, 'doing your own thing trains the focus and costs buy-in');
   ok(wk.pushEase, 'push and ease shape development, fatigue and miles (on a copy of the plan)');
   ok(wk.teamPlan && wk.kickPlan && !wk.badStrategy, 'race strategy swaps the tactic, with the tendency edge');
+  ok(wk.ownHard, 'your own go-out-hard plan goes out harder than a team running it');
   ok(wk.inboxTitles.some((t) => /grades/i.test(t)) && wk.inboxTitles.some((t) => /ineligible/i.test(t)) && wk.inboxTitles.some((t) => /Eligible again/.test(t)), 'grades and eligibility reach the inbox: ' + JSON.stringify(wk.inboxTitles));
   ok(wk.roundTrip, 'the week survives a save round-trip');
 
@@ -200,10 +214,13 @@ async function run() {
     AR.commit(g, AR.liveOffers(g)[0]);
     while (g.athleteCareer.phase !== 'college') g.advanceWeek();
     const snap = JSON.stringify(g.toJSON());
+    // Controlled: no dilemmas (injuries, suspensions) muddying the comparison.
+    const rate = X.data.ATHLETE_CAREER.DILEMMA_RATE;
+    X.data.ATHLETE_CAREER.DILEMMA_RATE = 0;
     const run = (choice, focusKey) => {
       let speed = 0;
       // Ratings move in whole points, so average enough runs to see it.
-      for (let k = 0; k < 6; k++) {
+      for (let k = 0; k < 16; k++) {
         const h = X.engine.GameState.fromJSON(JSON.parse(snap));
         h.seed += k * 37;
         AW.setTraining(h, choice, focusKey);
@@ -211,9 +228,11 @@ async function run() {
         while (h.week <= 12) h.advanceWeek();
         speed += h.getPlayerAthlete().speed - s0;
       }
-      return speed / 6;
+      return speed / 16;
     };
-    return { follow: run('follow'), speed: run('own', 'speed') };
+    const res = { follow: run('follow'), speed: run('own', 'speed') };
+    X.data.ATHLETE_CAREER.DILEMMA_RATE = rate;
+    return res;
   });
   ok(focus.speed > focus.follow, 'a speed focus builds more speed than the plan: ' + JSON.stringify(focus));
 
@@ -235,27 +254,25 @@ async function run() {
     if (g.athleteCareer.recruiting.signed) g.athleteCareer.recruiting.signed.seen = true;
     X.ui.renderShell();
   });
-  ok(await page.$('.ac-slider') && await page.$('[data-train]') && await page.$('[data-strategy]'), 'This Week shows the budget, plan and race cards');
+  ok(await page.$('.ac-preset') && !(await page.$('input[type=range][data-share]')) && await page.$('[data-train]') && await page.$('[data-strategy]'), 'This Week shows the budget, plan and race cards');
   ok(await page.$('.ac-board-row.me'), 'the season board marks your spot');
   await page.click('[data-preset="grind"]');
   await page.click('[data-train="own"]');
   await page.click('[data-focus="hills"]');
   await page.click('[data-strategy="aggressive"]');
-  await page.$eval('[data-share="social"]', (el) => { el.value = 20; el.dispatchEvent(new Event('change', { bubbles: true })); });
   const ui = await page.evaluate(() => {
     const L = window.XCD.ui.state.game.athleteCareer.life;
     return { b: L.budget, t: L.training, r: L.raceStrategy, preset: L.preset };
   });
-  ok(ui.b.social === 20 && ui.b.academics + ui.b.running + ui.b.social === 100, 'the social slider rebalances the week: ' + JSON.stringify(ui.b));
+  ok(ui.preset === 'grind' && ui.b.social === 5 && ui.b.academics + ui.b.running + ui.b.social === 100, 'a preset sets the week: ' + JSON.stringify(ui.b));
+  ok(await page.$$eval('.ac-preset', (els) => els.length === 5 && els.every((e) => /\d+ h/.test(e.textContent) && /Dev \d+%/.test(e.textContent))), 'every preset shows its hours and effects');
   ok(ui.t.choice === 'own' && ui.t.focus === 'hills' && ui.r === 'aggressive', 'training and race choices stick: ' + JSON.stringify(ui));
   await page.click('#btn-advance-week');
-  await page.waitForTimeout(150);
-  // Close any pop-up the week brought.
-  for (let i = 0; i < 3 && await page.$('#active-modal'); i++) {
-    await page.click('#active-modal [data-modal-close]').catch(() => page.evaluate(() => window.XCD.ui.closeModal && window.XCD.ui.closeModal()));
-    await page.waitForTimeout(80);
-  }
+  // Close any pop-up the week brought (they open on timers, one after another).
+  await settlePopups(page);
   if (await page.evaluate(() => window.XCD.ui.state.currentScreen) !== 'athlete') await page.evaluate(() => window.XCD.ui.navigate('athlete'));
+  // Leaving the Race Center opens the pop-ups it held back.
+  await settlePopups(page);
   ok(await page.$('.ac-days'), "the coach's plan shows after a week");
   await page.click('#ac-tab-profile');
   ok(await page.$('.ac-hero'), 'the Profile tab still shows the runner');

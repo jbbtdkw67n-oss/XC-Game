@@ -35,6 +35,10 @@
   const AC = () => window.XCD.data.ATHLETE_CAREER;
   const CAL = () => window.XCD.data.CALENDAR;
   const Events = () => window.XCD.engine.Events;
+  // Your own race plan, against a team philosophy (see raceTactic).
+  const OWN_PLAN_EARLY = 1.8;
+  const OWN_PLAN_PACK = 1.5;
+  const OWN_AGGRESSIVE_RESERVE = 0.07;
 
   /* ---------------- state ---------------- */
   function state(gs) {
@@ -127,16 +131,45 @@
       n[big] += delta;
     }
     life.budget = n;
-    life.preset = matchPreset(n);
-    return n;
+    applyFloor(gs);
+    life.preset = matchPreset(life.budget);
+    return life.budget;
   }
 
   function setBudget(gs, b) {
     const life = state(gs);
     if (!life) return null;
     life.budget = normalizeBudget(b);
+    applyFloor(gs);
     life.preset = matchPreset(life.budget);
     return life.budget;
+  }
+
+  // Academic probation's study plan: the academics share can't drop under
+  // the floor (35%, or 25% with an academic coach) until it clears.
+  function studyFloor(gs) {
+    const L = state(gs);
+    const pr = L && L.academics.probation;
+    if (!pr) return 0;
+    const Life = window.XCD.engine.AthleteLife;
+    const coached = Life && Life.hasPerk && Life.hasPerk(gs, 'acadcoach');
+    return coached ? AC().ACADEMICS.PROBATION_FLOOR_COACHED : AC().ACADEMICS.PROBATION_FLOOR;
+  }
+  function applyFloor(gs) {
+    const life = state(gs);
+    const f = studyFloor(gs);
+    const b = life.budget;
+    if (!f || b.academics >= f) return false;
+    let need = f - b.academics;
+    const min = AC().TIME_MIN;
+    // Take the time from the bigger of running and social first.
+    ['running', 'social'].sort((x, y) => b[y] - b[x]).forEach((k) => {
+      const give = Math.min(need, Math.max(0, b[k] - min));
+      b[k] -= give; need -= give;
+    });
+    b.academics = f - need;
+    life.preset = matchPreset(b);
+    return true;
   }
 
   function applyPreset(gs, key) {
@@ -177,10 +210,23 @@
   // Called by Training for the player's runner each in-season week with the
   // squad's plan meta and the runner's planned miles. Returns the adjusted
   // { meta, miles } (meta is a copy; the squad's stays untouched).
+  // How far the player's own choices can move development (both ways).
+  const DEV_CAP = 1.2;
+  const DEV_FLOOR = 0.55;
+
+  // The time you really have for each area: a campus job takes 20% of the
+  // week from all three (Phase 5).
+  function work(gs, b) {
+    const Money = window.XCD.engine.AthleteMoney;
+    const k = Money ? Money.timeScale(gs) : 1;
+    if (k === 1) return b;
+    return { academics: b.academics * k, running: b.running * k, social: b.social * k };
+  }
+
   function trainingMods(gs, a, meta, miles, days) {
     const life = state(gs);
     if (!life || !isPlayer(gs, a)) return { meta, miles };
-    const r = life.budget.running;
+    const r = work(gs, life.budget).running;
     const { choice, focus } = choiceInfo(gs);
     const own = choice.key === 'own';
     const m = Object.assign({}, meta);
@@ -202,9 +248,17 @@
     // Off-course life (Phase 4): dilemmas and NIL purchases.
     const Life = window.XCD.engine.AthleteLife;
     if (Life) { dev *= Life.devMod(gs); inj *= Life.injMod(gs); }
+    // A training partner who pushes you.
+    const Team = window.XCD.engine.AthleteTeam;
+    if (Team) dev *= Team.devMod(gs);
     // Your coach (Phase 5): trust shapes the plan.
     const Coach = window.XCD.engine.AthleteCoach;
     if (Coach) dev *= Coach.devMult(gs, a);
+    // Parity with CPU runners: choices trade development against fatigue,
+    // injuries, grades and the coach, but they never stack into an edge no
+    // CPU runner could have. The player's runner develops on the same
+    // engine, within the range CPU training produces.
+    dev = Utils.clamp(dev, DEV_FLOOR, DEV_CAP);
     m.devMult = (m.devMult ?? 1) * dev;
     m.fatigue = (m.fatigue || 0) + fat;
     m.injuryMult = (m.injuryMult ?? 1) * inj;
@@ -221,9 +275,9 @@
   function summerMult(gs, a) {
     const life = state(gs);
     if (!life || !isPlayer(gs, a)) return 1;
-    const avg = life.springRun.n ? life.springRun.sum / life.springRun.n : life.budget.running;
+    const avg = life.springRun.n ? life.springRun.sum / life.springRun.n : work(gs, life.budget).running;
     const Life = window.XCD.engine.AthleteLife;
-    return (0.7 + avg * 0.0085) * (Life ? Life.summerMod(gs) : 1);
+    return Utils.clamp((0.7 + avg * 0.0085) * (Life ? Life.summerMod(gs) : 1), DEV_FLOOR, DEV_CAP);
   }
 
   /* ---------------- race hooks ---------------- */
@@ -233,6 +287,16 @@
     const strat = AC().RACE_STRATEGIES.find((s) => s.key === life.raceStrategy);
     const D = window.XCD.data;
     const t = Object.assign({}, D.racePhilosophy(life.raceStrategy).tactic);
+    // One runner's own plan is bolder than a team philosophy: going out hard
+    // alone means really going (and really paying for it), and a
+    // conservative start alone means truly sitting back. The early-race
+    // levers are pushed further from neutral than a whole team would run.
+    if (t.earlyPace) t.earlyPace = 1 + (t.earlyPace - 1) * OWN_PLAN_EARLY;
+    if (t.packBias) t.packBias *= OWN_PLAN_PACK;
+    // Going out hard on your own is a choice you make with your legs under
+    // you: a little more in the tank than a whole team running that way, so
+    // it isn't a near-certain fade for an ordinary runner.
+    if (life.raceStrategy === 'aggressive') t.reserveBonus = (t.reserveBonus || 0) + OWN_AGGRESSIVE_RESERVE;
     if (strat && strat.fits && strat.fits.some((k) => tend(a, k))) {
       t.kick = (t.kick || 1) * 1.04;
       t.reserveBonus = (t.reserveBonus || 0) + 0.03;
@@ -260,18 +324,22 @@
     return AC().majorInfo(key).difficulty;
   }
 
-  // Expected weekly grade points before noise.
+  // Expected weekly grade before noise (it can run past 4.0: a strong week
+  // still has room for a bad day). A laptop counts as extra study time.
   function expectedGrade(gs, a, share) {
+    const G = AC().ACADEMICS;
+    const Life0 = window.XCD.engine.AthleteLife;
+    const study = share + (Life0 && Life0.studyMod && gs.athleteCareer.social ? Life0.studyMod(gs) : 0);
     const ability = Utils.clamp(((a.academics ?? 55) - 30) / 70, 0, 1);
-    const effort = 1 - Math.exp(-share / 22);
-    let g = 1.0 + 1.6 * ability + 2.2 * effort - 0.18 * (majorDifficulty(gs) - 2);
+    const effort = 1 - Math.exp(-study / G.EFFORT_SCALE);
+    let g = G.GRADE_BASE + G.GRADE_ABILITY * ability + G.GRADE_EFFORT * effort - G.GRADE_DIFFICULTY * (majorDifficulty(gs) - 2);
     if (tend(a, 'academic')) g += 0.15;
     if (tend(a, 'laidback')) g -= 0.08;
     if ((a.fatigue || 0) > 70) g -= 0.25;
     const Life = window.XCD.engine.AthleteLife;
     if (Life && gs.athleteCareer.social) g += Life.gradeMod(gs);
     if (life(gs).burnout >= 3) g -= 0.2;
-    return Utils.clamp(g, 0, 4);
+    return Utils.clamp(g, 0, G.GRADE_CAP);
   }
   const life = (gs) => state(gs);
 
@@ -279,8 +347,64 @@
     return week <= AC().ACADEMICS.FALL_POST_WEEK ? 'fall' : 'spring';
   }
 
+  // The semester grade: weekly work, with the exams counting 25%.
   function termGpa(t) {
-    return t && t.n ? Math.round((t.sum / t.n) * 100) / 100 : null;
+    if (!t || !t.n) return null;
+    const wk = t.sum / t.n;
+    const ex = t.exam && t.exam.length ? t.exam.reduce((s, e) => s + e.grade, 0) / t.exam.length : null;
+    const W = AC().ACADEMICS.EXAM_WEIGHT;
+    return Math.round((ex == null ? wk : (1 - W) * wk + W * ex) * 100) / 100;
+  }
+
+  function currentTerm(gs, rng) {
+    const A = state(gs).academics;
+    const key = termKey(gs.week);
+    const level = inCollege(gs) ? 'college' : 'hs';
+    if (!A.term || A.term.key !== key || A.term.y !== gs.year || A.term.level !== level) {
+      A.term = { y: gs.year, key, level, sum: 0, n: 0, exam: [], offset: Math.round((rng ? rng.gaussian(0, AC().ACADEMICS.TERM_SPREAD) : 0) * 100) / 100 };
+    }
+    if (!A.term.exam) A.term.exam = [];
+    if (A.term.offset == null) A.term.offset = 0;
+    return A.term;
+  }
+
+  /*
+   * An exam: this week's expected grade plus the exam choice's effect, a
+   * tutor's exam help (+0.2) and the exam prep course (+0.6, used up here).
+   * Returns the exam row { w, kind, grade, effect, bonus }.
+   */
+  function recordExam(gs, effect, rng, kind) {
+    const a = runner(gs);
+    if (!a) return null;
+    const t = currentTerm(gs, rng);
+    const Life = window.XCD.engine.AthleteLife;
+    const bonus = Life && Life.examBonus ? Life.examBonus(gs, true) : 0;
+    const raw = expectedGrade(gs, a, work(gs, state(gs).budget).academics) + t.offset + (effect || 0) + bonus + (rng ? rng.gaussian(0, AC().ACADEMICS.WEEK_NOISE) : 0);
+    const row = { w: gs.week, kind: kind || AC().ACADEMICS.EXAM_WEEKS[gs.week] || 'exam', grade: AC().gradePoints(raw), effect: Math.round((effect || 0) * 100) / 100, bonus };
+    t.exam.push(row);
+    return row;
+  }
+
+  // The semester grade if this exam goes with `effect`: the weeks so far,
+  // the rest at the expected grade, and the other exams at the expected grade.
+  function projectTerm(gs, effect, extraBonus, extraWeekly) {
+    const a = runner(gs);
+    const L = state(gs);
+    if (!a) return null;
+    const t = L.academics.term && L.academics.term.y === gs.year && L.academics.term.key === termKey(gs.week) ? L.academics.term : { sum: 0, n: 0, exam: [], offset: 0 };
+    const exp = expectedGrade(gs, a, work(gs, L.budget).academics) + (t.offset || 0) + (extraWeekly || 0);
+    const pts = AC().gradePoints;
+    const fall = termKey(gs.week) === 'fall';
+    const weeks = fall ? AC().ACADEMICS.FALL_POST_WEEK : CAL().WEEKS_PER_YEAR - AC().ACADEMICS.FALL_POST_WEEK;
+    const left = Math.max(0, weeks - t.n);
+    const wk = (t.sum + Math.min(4, Math.max(0, exp)) * left) / Math.max(1, t.n + left);
+    const Life = window.XCD.engine.AthleteLife;
+    const bonus = (Life && Life.examBonus ? Life.examBonus(gs, false) : 0) + (extraBonus || 0);
+    const exams = t.exam.map((e) => e.grade).concat([pts(exp + (effect || 0) + bonus)]);
+    if (exams.length < 2) exams.push(Math.min(4, Math.max(0, exp)));
+    const ex = exams.reduce((s, v) => s + v, 0) / exams.length;
+    const W = AC().ACADEMICS.EXAM_WEIGHT;
+    return Math.round(((1 - W) * wk + W * ex) * 100) / 100;
   }
 
   function cumulative(gs, level) {
@@ -310,6 +434,52 @@
     }
   }
 
+  /*
+   * A posted college semester: under 2.0 puts you on probation the first
+   * time (you still race) and makes you ineligible the second time; a 2.3
+   * or better clears probation.
+   */
+  function judgeTerm(gs, row, failUntil, clearsUntil) {
+    const A = state(gs).academics;
+    const ACD = AC().ACADEMICS;
+    const term = row.term === 'fall' ? 'fall' : 'spring';
+    if (row.gpa < ACD.ELIGIBLE_GPA) {
+      if (A.probation) {
+        setIneligible(gs, `a second semester under 2.0 (${row.gpa.toFixed(2)} this ${term}) while on probation`, failUntil);
+        A.probation.fails = (A.probation.fails || 1) + 1;
+      } else {
+        startProbation(gs, row);
+      }
+      return;
+    }
+    if (A.ineligible && A.ineligible.until === clearsUntil) clearIneligible(gs, `a ${row.gpa.toFixed(2)} ${term} GPA`);
+    if (A.probation && row.gpa >= ACD.PROBATION_CLEAR) {
+      A.probation = null;
+      gs.logNews(`🎓 Off academic probation: a ${row.gpa.toFixed(2)} ${term} semester.`);
+      Events().emit(gs, 'athlete:probation', { cleared: true, gpa: row.gpa });
+    }
+  }
+
+  function startProbation(gs, row) {
+    const A = state(gs).academics;
+    const ACD = AC().ACADEMICS;
+    A.probation = { since: { y: gs.year, w: gs.week, term: row.term }, gpa: row.gpa, fails: 1 };
+    applyFloor(gs);
+    // The coach isn't thrilled: probation costs relationship (at least a
+    // point unless it is already at the floor, more under a coach who holds a
+    // grudge). The change the runner took is kept on the probation record
+    // and told in the notice.
+    const C = window.XCD.engine.AthleteCoach;
+    const a = gs.getPlayerAthlete && gs.getPlayerAthlete();
+    if (a && C && C.coachFx && C.active && C.active(gs)) {
+      const before = a.coachRelationship ?? 60;
+      C.coachFx(gs, { rel: -4 }, null, []);
+      A.probation.coachHit = Math.round(((a.coachRelationship ?? 60) - before) * 100) / 100;
+    }
+    gs.logNews(`📚 Academic probation: a ${row.gpa.toFixed(2)} ${row.term} semester. You can still race, but another semester under 2.0 makes you ineligible.`);
+    Events().emit(gs, 'athlete:probation', { gpa: row.gpa, floor: studyFloor(gs), clear: ACD.PROBATION_CLEAR, coachHit: A.probation.coachHit || 0 });
+  }
+
   function clearIneligible(gs, why) {
     const L = state(gs);
     if (!L.academics.ineligible) return;
@@ -327,24 +497,33 @@
   function academicsWeek(gs, a, rng) {
     const L = state(gs);
     const A = L.academics;
-    const share = L.budget.academics;
+    applyFloor(gs);
+    const share = work(gs, L.budget).academics;
     const key = termKey(gs.week);
     const level = inCollege(gs) ? 'college' : 'hs';
-    if (!A.term || A.term.key !== key || A.term.y !== gs.year || A.term.level !== level) {
-      A.term = { y: gs.year, key, level, sum: 0, n: 0 };
-    }
-    const g = Utils.clamp(expectedGrade(gs, a, share) + rng.gaussian(0, 0.35), 0, 4);
-    A.term.sum += g;
-    A.term.n += 1;
+    const t = currentTerm(gs, rng);
+    // A week graded like a transcript: A 4.0, A− 3.7, B+ 3.3 ...
+    const g = AC().gradePoints(expectedGrade(gs, a, share) + t.offset + rng.gaussian(0, AC().ACADEMICS.WEEK_NOISE));
+    t.sum += g;
+    t.n += 1;
+    // An academic coach: +1 Academics every third week of the semester.
+    const Life = window.XCD.engine.AthleteLife;
+    const coachWeeks = Life && Life.perkWeeks ? Life.perkWeeks(gs, 'acadcoach') : null;
+    if (coachWeeks && coachWeeks % 3 === 0 && (a.academics ?? 55) < 99) a.academics = (a.academics ?? 55) + 1;
     // Study time slowly sharpens (or dulls) the Academics rating.
     if (share >= 45 && rng.bool(0.08) && (a.academics ?? 55) < 95) a.academics = (a.academics ?? 55) + 1;
     else if (share <= 15 && rng.bool(0.04) && (a.academics ?? 55) > 25) a.academics = (a.academics ?? 55) - 1;
     const ACD = AC().ACADEMICS;
-    // Midterm progress report.
+    // Midterm progress reports, fall and spring.
+    if ((gs.week === ACD.MIDTERM_WEEK && key === 'fall') || (gs.week === ACD.SPRING_MIDTERM_WEEK && key === 'spring')) {
+      const mid = termGpa(A.term);
+      A.midterm = { y: gs.year, gpa: mid, level, term: key };
+      const warn = mid < ACD.ELIGIBLE_GPA + 0.2 || (A.probation && mid < ACD.PROBATION_CLEAR);
+      Events().emit(gs, 'athlete:grades', { kind: `${key === 'fall' ? 'Fall' : 'Spring'} midterm report`, gpa: mid, letter: AC().gpaLetter(mid), warn,
+        note: A.probation ? (mid < ACD.ELIGIBLE_GPA ? 'You\'re on probation: another semester under 2.0 makes you ineligible.' : mid < ACD.PROBATION_CLEAR ? `You're on probation: a ${ACD.PROBATION_CLEAR.toFixed(1)} clears it.` : 'On track to clear probation.') : (warn && level === 'college' ? 'A semester under 2.0 puts you on academic probation.' : '') });
+    }
     if (gs.week === ACD.MIDTERM_WEEK && key === 'fall') {
       const mid = termGpa(A.term);
-      A.midterm = { y: gs.year, gpa: mid, level };
-      Events().emit(gs, 'athlete:grades', { kind: 'Midterm report', gpa: mid, letter: AC().gpaLetter(mid), warn: mid < ACD.ELIGIBLE_GPA + 0.2 });
       if (level === 'college' && A.ineligible && A.ineligible.until === 'midterm') {
         if (mid >= ACD.ELIGIBLE_GPA) clearIneligible(gs, `a ${mid.toFixed(2)} at midterms`);
         else { A.ineligible.until = 'fallPost'; gs.logNews(`📚 Midterms came back at ${mid.toFixed(2)}. Still ineligible until fall grades post.`); }
@@ -355,10 +534,7 @@
       const row = postTerm(gs, A.term);
       if (row) {
         Events().emit(gs, 'athlete:grades', { kind: `${level === 'hs' ? 'Senior fall' : 'Fall semester'} grades`, gpa: row.gpa, letter: AC().gpaLetter(row.gpa), warn: row.gpa < ACD.ELIGIBLE_GPA });
-        if (level === 'college') {
-          if (row.gpa < ACD.ELIGIBLE_GPA) setIneligible(gs, `a ${row.gpa.toFixed(2)} fall GPA (2.0 needed)`, 'springPost');
-          else if (A.ineligible && A.ineligible.until === 'fallPost') clearIneligible(gs, `a ${row.gpa.toFixed(2)} fall GPA`);
-        }
+        if (level === 'college') judgeTerm(gs, row, 'springPost', 'fallPost');
       }
     }
   }
@@ -370,7 +546,12 @@
     const L = state(gs);
     const a = runner(gs);
     const college = inCollege(gs);
-    const b = L.budget;
+    const raw = L.budget;
+    const b = work(gs, raw);
+
+    // An exam question left unanswered settles before the week's grades.
+    const Life = window.XCD.engine.AthleteLife;
+    if (Life && Life.settleExam) Life.settleExam(gs);
 
     academicsWeek(gs, a, rng);
 
@@ -382,7 +563,7 @@
     if ((tend(a, 'hardworking') || tend(a, 'disciplined')) && b.running >= 50) mor += 0.5;
     if (tend(a, 'laidback') && b.running >= 60) mor -= 0.7;
     // Burnout: weeks with no life outside work and study.
-    if (b.social <= 10 && b.running + b.academics >= 85) L.burnout = Math.min(8, L.burnout + 1);
+    if (raw.social <= 10 && raw.running + raw.academics >= 85) L.burnout = Math.min(8, L.burnout + 1);
     else L.burnout = Math.max(0, L.burnout - 1);
     if (L.burnout === 3) {
       gs.logNews(`🥵 ${a.fullName} is running on empty: weeks without a break are catching up.`);
@@ -397,16 +578,10 @@
       if (b.social >= 40) a.fatigue = Utils.clamp((a.fatigue || 0) + 1.5, 0, 100);
       L.bond = Utils.clamp(L.bond + (b.social - 25) * 0.08, 0, 100);
       if (L.bond > 70 && b.social >= 30 && rng.bool(0.04) && (a.leadership ?? 50) < 95) a.leadership = (a.leadership ?? 50) + 1;
-    } else {
-      // High school: no college training plan; extra running still builds
-      // the engine a little before campus.
-      const p = Utils.clamp((b.running - 15) / 120, 0, 0.45);
-      if (rng.bool(p)) {
-        const keys = ['vo2Max', 'lactateThreshold', 'runningEconomy', 'stamina', 'speed'];
-        const k = rng.choice(keys);
-        if (a[k] < Math.min(95, (a.potential || 70))) { a[k] += 1; a.recalculateOverall && a.recalculateOverall(); }
-      }
     }
+    // High school: development, fitness, fatigue and injuries come from the
+    // same weekly function every high-school recruit runs through
+    // (HighSchool.developWeek); the time budget only shapes its inputs.
     // Spring running share feeds the summer.
     if (gs.week > CAL().NATIONAL_WEEK) { L.springRun.sum += b.running; L.springRun.n += 1; }
 
@@ -461,10 +636,7 @@
       A.term = null;
       if (row) {
         Events().emit(gs, 'athlete:grades', { kind: `${row.level === 'hs' ? 'Senior spring' : 'Spring semester'} grades`, gpa: row.gpa, letter: AC().gpaLetter(row.gpa), warn: row.level === 'college' && row.gpa < ACD.ELIGIBLE_GPA });
-        if (row.level === 'college') {
-          if (row.gpa < ACD.ELIGIBLE_GPA) setIneligible(gs, `a ${row.gpa.toFixed(2)} spring GPA (2.0 needed)`, 'midterm');
-          else if (A.ineligible && A.ineligible.until === 'springPost') clearIneligible(gs, `a ${row.gpa.toFixed(2)} spring GPA`);
-        }
+        if (row.level === 'college') judgeTerm(gs, row, 'midterm', 'springPost');
       }
     }
     // A freshman's initial eligibility: the high-school GPA.
@@ -482,13 +654,18 @@
   }
 
   /* ---------------- read models for the UI ---------------- */
+  function nextExam(gs) {
+    const E = AC().ACADEMICS.EXAM_WEEKS;
+    const w = Object.keys(E).map(Number).filter((x) => x >= gs.week).sort((x, y) => x - y)[0];
+    return w ? { week: w, kind: E[w], weeksAway: w - gs.week } : null;
+  }
   function academicsSummary(gs) {
     const L = state(gs);
     const A = L.academics;
     const a = runner(gs);
     const level = inCollege(gs) ? 'college' : 'hs';
     const cur = A.term && A.term.y === gs.year && A.term.level === level ? termGpa(A.term) : null;
-    const projected = a ? Math.round(expectedGrade(gs, a, L.budget.academics) * 100) / 100 : null;
+    const projected = a ? Math.round(expectedGrade(gs, a, work(gs, L.budget).academics) * 100) / 100 : null;
     return {
       level,
       term: A.term ? A.term.key : termKey(gs.week),
@@ -500,6 +677,10 @@
       midterm: A.midterm,
       ineligible: A.ineligible,
       untilLabel: A.ineligible ? untilLabel(A.ineligible.until) : null,
+      probation: A.probation || null,
+      studyFloor: studyFloor(gs),
+      exams: cur != null && A.term && A.term.exam ? A.term.exam.slice() : [],
+      nextExam: nextExam(gs),
       difficulty: majorDifficulty(gs),
       postWeek: AC().ACADEMICS.FALL_POST_WEEK
     };
@@ -524,18 +705,22 @@
   }
 
   // Effects of the current budget, for the UI.
-  function budgetEffects(gs) {
+  // What a split does each week: the current one, or any preset's.
+  function budgetEffects(gs, split) {
     const L = state(gs);
     const a = runner(gs);
-    const b = L.budget;
+    const raw = split || L.budget;
+    const b = work(gs, raw);
+    const job = b !== raw;
     return {
+      job,
       dev: Math.round((0.6 + b.running * 0.01) * 100),
       fatigue: Math.round(((b.running - 35) * 0.08 + (b.social >= 40 ? 1.5 : 0)) * 10) / 10,
       injury: Math.round((b.running > 55 ? 1 + (b.running - 55) * 0.02 : 1) * 100),
       gpa: a ? Math.round(expectedGrade(gs, a, b.academics) * 100) / 100 : null,
       morale: Math.round((b.social - 22) * 0.06 * 10) / 10,
-      burnoutRisk: b.social <= 10 && b.running + b.academics >= 85,
-      hours: ['academics', 'running', 'social'].reduce((o, k) => { o[k] = Math.round(b[k] / 100 * AC().WEEK_HOURS); return o; }, {})
+      burnoutRisk: raw.social <= 10 && raw.running + raw.academics >= 85,
+      hours: ['academics', 'running', 'social'].reduce((o, k) => { o[k] = Math.round(b[k] / 100 * AC().WEEK_HOURS); return o; }, job ? { work: Math.round(AC().WEEK_HOURS * (1 - window.XCD.engine.AthleteMoney.timeScale(gs))) } : {})
     };
   }
 
@@ -545,6 +730,8 @@
     setTraining, setRaceStrategy, choiceInfo, strategyFits,
     trainingMods, summerMult, raceTactic, isIneligible,
     processWeek, onRollover,
-    academicsSummary, teamSpot, budgetEffects, expectedGrade
+    academicsSummary, teamSpot, budgetEffects, expectedGrade,
+    work, recordExam, projectTerm, termGpa, studyFloor, applyFloor, nextExam,
+    _academicsWeek: academicsWeek, _judgeTerm: judgeTerm
   };
 })();

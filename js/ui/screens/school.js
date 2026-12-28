@@ -378,7 +378,7 @@
         <span class="attr-name" style="flex:0 1 auto;">${label}</span>
         <span style="text-align:right; flex:1; min-width:0;">
           <strong>${value}</strong>
-          ${holder ? `<div style="font-size:12px;">${UI.personName(game, kind === 'coach' ? 'coach' : 'ath', kind === 'coach' ? holder.coachId : holder.athleteId, holder.name, { link: false, prefix: holder.generational ? '⭐ ' : '', extra: { gender: holder.gender, schoolId: school.id } })}</div>
+          ${holder ? `<div style="font-size:12px;">${UI.personName(game, kind === 'coach' ? 'coach' : 'ath', kind === 'coach' ? holder.coachId : holder.athleteId, holder.name, { link: false, prefix: holder.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '', extra: { gender: holder.gender, schoolId: school.id } })}</div>
           <div style="font-size:11px; color:var(--text-faint);">${Utils.escapeHtml(holder.tenure || holder.years || '')}</div>` : ''}
         </span>
       </div>`;
@@ -459,7 +459,7 @@
           <div style="color:var(--text-faint); font-size:11.5px; margin-bottom:6px;">Counting only accomplishments earned while representing ${Utils.escapeHtml(school.name)}.</div>
           ${athRows[0] ? `
             <div class="attr-row clickable" data-ath="${athRows[0].athleteId || ''}" data-ath-name="${Utils.escapeHtml(athRows[0].name)}" style="cursor:pointer;">
-              <span>${UI.personName(game, 'ath', athRows[0].athleteId, athRows[0].name, { link: false, size: 24, prefix: athRows[0].generational ? '⭐ ' : '', extra: { gender: athRows[0].gender, schoolId: school.id } })}
+              <span>${UI.personName(game, 'ath', athRows[0].athleteId, athRows[0].name, { link: false, size: 24, prefix: athRows[0].generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '', extra: { gender: athRows[0].gender, schoolId: school.id } })}
                 <div style="font-size:12px; color:var(--text-dim);">${athRows[0].natTitles} natl • ${athRows[0].allAmerican} AA • ${athRows[0].confChamps} conf • ${athRows[0].wins} wins</div></span>
               <span style="text-align:right;"><strong>${athRows[0].score}</strong><div style="font-size:11px; color:var(--text-faint);">legacy here</div></span>
             </div>` : '<div style="color:var(--text-dim); font-size:13px;">No decorated athletes yet.</div>'}
@@ -835,7 +835,7 @@
         <div class="cr-home-head">
           <div>
             <h3 style="margin:0;">What ${Utils.escapeHtml(assistant.fullName)} adds</h3>
-            <div class="cr-home-sub">${asstRep.icon || ''} ${Utils.escapeHtml(asstRep.label || '')} · reputation ${Math.round(assistant.reputation || 0)}${assistant.origin ? ` · ${Utils.escapeHtml(assistant.origin)}` : ''}</div>
+            <div class="cr-home-sub"><span data-keep-emoji>${asstRep.icon || ''}</span> ${Utils.escapeHtml(asstRep.label || '')} · reputation ${Math.round(assistant.reputation || 0)}${assistant.origin ? ` · ${Utils.escapeHtml(assistant.origin)}` : ''}</div>
           </div>
         </div>
         ${crafts(assistant)}
@@ -914,7 +914,7 @@
         <div class="m-title">${UI.avatar(row.coach, { size: 26, outfit: 'suit' })} ${Utils.escapeHtml(row.coach.fullName)}
           <div class="m-sub">${nowLine(row)} · age ${row.coach.age} · rep ${Math.round(row.coach.reputation || 0)}</div>
         </div>
-        <div class="m-badge">${UI.ratingBadge(row.coach.overallRating)}</div>
+        <div class="m-badge">${UI.ovrRing(row.coach.overallRating)}</div>
       </div>
       ${`<div class="craft-row">${STAFF_CRAFTS.map(([k, short, tip]) => `<span class="craft" title="${tip}"><span class="k">${short}</span>${UI.ratingBadge(row.coach[k] ?? 55)}</span>`).join('')}</div>`}
       <div class="m-actions">${interestChip(row)}<span style="flex:1;"></span>${offerBtn(row)}<button class="btn small" data-view-cand="${row.key}">Profile</button></div>`;
@@ -1021,13 +1021,17 @@
     container.innerHTML = `
       ${UI.sectionLabel('At a Glance')}
       <div class="grid cols-4" style="margin-bottom:16px;">
-        <div class="stat-tile"><div class="label">Prestige</div><div class="value">${school.prestige}</div><div class="sub">${Utils.ratingGrade(school.prestige)} • ${(() => {
+        <div class="stat-tile"><div class="label">Prestige</div><div class="value">${school.prestige}${(() => {
+          const ph = school.prestigeHistory || [];
+          const d = ph.length < 2 ? 0 : ph[ph.length - 1].prestige - ph[Math.max(0, ph.length - 4)].prestige;
+          return d > 1 ? '<span class="mobile-only trend-mark" data-keep-emoji title="Rising">📈</span>' : d < -1 ? '<span class="mobile-only trend-mark" data-keep-emoji title="Falling">📉</span>' : '';
+        })()}</div><div class="sub">${Utils.ratingGrade(school.prestige)} • ${(() => {
           const ph = school.prestigeHistory || [];
           if (ph.length < 2) return 'new era';
           const d = ph[ph.length - 1].prestige - ph[Math.max(0, ph.length - 4)].prestige;
-          return d > 1 ? '📈 rising' : d < -1 ? '📉 falling' : 'steady';
+          return d > 1 ? '<span data-keep-emoji>📈</span> rising' : d < -1 ? '<span data-keep-emoji>📉</span> falling' : 'steady';
         })()}</div></div>
-        <div class="stat-tile"><div class="label">Coach Reputation</div><div class="value">${Math.round(coach.reputation || 0)}</div><div class="sub">${repLevel.icon} ${repLevel.label}</div></div>
+        <div class="stat-tile"><div class="label">Coach Reputation</div><div class="value">${Math.round(coach.reputation || 0)}<span class="mobile-only trend-mark" data-keep-emoji title="${repLevel.label}">${repLevel.icon}</span></div><div class="sub"><span data-keep-emoji>${repLevel.icon}</span> ${repLevel.label}</div></div>
         <div class="stat-tile"><div class="label">Academics</div><div class="value">${school.academics}</div><div class="sub">${Utils.ratingGrade(school.academics)}</div></div>
         <div class="stat-tile"><div class="label">Weather</div><div class="value">${school.weather.tempBase}°F</div><div class="sub">${school.weather.altitude === 'High' ? '⛰ ' : ''}${school.weather.altitude} altitude • ${school.weather.humidity} humidity</div></div>
       </div>
@@ -1037,6 +1041,19 @@
           <div style="color:var(--text-dim); font-size:13px;">Training at elevation builds bigger aerobic engines — a steady lift to <strong>Stamina</strong> and <strong>Lactate Threshold</strong>. The tradeoff: the thin air taxes recovery, so athletes fatigue faster and workload must be managed more carefully.</div>
         </div>` : ''}
 
+      ${game.pendingAthlete ? (() => {
+        const sp = game.pendingAthlete.spec || {};
+        return `<div class="card retire-pending" style="border-color:var(--accent);">
+          <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            <div style="font-size:26px;" aria-hidden="true">🔄</div>
+            <div style="flex:1; min-width:200px;">
+              <strong>Retiring at the end of the season</strong>
+              <div style="color:var(--text-dim); font-size:13px; margin-top:2px;">${Utils.escapeHtml(coach.fullName)} coaches out the ${game.pendingAthlete.y} season. When ${game.pendingAthlete.y + 1} begins, ${Utils.escapeHtml(`${sp.first || ''} ${sp.last || ''}`.trim() || 'your runner')} starts a senior fall in this same world. Use ⏩ Sim → Next Season to get there now.</div>
+            </div>
+            <button class="btn small" id="btn-cancel-retire">Keep Coaching</button>
+          </div>
+        </div>`;
+      })() : ''}
       ${UI.sectionLabel('Coaching Staff')}
       ${(() => {
         // Staff cards: you and your counterpart, side by side.
@@ -1046,7 +1063,7 @@
         const card = staffCard;
         const mine = card(coach, isHead ? 'Head Coach' : 'Assistant Coach', true, [
           '<button class="btn small" id="btn-coach-profile">Full Profile</button>',
-          window.XCD.engine.Careers.canRetire(game) ? '<button class="btn small" id="btn-retire-coach" title="Retire this coach — the dynasty continues with a successor you create">🏁 Retire</button>' : ''
+          window.XCD.engine.Careers.canRetire(game) && !game.pendingAthlete ? '<button class="btn small" id="btn-retire-coach" title="Retire this coach: the dynasty continues with a new coach, or with you as a new runner">🏁 Retire</button>' : ''
         ].join(''));
         // A head coach must ALWAYS be able to reach the staff panel — even
         // when the seat is empty — so a departed coordinator can never leave
@@ -1071,7 +1088,7 @@
             <span class="pts-pill ${coach.upgradePoints ? 'has' : ''}" title="Dynasty Points — earned through success. Spend on coach ratings below, or on facility upgrades.">🏆 ${coach.upgradePoints || 0} dynasty point${coach.upgradePoints === 1 ? '' : 's'}</span>
           </div>
           <div class="rep-line" title="National reputation — separate from school prestige. Feeds recruiting, the portal, and job offers.">
-            <span>${repLevel.icon} <strong>${repLevel.label}</strong></span>
+            <span><span data-keep-emoji>${repLevel.icon}</span> <strong>${repLevel.label}</strong></span>
             <span class="rep-num">${Math.round(coach.reputation || 0)}<small>/99 reputation</small></span>
           </div>
           ${tendencies.length || coach.careerRecord ? `<div class="chip-row">${tendencies.map((t) => `<span class="soft-chip">${Utils.escapeHtml(t)}</span>`).join('')}<span class="soft-chip">${coach.careerRecord.teamWins || 0} career team win${coach.careerRecord.teamWins === 1 ? '' : 's'}</span></div>` : ''}
@@ -1102,15 +1119,15 @@
               <div class="philo-choices">
                 ${list.map((x) => `
                   <button class="btn small ${current === x.key ? 'primary' : ''}" ${attr}="${x.key}"
-                    title="${[x.desc].concat((x.pros || []).map((t) => '+ ' + t), (x.cons || []).map((t) => '− ' + t)).join('\n').replace(/&amp;/g, '&').replace(/"/g, '&quot;')}">${x.icon} ${x.label}</button>`).join('')}
+                    title="${[x.desc].concat((x.pros || []).map((t) => '+ ' + t), (x.cons || []).map((t) => '− ' + t)).join('\n').replace(/&amp;/g, '&').replace(/"/g, '&quot;')}"><span data-keep-emoji>${x.icon}</span> ${x.label}</button>`).join('')}
               </div>`;
             return `
               <h2 style="margin:0 0 10px;">Philosophy</h2>
-              <div class="philo-head"><span class="philo-kicker">Training</span><strong>${tp.icon} ${tp.label}</strong><span class="philo-note">scales with Training (${coach.training})</span></div>
+              <div class="philo-head"><span class="philo-kicker">Training</span><strong><span data-keep-emoji>${tp.icon}</span> ${tp.label}</strong><span class="philo-note">scales with Training (${coach.training})</span></div>
               <div class="philo-desc">${tp.desc}</div>
               ${choices(D.TRAINING_PHILOSOPHIES, coach.trainingPhilosophy, 'data-train-philo')}
               ${UI.philosophyTradeoffs(tp)}
-              <div class="philo-head" style="margin-top:16px;"><span class="philo-kicker">Race</span><strong>${rp.icon} ${rp.label}</strong></div>
+              <div class="philo-head" style="margin-top:16px;"><span class="philo-kicker">Race</span><strong><span data-keep-emoji>${rp.icon}</span> ${rp.label}</strong></div>
               <div class="philo-desc">${rp.desc}</div>
               ${choices(D.RACE_PHILOSOPHIES, coach.racePhilosophy, 'data-race-philo')}
               ${UI.philosophyTradeoffs(rp)}`;
@@ -1215,19 +1232,34 @@
           ${cr.nationalTitles || 0} national titles, ${cr.conferenceTitles || 0} conference titles)
           is sealed into the record books forever. <strong>The dynasty does not end:</strong>
           the world, every program, every athlete, and all history continue. You will
-          immediately create a brand-new coach and choose where the next era begins.
+          create a brand-new coach, or start over yourself as a high-school runner.
         </p>
         <p style="color:var(--text-faint); font-size:12.5px;">You can back out at any step of the succession wizard before the final confirmation.</p>
-        <div style="display:flex; gap:10px; margin-top:14px;">
-          <button class="btn" data-modal-close>Keep Coaching</button>
-          <button class="btn primary" id="btn-retire-confirm" style="flex:1;">Begin Succession →</button>
+        <div class="retire-paths" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:14px;">
+          <button class="btn primary" id="btn-retire-confirm" style="display:block; text-align:left; padding:12px 14px; line-height:1.4;">
+            <strong>🧢 New coach →</strong><br><span style="font-size:12px; font-weight:400;">Create the next coach now and pick any program.</span>
+          </button>
+          <button class="btn" id="btn-retire-athlete" style="display:block; text-align:left; padding:12px 14px; line-height:1.4;">
+            <strong>🏃 Start over as a runner →</strong><br><span style="font-size:12px; font-weight:400;">Create a high-school senior. Their Athlete Career starts when the ${game.year + 1} season begins, in this same world.</span>
+          </button>
         </div>
+        <div style="margin-top:10px;"><button class="btn" data-modal-close>Keep Coaching</button></div>
       `, (modal) => {
         modal.querySelector('#btn-retire-confirm').addEventListener('click', () => {
           UI.closeModal();
           UI.successionFlow(game);
         });
+        modal.querySelector('#btn-retire-athlete').addEventListener('click', () => {
+          UI.closeModal();
+          UI.athleteRetirementFlow(game);
+        });
       });
+    });
+    const cancelRetire = container.querySelector('#btn-cancel-retire');
+    if (cancelRetire) cancelRetire.addEventListener('click', () => {
+      window.XCD.engine.Careers.cancelAthleteRetirement(game);
+      UI.toast(`${coach.fullName} will coach another season.`, 'success');
+      render(outerContainer);
     });
 
     const partnerBtn = container.querySelector('#btn-partner-coach');

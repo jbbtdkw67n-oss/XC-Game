@@ -272,8 +272,64 @@
     { key: 'far', label: 'Somewhere new', desc: 'You want to leave home. Faraway schools appeal more.' },
     { key: 'any', label: 'No preference', desc: 'Distance does not matter to you.' }
   ];
+  // Which divisions recruit you (the creator's picks; at least one). Old
+  // saves without a list hear from all three.
+  AC.DIVISIONS = ['DI', 'DII', 'DIII'];
+  AC.DIVISION_PITCH = {
+    DI: { icon: '🏛️', label: 'Division I', line: 'Full scholarships and NIL money. National recruiting, deepest teams, hardest to crack the top 7.' },
+    DII: { icon: '🏫', label: 'Division II', line: 'Partial scholarships. Regional recruiting, strong programs, a quicker path to the varsity.' },
+    DIII: { icon: '📚', label: 'Division III', line: 'No athletic scholarships, but academic aid. Academics first, and you race right away.' }
+  };
   // Importance at or above this marks the preference as a hidden motivation.
   AC.MOTIVATION_THRESHOLD = 70;
+
+  /* ---------------- College priorities (the creator's picks) ----------------
+   * The creator asks two plain questions instead of ten 0-100 sliders:
+   * where you want to go (near / far / doesn't matter), and your top three
+   * priorities, in order. They map onto the same preference values: the
+   * picks land at 95 / 85 / 75 (all of them become motivations), the rest
+   * keep their defaults, and a chosen direction sets Distance From Home.
+   */
+  AC.PRIORITY_PICKS = 3;
+  AC.PRIORITY_VALUES = [95, 85, 75];
+  AC.LOCATION_VALUE = 80; // Distance From Home when you chose near or far
+  // What each priority means for the schools you lean toward (plain words).
+  AC.PRIORITY_FIT = {
+    prestige: 'big-name programs', nil: 'schools with big NIL money', playingTime: 'teams where you race varsity right away',
+    development: 'coaches who develop runners', stability: 'staffs that stay put', culture: 'close, healthy teams',
+    facilities: 'the best facilities', championships: 'national title contenders', academics: 'strong academic schools'
+  };
+
+  /* ---------------- Quick-start templates ----------------
+   * One tap fills Talent, Style and College; everything stays editable.
+   * Every template fits the creation budget (tests check it).
+   */
+  AC.TEMPLATES = [
+    {
+      key: 'bluechip', icon: '🌟', label: 'Blue-Chip Star', desc: 'A top-1% recruit built to win the biggest races. Power programs fight over you.',
+      set: { stars: 5, potential: 88, devType: 'normal', running: ['bigmeet', 'kicker'], personality: ['competitive'], priorities: ['championships', 'prestige', 'nil'], locationDir: 'any' }
+    },
+    {
+      key: 'national', icon: '🎯', label: 'National Recruit', desc: 'A 4-star who contributes early and keeps climbing under good coaching.',
+      set: { stars: 4, potential: 84, devType: 'early', running: ['aerobic', 'consistent'], personality: ['hardworking', 'coachable'], priorities: ['development', 'championships', 'playingTime'], locationDir: 'any' }
+    },
+    {
+      key: 'underdog', icon: '🐺', label: 'Underdog', desc: 'Overlooked by the big schools, with a big ceiling and a chip on your shoulder.',
+      set: { stars: 2, potential: 84, devType: 'normal', running: ['mileage'], personality: ['hardworking', 'competitive'], priorities: ['playingTime', 'development', 'culture'], locationDir: 'any' }
+    },
+    {
+      key: 'latebloomer', icon: '🌱', label: 'Late Bloomer', desc: 'A solid 3-star who grows slowly at first, then takes off as an upperclassman.',
+      set: { stars: 3, potential: 90, devType: 'late', running: ['hills'], personality: ['hardworking', 'disciplined'], priorities: ['development', 'stability', 'playingTime'], locationDir: 'any' }
+    },
+    {
+      key: 'scholar', icon: '🎓', label: 'Scholar-Athlete', desc: 'Steady on the course and in the classroom. Grades open doors other runners can\'t.',
+      set: { stars: 3, potential: 78, devType: 'normal', running: ['consistent'], personality: ['academic', 'disciplined'], priorities: ['academics', 'culture', 'stability'], locationDir: 'near' }
+    },
+    {
+      key: 'homegrown', icon: '🏡', label: 'Hometown Hero', desc: 'The pride of your town. You want to stay close and lead a team you know.',
+      set: { stars: 3, potential: 80, devType: 'normal', running: ['aerobic'], personality: ['leader', 'social'], priorities: ['playingTime', 'culture', 'stability'], locationDir: 'near' }
+    }
+  ];
 
   /* ---------------- Majors ----------------
    * Difficulty 1 (lightest load) to 5 (heaviest). Harder majors need more
@@ -301,9 +357,10 @@
   AC.majorInfo = (key) => AC.MAJORS.find((m) => m.key === key) || AC.MAJORS[0];
   AC.DIFFICULTY_LABELS = ['', 'Light', 'Manageable', 'Moderate', 'Demanding', 'Brutal'];
 
-  /* ---------------- Ratings the player can fine-tune ----------------
-   * After the star rating and tendencies set a base, the player shifts
-   * points between ratings (zero-sum, each within ±SHIFT_MAX of its base).
+  /* ---------------- Ratings ----------------
+   * The star rating and tendencies set these. The creator no longer offers
+   * hand shifts (spec.shifts stays empty), but the engine still honours
+   * shifts on older specs: zero-sum, each within ±SHIFT_MAX of its base.
    * Physical ratings are recalibrated to the star band when the game starts.
    */
   AC.PHYSICAL_RATINGS = [
@@ -345,11 +402,58 @@
     NXN_DECISION_WEEK: 12,      // NXN regionals settle who's invited
     NXN_FIELD: 200,
     FALLBACK_WEEK: 14,          // a runner short on offers hears from walk-on programs
+                                // (a DI-only runner with none is asked first)
     // Schools that contact a runner across the fall, by star rating.
     CONTACT_TARGET: { 5: 34, 4: 25, 3: 17, 2: 11, 1: 7 },
     // The program level a runner at each star rating "belongs" at. A school
     // far below it knows it's a long shot and rarely reaches out.
     STAR_PRESTIGE: { 5: 84, 4: 72, 3: 58, 2: 46, 1: 36 },
+    // Recruiting Phase 2: each division measures a runner against its own
+    // level, so a 3★ is a real target for a strong DII or DIII program.
+    STAR_PRESTIGE_BY_DIV: {
+      DI: { 5: 84, 4: 72, 3: 58, 2: 46, 1: 36 },
+      DII: { 5: 66, 4: 60, 3: 52, 2: 44, 1: 36 },
+      DIII: { 5: 58, 4: 52, 3: 45, 2: 37, 1: 30 }
+    },
+    // Contacts across the fall from each division, by star rating. A
+    // division you leave out hands 60% of its share to the ones you kept
+    // (each capped at 3× its own share and the programs actually in range).
+    CONTACT_TARGET_BY_DIV: {
+      5: { DI: 32, DII: 1, DIII: 1 },
+      4: { DI: 21, DII: 5, DIII: 3 },
+      3: { DI: 12, DII: 7, DIII: 5 },
+      2: { DI: 4, DII: 9, DIII: 9 },
+      1: { DI: 1, DII: 6, DIII: 8 }
+    },
+    // Division I aid ceiling for low-star recruits (percent).
+    DI_LOW_STAR_CAP: { 1: 20, 2: 40 },
+    // Each week, a DII/DIII program that wants you (and you'd crack its top
+    // 7) may decide to offer after all.
+    LOWER_REOFFER_WANT: 55,
+    LOWER_REOFFER_P: 0.12,
+    LEFT_OUT_SHARE: 0.6,
+    QUOTA_CAP_MULT: 3,
+    LOWER_DIV_START_WEEK: 2,    // DII/DIII start calling in week 2 and keep a steady pace
+    // Ask for more: once per school per fall, two asks a week.
+    ASK_PER_WEEK: 2,
+    ASK_BASE: 0.12,             // + need, money, relationship and staff craft (see askOdds)
+    ASK_LEVERAGE_MAX: 0.25,     // a better offer from a comparable school (prestige within 8)
+    ASK_LEVERAGE_PRESTIGE: 8,
+    ASK_VISIT_BONUS: 0.1,       // a visit graded B+ or better
+    ASK_TOP5_BONUS: 0.1,
+    ASK_PULL_WANT: 40,          // annoyed below this interest: a chance they pull the offer
+    ASK_PULL_P: 0.25,
+    // Rival matching: a Top 5 school outbid by a new offer may match it the
+    // next week (20-35%, by how much they need you and their money).
+    MATCH_P: [0.2, 0.35],
+    // DIII academic aid: offer bands by score (standing × 0.5 + school
+    // academics × 0.3 + want × 0.2), in steps of 10%, at most 60%.
+    DIII_AID_BANDS: [[83, 60], [76, 50], [69, 40], [62, 30], [55, 20], [45, 10]],
+    DIII_AID_MAX: 60,
+    // DIII admissions pre-read: weeks 5-7, strong academic schools, a 3.0+.
+    PRE_READ_WEEKS: [5, 7],
+    PRE_READ_ACADEMICS: 75,
+    PRE_READ_GPA: 3.0,
     // Share of a program's NIL pool offered, by star rating [min, max].
     NIL_SHARE: { 5: [0.16, 0.34], 4: [0.06, 0.14], 3: [0.012, 0.04], 2: [0, 0.008], 1: [0, 0] }
   };
@@ -415,8 +519,8 @@
   AC.TIME_PRESETS = [
     { key: 'balanced', icon: '⚖️', label: 'Balanced', academics: 35, running: 40, social: 25, desc: 'A little of everything. Safe grades, steady progress, a happy runner.' },
     { key: 'student', icon: '🎓', label: 'Student First', academics: 55, running: 30, social: 15, desc: 'The books come first. Great grades, slower development.' },
-    { key: 'runner', icon: '🔥', label: 'All-In Runner', academics: 20, running: 65, social: 15, desc: 'Every spare hour goes to running. Fast development, more fatigue and injury risk, shaky grades in a hard major.' },
-    { key: 'social', icon: '🥳', label: 'Social Life', academics: 25, running: 35, social: 40, desc: 'College is about the people. High morale and team bonds, slower development.' },
+    { key: 'runner', icon: '🔥', label: 'All-In Runner', academics: 20, running: 65, social: 15, desc: 'Every spare hour goes to running. Fast development, more fatigue and injury risk, shaky grades.' },
+    { key: 'social', icon: '🥳', label: 'Social Life', academics: 25, running: 35, social: 40, desc: 'Your friends come first. High morale and team bonds, slower development.' },
     { key: 'grind', icon: '⛏️', label: 'Grind Mode', academics: 40, running: 55, social: 5, desc: 'Study and train, nothing else. Strong results while it lasts; burnout follows.' }
   ];
   AC.TIME_STEP = 5;
@@ -454,9 +558,74 @@
     ELIGIBLE_GPA: 2.0,        // each semester, or you sit
     QUALIFIER_GPA: 2.3,       // high-school GPA a freshman needs to race right away
     MIDTERM_WEEK: 6,          // fall progress report (end of week)
+    SPRING_MIDTERM_WEEK: 17,  // spring progress report
     FALL_POST_WEEK: 12,       // fall grades post before conference week
-    CREDITS: 15
+    CREDITS: 15,
+    // The weekly grade (Phase 4B): study time is about half of it. Each week
+    // is graded like a transcript (A 4.0, A− 3.7, ...), so a strong student
+    // who studies can run a 4.0.
+    GRADE_BASE: 0.3,
+    GRADE_ABILITY: 1.7,       // × (Academics − 30) / 70
+    GRADE_EFFORT: 3.1,        // × (1 − e^(−study% / 30))
+    EFFORT_SCALE: 30,
+    GRADE_DIFFICULTY: 0.17,   // per step of major difficulty over 2
+    GRADE_CAP: 4.3,           // the expected grade's ceiling (before noise)
+    WEEK_NOISE: 0.2,
+    TERM_SPREAD: 0.15,        // an easy or a hard semester of classes
+    // Exams: midterms and finals each term, 25% of the semester grade. A
+    // choice pop-up in each exam week.
+    EXAM_WEEKS: { 6: 'midterms', 11: 'finals', 17: 'midterms', 20: 'finals' },
+    EXAM_WEIGHT: 0.25,
+    // Random dilemmas' small grade effects count double (±0.1-0.3 → ±0.2-0.6).
+    DILEMMA_GPA_MULT: 2,
+    // Probation: the first semester under 2.0. A study plan holds your
+    // academics share at 35% (25% with an academic coach) until a 2.3.
+    PROBATION_FLOOR: 35,
+    PROBATION_FLOOR_COACHED: 25,
+    PROBATION_CLEAR: 2.3
   };
+  /*
+   * Money in college (Phase 5): what a semester costs, the part-time job and
+   * the summer plan. Sized to the small athlete economy (a $400 start, shop
+   * items from a few hundred dollars).
+   */
+  AC.MONEY = {
+    BILL_MIN: 1500, BILL_MAX: 4000,
+    FALL_BILL_WEEK: 1, SPRING_BILL_WEEK: 16,
+    JOB_SHARE: 20,            // % of the week a job takes, from all three shares
+    JOB_PAY: [200, 280],      // a week, set by the town
+    JOB_FATIGUE: 1,
+    SUMMER_PLANS: [
+      { key: 'train', icon: '🏃', label: 'Train full-time', pay: [0, 0], dev: 1, desc: 'All summer on the roads. Normal summer development, no pay.' },
+      { key: 'job', icon: '🧰', label: 'Summer job', pay: [2000, 2800], dev: 0.85, desc: 'Full-time work and runs before or after. About $2,000-2,800, but 15% less summer development.' },
+      { key: 'camps', icon: '👟', label: 'Coach youth camps', pay: [1200, 1800], dev: 0.94, leadership: 1, fame: 3, desc: 'Counsel at running camps. About $1,200-1,800, 6% less summer development, +1 Leadership and a little fame.' }
+    ],
+    // The yearly aid review after the spring.
+    REVIEW_RAISE: [10, 30],
+    REVIEW_CUT: [10, 20],
+    WALKON_AWARD: [20, 50],
+    DIII_AID_STEP: 10, DIII_AID_MAX: 60
+  };
+  // A small stable hash for a school id (bills and job pay need no saving).
+  const hashId = (id) => { let h = 2166136261; String(id).split('').forEach((c) => { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }); return ((h >>> 0) % 1000) / 1000; };
+  // A semester's bill before aid, $1,500-4,000: higher academics and prestige
+  // cost more.
+  window.XCD.data.semesterBill = function (school) {
+    if (!school) return 0;
+    const M = AC.MONEY;
+    const acad = Math.min(1, Math.max(0, ((school.academics || 60) - 40) / 55));
+    const prest = Math.min(1, Math.max(0, (school.prestige || 50) / 100));
+    const t = Math.min(1, Math.max(0, 0.5 * acad + 0.3 * prest + 0.2 * hashId(school.id)));
+    return Math.round((M.BILL_MIN + (M.BILL_MAX - M.BILL_MIN) * t) / 10) * 10;
+  };
+  window.XCD.data.jobPay = function (school) {
+    const [lo, hi] = AC.MONEY.JOB_PAY;
+    return Math.round((lo + (hi - lo) * hashId('job' + (school ? school.id : 'x'))) / 5) * 5;
+  };
+
+  // A week's work as transcript grade points.
+  AC.gradePoints = (g) => (g >= 3.85 ? 4 : g >= 3.5 ? 3.7 : g >= 3.15 ? 3.3 : g >= 2.85 ? 3 : g >= 2.5 ? 2.7 : g >= 2.15 ? 2.3
+    : g >= 1.85 ? 2 : g >= 1.5 ? 1.7 : g >= 1.15 ? 1.3 : g >= 0.85 ? 1 : 0);
   AC.gpaLetter = (g) => g >= 3.85 ? 'A' : g >= 3.5 ? 'A−' : g >= 3.15 ? 'B+' : g >= 2.85 ? 'B' : g >= 2.5 ? 'B−'
     : g >= 2.15 ? 'C+' : g >= 1.85 ? 'C' : g >= 1.5 ? 'C−' : g >= 1.0 ? 'D' : 'F';
 

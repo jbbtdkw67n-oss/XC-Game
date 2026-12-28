@@ -80,7 +80,7 @@ async function run() {
   ok(falls[5].nil > 10000, '5★ gets real NIL money: ' + falls[5].nil);
   ok(falls[5].offers >= 15 && falls[4].offers >= 8, 'top recruits collect many offers: ' + falls[5].offers + '/' + falls[4].offers);
   ok(new Set([...falls[4].divs, ...falls[2].divs, ...falls[1].divs]).size >= 2, 'contacts come from more than one division');
-  ok(falls[5].nxn && falls[5].nxn.invited && falls[5].nxn.place >= 1 && /\d+:\d\d/.test(falls[5].nxn.time), '5★ races NXN: ' + JSON.stringify(falls[5].nxn));
+  ok(falls[5].nxn && falls[5].nxn.invited && falls[5].nxn.place >= 1 && /\d+:\d\d/.test(falls[5].nxn.time), 'a 5★ earns NXN at Nike Cross Regionals: ' + JSON.stringify(falls[5].nxn));
   ok(!falls[2].nxn || !falls[2].nxn.invited, '2★ does not race NXN');
 
   // ---- 2) Top 5, visits, commit, decommit, signing (engine) ----
@@ -107,10 +107,15 @@ async function run() {
     AR.setTop5(g, saved);
     const offList = ids.find((sid) => !listed.includes(sid));
     const before = { on: st.schools[listed[2]].want, off: offList ? st.schools[offList].want : null };
+    // Each program reacts its own way (a left-off school may fight back),
+    // so compare the averages of listed and left-off schools.
+    const wants0 = Object.fromEntries(ids.map((sid) => [sid, st.schools[sid].want]));
     out.announced = AR.announceTop5(g);
     out.announceAgain = AR.announceTop5(g);
-    out.annOn = st.schools[listed[2]].want > before.on || before.on >= 90;
-    out.annOff = offList ? st.schools[offList].want < before.off || before.off === 0 : true;
+    const delta = (list) => (list.length ? list.reduce((t, sid) => t + st.schools[sid].want - wants0[sid], 0) / list.length : 0);
+    const offIds = ids.filter((sid) => !listed.includes(sid) && !(st.committedTo === sid));
+    out.annOn = delta(listed) > 0 || before.on >= 90;
+    out.annOff = offIds.length ? delta(offIds) < 0 : true;
     // Visits.
     const visitable = ids.filter((sid) => AR.canVisit(g, sid).ok);
     out.visitable = visitable.length;
@@ -138,9 +143,12 @@ async function run() {
     const live = AR.liveOffers(g);
     out.noOfferCommit = AR.commit(g, ids.find((sid) => !st.schools[sid].offer) || 'x').ok;
     out.commit = AR.commit(g, live[0]).ok && g.world.recruits[g.playerAthleteId].committedTo === live[0] && st.top5[0] === live[0];
-    out.flip = AR.commit(g, live[1]).ok && st.committedTo === live[1] && st.decommits === 1;
-    out.decommit = AR.decommit(g).ok && st.decommits === 2 && !!st.schools[live[1]].pulled;
-    out.pulledCommit = AR.commit(g, live[1]).ok;
+    // Committing makes the other schools react, and some withdraw: flip to
+    // one that still has an offer on the table.
+    const flipTo = AR.liveOffers(g).find((sid) => sid !== live[0]);
+    out.flip = !!flipTo && AR.commit(g, flipTo).ok && st.committedTo === flipTo && st.decommits === 1;
+    out.decommit = !!flipTo && AR.decommit(g).ok && st.decommits === 2 && !!st.schools[flipTo].pulled;
+    out.pulledCommit = !!flipTo && AR.commit(g, flipTo).ok;
     // Signing Day: held until committed, then signed.
     while (g.week < X.data.RECRUITING.SIGNING_WEEK) g.advanceWeek();
     out.held = !!AC.blockingDecision(g);
@@ -201,14 +209,33 @@ async function run() {
     while (g.week < 9) g.advanceWeek();
     X.ui.renderShell();
   });
+  // Waiting pop-ups (decisions, accomplishments) open on the first screen.
+  const dismiss = async () => {
+    for (let k = 0; k < 12; k++) {
+      await page.waitForTimeout(150);
+      const has = await page.evaluate(() => {
+        const L = window.XCD.engine.AthleteLife, g = window.XCD.ui.state.game;
+        const v = L.pendingView(g); if (v) L.resolve(g, Math.max(0, v.choices.findIndex((c) => c.affordable)));
+        const m = document.getElementById('active-modal'); if (m) m.remove();
+        return !!m || !!v;
+      });
+      if (!has) break;
+    }
+  };
+  await dismiss();
+  await page.evaluate(() => window.XCD.ui.navigate('athrecruit'));
+  await dismiss();
   const nav = await page.$$eval('#sidebar [data-nav]', (els) => els.map((e) => e.dataset.nav));
   ok(nav.includes('athrecruit'), 'Recruitment is in the athlete nav: ' + nav);
-  ok(await page.$('.ac-offers'), 'Recruitment shows the offers table');
+  ok(await page.$('.ac-board #ac-programs tbody tr[data-row-id]'), 'Recruitment shows the programs board');
   await page.click('#t5-auto');
   ok((await page.$$('[data-t5-rm]')).length >= 3, 'auto-fill builds a top 5');
   await page.click('[data-t5-down="0"]');
   await page.click('#t5-announce');
-  await page.click('.ac-offers [data-pitch]');
+  // Going public shows how each school reacted.
+  ok(await page.$('#active-modal .rx-list'), 'announcing the top 5 shows the schools\' reactions');
+  await page.click('#active-modal [data-modal-close]').catch(() => {});
+  await page.click('#ac-programs tbody tr[data-row-id] td:first-child');
   await page.waitForSelector('.ac-pitch-head');
   ok(await page.$('.ac-offer-box'), 'the pitch shows the offer');
   await page.click('#p-visit');
@@ -220,17 +247,55 @@ async function run() {
   await page.click('#v-done');
   // Advance through NXN with the button; the result pops up.
   let sawNxn = false;
-  for (let i = 0; i < 10; i++) {
-    const modal = await page.$('#active-modal');
-    if (modal) {
-      const txt = await modal.textContent();
-      if (/Nike Cross Nationals/.test(txt)) sawNxn = true;
-      await page.click('#active-modal [data-modal-close]');
+  // Pop-ups open on timers and chain (the NXN result 700 ms after the race
+  // final), so a fixed wait races them on a slow or busy machine: one can
+  // open just after the check and block the next click. Close them until
+  // none has opened for a while, noting the NXN result on the way.
+  const settleWeek = async () => {
+    const t0 = Date.now();
+    let quietSince = Date.now();
+    while (Date.now() - t0 < 20000) {
+      await page.waitForTimeout(120);
+      // A raced meet cuts to the Race Center; its pop-ups open at the final.
+      if (await page.evaluate(() => !!document.getElementById('btn-skip') && !document.getElementById('active-modal') && !window.XCD.ui.state.raceFinalShown)) {
+        await page.click('#btn-skip', { timeout: 2000 }).catch(() => {});
+        quietSince = Date.now();
+        continue;
+      }
+      const m = await page.$('#active-modal');
+      if (m) {
+        const t = (await m.textContent().catch(() => '')) || '';
+        if (/Nike Cross Nationals/.test(t)) sawNxn = true;
+        const closed = await page.click('#active-modal [data-modal-close]', { timeout: 1500 }).then(() => true).catch(() => false);
+        // A decision with no close button: take its first affordable choice.
+        if (!closed) await page.evaluate(() => {
+          const L = window.XCD.engine.AthleteLife, g = window.XCD.ui.state.game;
+          const v = L.pendingView(g); if (v) L.resolve(g, Math.max(0, v.choices.findIndex((c) => c.affordable)));
+          const el = document.getElementById('active-modal'); if (el) el.remove();
+        });
+        quietSince = Date.now();
+      } else if (Date.now() - quietSince >= 900) {
+        return;
+      }
     }
-    await page.click('#btn-advance-week');
-    await page.waitForTimeout(80);
+  };
+  for (let i = 0; i < 10; i++) {
+    for (let tries = 0; ; tries++) {
+      await settleWeek();
+      // "Race & Advance" runs the race before the click returns, so give it
+      // time. Retry only when a pop-up blocked the click: retrying a slow
+      // click that did land would advance twice.
+      const went = await page.click('#btn-advance-week', { timeout: 20000 }).then(() => true).catch((e) => {
+        if (tries >= 3 || !/intercepts pointer events/.test(String(e && e.message))) throw e;
+        return false;
+      });
+      if (went) break;
+    }
   }
-  ok(sawNxn, 'the NXN result pops up after the race');
+  await settleWeek();
+  // NXN is earned at Nike Cross Regionals now: no invitation, no result.
+  const invited = await page.evaluate(() => { const n = window.XCD.engine.AthleteRecruiting.state(window.XCD.ui.state.game).nxn; return !!(n && n.invited); });
+  ok(sawNxn || !invited, 'the NXN result pops up after the race');
   // Signing Day through the UI.
   await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
@@ -241,14 +306,23 @@ async function run() {
     if (p) L.resolve(g, p.choices.findIndex((c) => c.affordable));
     window.XCD.ui.navigate('athrecruit');
   });
+  await dismiss();
   ok(await page.$('.ac-hold'), 'Signing Day shows the hold card');
   await page.click('#btn-advance-week');
+  await dismiss();
   ok(await page.evaluate(() => window.XCD.ui.state.game.week) === 19, 'advance is held at Signing Day');
   await page.evaluate(() => window.XCD.ui.navigate('athrecruit'));
   await page.click('[data-commit]');
   await page.click('#do-commit');
+  // Committing shows how the other schools took it (the pop-up opens a
+  // moment after the commit closes).
+  ok(await page.waitForSelector('#active-modal .rx-list', { timeout: 5000 }).catch(() => null), 'committing shows the schools\' reactions');
+  await page.click('#active-modal [data-modal-close]').catch(() => {});
+  await page.waitForTimeout(150);
   await page.click('#btn-advance-week');
   await page.waitForTimeout(150);
+  if (await page.evaluate(() => !!document.getElementById('btn-skip') && !document.getElementById('active-modal') && !window.XCD.ui.state.raceFinalShown)) { await page.click('#btn-skip'); await page.waitForTimeout(900); }
+  await page.waitForFunction(() => /You signed with/.test((document.getElementById('active-modal') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
   const popup = await page.$eval('#active-modal', (e) => e.textContent).catch(() => '');
   ok(/You signed with/.test(popup), 'the signing pop-up opens: ' + popup.slice(0, 80));
   await page.click('#active-modal [data-modal-close]').catch(() => {});

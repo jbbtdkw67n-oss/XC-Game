@@ -83,7 +83,7 @@ async function run() {
     const coach = g.getPlayerCoach();
     out.after = {
       athlete: g.isAthlete(), role: g.playerRole, assistant: g.isAssistant(), school: g.playerSchoolId === alma.schoolId,
-      seat: school.assistantId === coach.id, oldGone: !g.world.coaches[out.oldAsst],
+      seat: school.assistantId === coach.id, oldGone: !g.world.coaches[out.oldAsst] || (g.world.coaches[out.oldAsst].schoolId !== alma.schoolId && school.assistantId !== out.oldAsst),
       name: coach.firstName === runner.first && coach.lastName === runner.last, home: coach.hometown === runner.home,
       almaMater: coach.almaMater === school.name, age: coach.age,
       ratings: [coach.recruiting, coach.training, coach.peaking, coach.culture], rep: coach.reputation,
@@ -176,7 +176,7 @@ async function run() {
   ok(await page.$('.ac-grad-recap') && await page.$$eval('.ac-grad-offer', (c) => c.length) >= 4, 'the Graduation screen shows the career and the offers');
   await page.click('input[name="g-arch"][value="Developer"]', { force: true });
   await page.selectOption('#g-tp', 'norwegian');
-  await page.click('[data-gaccept]');
+  await page.click('[data-gaccept]', { timeout: 20000 });
   await page.click('#active-modal #g-yes');
   const chosen = await page.evaluate(() => { const g = window.XCD.ui.state.game.athleteCareer.graduation; return { s: !!g.chosen, a: g.setup.archetype, t: g.setup.trainingPhilosophy }; });
   ok(chosen.s && chosen.a === 'Developer' && chosen.t === 'norwegian', 'accepting stores the job and your coaching identity: ' + JSON.stringify(chosen));

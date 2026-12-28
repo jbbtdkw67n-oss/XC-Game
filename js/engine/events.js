@@ -40,6 +40,8 @@
  *   nationals:selection ({M, W} bid status)                races.js (field set)
  *   jobs:newOpening     (schoolId, name, division)         careers.js evolveJobMarket
  *   jobs:promotionOffer (schoolId, name)                   careers.js (assistant out-rates head coach)
+ *   achievement:unlocked (id, name, mode)                  achievements.js
+ *   career:retiredToAthlete (retired, runner)             careers.js (a coach retires into an Athlete Career)
  */
 (function () {
   const Utils = window.XCD.core.Utils;
@@ -195,7 +197,27 @@
     'athlete:nxnInvite': (p) => ({
       priority: 2, screen: 'athlete', icon: '👟',
       title: p.invited ? 'You qualified for Nike Cross Nationals' : 'No NXN this year',
-      body: p.invited ? 'You race the best high-school runners in the country in Nationals week.' : 'You came up short at NXN regionals. College coaches still saw your fall.'
+      body: p.invited ? 'You race the best high-school runners in the country in Nationals week.' : p.outAt === 'state' ? 'Your season ended before Nike Cross Regionals. College coaches still saw your fall.' : 'You came up short at Nike Cross Regionals. College coaches still saw your fall.'
+    }),
+    'athlete:recruitReactions': (p) => ({
+      priority: 2, screen: 'athrecruit', icon: p.ctx === 'commit' ? '🤝' : '📋',
+      title: p.ctx === 'commit' ? 'How the other schools took your commitment' : 'Schools react to your Top 5',
+      body: (p.lines || []).slice(0, 6).join(' ') || 'Quiet so far.'
+    }),
+    'athlete:aidReview': (p) => ({
+      priority: 2, screen: 'athrecruit', icon: '📚',
+      title: `Your ${p.gpa} fall GPA moves your academic aid`,
+      body: (p.lines || []).join(' ')
+    }),
+    'athlete:preRead': (p) => ({
+      priority: 2, screen: 'athrecruit', icon: '📨',
+      title: `${p.school}: admissions pre-read`,
+      body: 'You\'re likely in. Their coach would love to host you on an official visit.'
+    }),
+    'athlete:divisionPrompt': () => ({
+      priority: 3, screen: 'athrecruit', icon: '🎯',
+      title: 'No Division I offers yet',
+      body: 'Open your recruitment to DII and DIII, take a DI walk-on spot, or keep waiting. Decide on the Recruitment screen.'
     }),
     'athlete:flipPitch': (p) => ({
       priority: 1, screen: 'athrecruit', icon: '📞',
@@ -210,7 +232,21 @@
     'athlete:grades': (p) => ({
       priority: p.warn ? 3 : 1, screen: 'athlete', icon: p.warn ? '⚠️' : '📚',
       title: `${p.kind}: ${p.gpa != null ? p.gpa.toFixed(2) : '—'} (${p.letter})`,
-      body: p.warn ? 'That is close to (or under) the 2.0 you need to stay eligible. Shift time to academics.' : 'Your grades are in good shape.'
+      body: (p.note ? p.note + ' ' : '') + (p.warn ? 'That is close to (or under) the 2.0 you need to stay in good standing. Shift time to academics, or get a tutor.' : 'Your grades are in good shape.')
+    }),
+    'athlete:probation': (p) => (p.cleared ? {
+      priority: 2, screen: 'athlete', icon: '🎓',
+      title: 'Off academic probation',
+      body: `A ${Number(p.gpa).toFixed(2)} semester clears it. Your study plan is lifted.`
+    } : {
+      priority: 3, screen: 'athlete', icon: '📚',
+      title: 'Academic probation',
+      body: `A ${Number(p.gpa).toFixed(2)} semester puts you on probation. You can still race, but another semester under 2.0 makes you ineligible. A study plan keeps at least ${p.floor}% of your week on academics until you post a ${Number(p.clear).toFixed(1)}.${p.coachHit < 0 ? ` Your coach isn't thrilled: coach relationship ${Math.round(p.coachHit)}.` : ''}`
+    }),
+    'athlete:exam': (p) => ({
+      priority: 1, screen: 'athlete', icon: '📝',
+      title: `${p.kind === 'finals' ? 'Finals' : 'Midterms'}: ${p.letter}`,
+      body: p.text || ''
     }),
     'athlete:ineligible': (p) => ({
       priority: 3, screen: 'athlete', icon: '📚',
@@ -237,6 +273,11 @@
       priority: 3, screen: 'athlete', icon: '⛔',
       title: `Suspended ${p.weeks} week${p.weeks === 1 ? '' : 's'}`,
       body: `You can't race for ${p.weeks} week${p.weeks === 1 ? '' : 's'}: ${p.reason}.`
+    }),
+    'athlete:grudge': (p) => ({
+      priority: 2, screen: 'athcoach', icon: '😒',
+      title: `${p.coach || 'Your coach'} remembers your recruitment`,
+      body: `${p.coach || 'Your new coach'} hasn't forgotten that ${p.why}. Your relationship starts in a hole.`
     }),
     'athlete:coachLeft': (p) => ({
       priority: 3, screen: 'athcoach', icon: '🧢',
@@ -291,7 +332,12 @@
     'athlete:scholarship': (p) => ({
       priority: 2, screen: 'athcoach', icon: '🎓',
       title: p.to > p.from ? 'Scholarship raised' : 'Scholarship cut',
-      body: `Your athletic aid is now: ${p.label.toLowerCase()}.`
+      body: `Your athletic aid is now: ${p.label.toLowerCase()}.${p.billLine ? ` ${p.billLine}` : ''}`
+    }),
+    'athlete:billPaid': () => ({
+      priority: 1, screen: 'athlife', icon: '💼',
+      title: 'Bill paid',
+      body: 'Your school bill is paid off. You\'re off the campus job schedule.'
     }),
     'athlete:burnout': () => ({
       priority: 2, screen: 'athlete', icon: '🥵',

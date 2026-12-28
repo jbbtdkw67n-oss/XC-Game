@@ -22,7 +22,8 @@ async function run() {
   await page.waitForSelector('#btn-new');
   ok(!(await page.$('#btn-import')), 'title screen must not offer Import Save File');
   ok(!(await page.$('#import-file')), 'title screen must not carry the hidden import input');
-  ok(!!(await page.$('#btn-load')) && !!(await page.$('#btn-custom')), 'Load Dynasty and Custom League stay');
+  ok(!!(await page.$('#btn-load')), 'Load Dynasty stays');
+  ok(!(await page.$('#btn-custom')), 'Custom League moved off the title screen (League Editor + New Dynasty league box)');
 
   await newDynasty(page, { seed: 4242 });
 

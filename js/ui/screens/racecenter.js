@@ -16,6 +16,73 @@
   const SPEEDS = [1, 2, 4];
   let replaySpeed = 1;
 
+  // Whose team is "yours" in the meet on screen: the coach's program, or in
+  // Athlete Career the runner's high school or college team. ME is the
+  // runner (highlighted everywhere they appear).
+  const VIEW = { sid: undefined, me: null };
+  function mySid(game) { return VIEW.sid !== undefined ? VIEW.sid : game.playerSchoolId; }
+  const isMe = (id) => !!(VIEW.me && id === VIEW.me);
+  const meTag = (id) => (isMe(id) ? ' <span class="me-chip" title="You">YOU</span>' : '');
+  const genderWord = (meet, g) => (meet && meet.hs ? (g === 'M' ? 'Boys' : 'Girls') : (g === 'M' ? 'Men' : 'Women'));
+
+  // The meet on screen. Coaches watch their latest meet; a runner picks from
+  // every race they (or their team) ran, high school and college.
+  function currentMeet(game) {
+    const athlete = game.isAthlete && game.isAthlete();
+    if (!athlete) { VIEW.sid = undefined; VIEW.me = null; return game.lastPlayerMeetId && game.season.meets[game.lastPlayerMeetId]; }
+    const AR = window.XCD.engine.AthleteRaces;
+    const list = AR ? AR.racedMeets(game) : [];
+    // A race you picked (or were cut to) holds for the week it was picked;
+    // once the week moves on, the screen opens on the newest race again.
+    const now = `${game.year}-${game.week}`;
+    if ((UI.state.raceMeetId || null) !== VIEW.pickId) { VIEW.pickId = UI.state.raceMeetId || null; VIEW.pickAt = now; }
+    else if (VIEW.pickId && VIEW.pickAt !== now) { UI.state.raceMeetId = null; VIEW.pickId = null; }
+    let meet = UI.state.raceMeetId ? AR.findMeet(game, UI.state.raceMeetId) : null;
+    if (!meet || !list.includes(meet)) {
+      meet = list[0] || null;
+      // In college, a new season with no races yet starts empty: your old
+      // high-school races (NXN included) stay in the picker, not on screen.
+      const inCollege = (game.athleteCareer || {}).phase === 'college';
+      if (meet && meet.hs && inCollege) meet = null;
+    }
+    VIEW.sid = meet ? AR.mySchoolId(game, meet) : null;
+    VIEW.me = game.playerAthleteId;
+    VIEW.list = list;
+    if (meet) {
+      const a = game.getPlayerAthlete();
+      if (a && meet.results[a.gender]) activeGender = a.gender;
+    }
+    return meet;
+  }
+
+  function meetPickerHtml(game, meet) {
+    const list = VIEW.list || [];
+    if (!(game.isAthlete && game.isAthlete()) || list.length < (meet ? 2 : 1)) return '';
+    const a = game.getPlayerAthlete();
+    const label = (m) => {
+      const res = m.results[a.gender];
+      const me = res && res.finishers.find((f) => f.athleteId === a.id);
+      const yr = m.hs ? `HS ${m.year}` : `${game.season.year}`;
+      return `${yr} · Wk ${m.week} · ${m.name}${me ? ` — ${Utils.ordinal(me.place)}` : m.hs && !m.playerIn ? ' (watched)' : ''}`;
+    };
+    return `<label class="rc-meet-pick"><span>Race</span>
+      <select id="rc-meet-select">${meet ? '' : '<option value="" selected>This season: no races yet</option>'}${list.map((m) => `<option value="${Utils.escapeHtml(m.id)}" ${m === meet ? 'selected' : ''}>${Utils.escapeHtml(label(m))}</option>`).join('')}</select></label>`;
+  }
+
+  // High-school course record (prep 5K), set before and after this race.
+  function hsRecordLine(game, meet) {
+    const HS = window.XCD.engine.HighSchool;
+    const h = game.athleteCareer && game.athleteCareer.hs;
+    if (!meet || !meet.hs || !h || !h.records) return '';
+    const key = String(meet.courseMeta.course || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const rec = h.records[key];
+    if (!rec || !HS) return '';
+    const ft = Races().formatTime;
+    return `<div class="course-record-line" style="color:var(--text-dim); font-size:12.5px; margin-bottom:10px;">
+      🏁 <strong style="color:var(--text);">Course Record</strong> — ${meet.gender === 'W' ? 'Girls' : 'Boys'} 5K: <strong>${ft(rec.time)}</strong>
+      <span class="cr-year">${Utils.escapeHtml(rec.name)}, ${rec.year}</span></div>`;
+  }
+
   function stopAnim() {
     if (anim && anim.raf) cancelAnimationFrame(anim.raf);
     anim = null;
@@ -24,7 +91,8 @@
   function render(container) {
     stopAnim();
     const game = UI.state.game;
-    const meet = game.lastPlayerMeetId && game.season.meets[game.lastPlayerMeetId];
+    const meet = currentMeet(game);
+    UI.state.raceFinalShown = false;
 
     // If only one gender raced (e.g. a single squad made nationals), show it.
     if (meet && !meet.results[activeGender]) {
@@ -34,11 +102,13 @@
 
     if (!meet || !meet.results[activeGender]) {
       container.innerHTML = `
-        <div class="screen-header">${UI.screenTitle('Race Center', 'No race footage yet')}</div>
+        <div class="screen-header">${UI.screenTitle('Race Center', 'No race footage yet')}<div class="actions">${meetPickerHtml(game, null)}</div></div>
         <div class="card" style="color:var(--text-dim);">
           No race footage yet. Advance to a race week — your meet will be
-          broadcast here after it runs.
+          broadcast here after it runs.${game.isAthlete && game.isAthlete() ? ' Check the Schedule for your next meet.' : ''}
         </div>`;
+      const pick0 = container.querySelector('#rc-meet-select');
+      if (pick0) pick0.addEventListener('change', () => { if (pick0.value) { UI.state.raceMeetId = pick0.value; render(container); } });
       return;
     }
 
@@ -48,11 +118,12 @@
 
     container.innerHTML = `
       <div class="screen-header">
-        ${UI.screenTitle('Race Center', `<strong style="color:var(--text);">${Utils.escapeHtml(meet.name)}</strong> · Week ${meet.week}, ${game.season.year}`)}
+        ${UI.screenTitle('Race Center', `<strong style="color:var(--text);">${Utils.escapeHtml(meet.name)}</strong> · Week ${meet.week}, ${meet.year || game.season.year}${meet.hs ? ` · <span class="hs-chip">High School · ${Utils.escapeHtml((window.XCD.data.HIGH_SCHOOL.KIND_LABEL || {})[meet.hsKind] || '')}</span>` : ''}`)}
         <div class="actions">
+          ${meetPickerHtml(game, meet)}
           <div class="pill-tabs">
-            <button id="g-m" class="${activeGender === 'M' ? 'active' : ''}">Men</button>
-            <button id="g-w" class="${activeGender === 'W' ? 'active' : ''}">Women</button>
+            ${!meet.hs || meet.results.M ? `<button id="g-m" class="${activeGender === 'M' ? 'active' : ''}">${genderWord(meet, 'M')}</button>` : ''}
+            ${!meet.hs || meet.results.W ? `<button id="g-w" class="${activeGender === 'W' ? 'active' : ''}">${genderWord(meet, 'W')}</button>` : ''}
           </div>
           ${hasSplits ? `
             <button class="btn" id="btn-replay">▶ Replay</button>
@@ -73,7 +144,7 @@
         ${gDist(meet, activeGender)} • ${UI.weatherText(meet.conditions)} •
         Hills ${meet.conditions.hilliness}/100 • ${meet.conditions.altitude} altitude • ${UI.meetSpeedTag(meet)}
       </div>
-      ${UI.meetCourseRecordLine ? UI.meetCourseRecordLine(game, meet) : ''}
+      ${meet.hs ? hsRecordLine(game, meet) : (UI.meetCourseRecordLine ? UI.meetCourseRecordLine(game, meet) : '')}
       <div class="race-layout">
         <div class="card" id="race-track" style="min-height:300px;"></div>
         <div>
@@ -83,8 +154,12 @@
         </div>
       </div>`;
 
-    container.querySelector('#g-m').addEventListener('click', () => { activeGender = 'M'; render(container); });
-    container.querySelector('#g-w').addEventListener('click', () => { activeGender = 'W'; render(container); });
+    const gm = container.querySelector('#g-m');
+    const gw = container.querySelector('#g-w');
+    if (gm) gm.addEventListener('click', () => { activeGender = 'M'; render(container); });
+    if (gw) gw.addEventListener('click', () => { activeGender = 'W'; render(container); });
+    const pick = container.querySelector('#rc-meet-select');
+    if (pick) pick.addEventListener('change', () => { UI.state.raceMeetId = pick.value; render(container); });
     if (UI.wireCourseRecordLines) UI.wireCourseRecordLines(container, game);
 
     if (!hasSplits) {
@@ -112,6 +187,7 @@
   }
 
   function gDist(meet, gender) {
+    if (meet.hs) return `${gender === 'M' ? "Boys'" : "Girls'"} ${Races().distKey(meet.distances[gender])}`;
     return `${gender === 'M' ? "Men's" : "Women's"} ${Races().distKey(meet.distances[gender])}`;
   }
 
@@ -125,11 +201,11 @@
     const finishers = res.finishers;
     const shown = [];
     const playerIds = new Set();
-    finishers.forEach((f) => { if (f.schoolId === game.playerSchoolId) playerIds.add(f.athleteId); });
+    finishers.forEach((f) => { if (f.schoolId === mySid(game) || isMe(f.athleteId)) playerIds.add(f.athleteId); });
     // Show top 25 + all player runners
     finishers.forEach((f, i) => {
       if (i < 25 || playerIds.has(f.athleteId)) {
-        shown.push({ ...f, splits: splits[f.athleteId], mine: playerIds.has(f.athleteId) });
+        shown.push({ ...f, splits: splits[f.athleteId], mine: playerIds.has(f.athleteId), me: isMe(f.athleteId) });
       }
     });
     const lastFinish = Math.max(...shown.map((r) => r.time));
@@ -167,10 +243,10 @@
       <div style="color:var(--text-faint); font-size:11px; margin-bottom:8px;">Leader's bar shows true course progress · gaps behind the leader are magnified so the spread is visible</div>
       <div class="race-lanes" style="height:${shown.length * LANE_H}px;">` + shown.map((r, i) => `
       <div class="race-lane" id="lane-${i}" style="height:${LANE_H - 5}px; transform:translateY(${i * LANE_H}px);">
-        <div class="race-runner-name" style="width:150px; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; ${r.mine ? 'color:var(--accent-hover); font-weight:700;' : 'color:var(--text-dim);'}">
-          ${Utils.escapeHtml(r.name)}
+        <div class="race-runner-name${r.me ? ' me-name' : r.mine && VIEW.me ? ' rc-mate' : ''}" style="width:150px; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; ${r.mine ? 'color:var(--accent-hover); font-weight:700;' : 'color:var(--text-dim);'}">
+          ${r.me ? '⭐ ' : ''}${Utils.escapeHtml(r.name)}
         </div>
-        <div class="meter" style="flex:1; height:9px;"><span id="bar-${i}" style="width:0%; ${r.mine ? '' : 'background:#5a6b85;'}"></span></div>
+        <div class="meter" style="flex:1; height:9px;"><span id="bar-${i}" style="width:0%; ${r.me ? 'background:var(--gold, #d4af37);' : r.mine ? '' : 'background:#5a6b85;'}"></span></div>
         <div style="width:52px; text-align:right; font-size:11px; color:var(--text-faint);" id="pos-${i}"></div>
       </div>`).join('') + `</div>`;
     const lanePos = shown.map((_, i) => i);
@@ -232,9 +308,9 @@
       while (nextEvent < raceEvents.length && raceEvents[nextEvent].at <= raceT) {
         const e = raceEvents[nextEvent++];
         const text = (EVENT_TEXT[e.type] || ((x) => x.type))(e);
-        const mine = e.schoolId === UI.state.game.playerSchoolId;
+        const mineE = e.schoolId === mySid(UI.state.game) || isMe(e.athleteId);
         const div = document.createElement('div');
-        div.className = `tick ${e.type === 'lead' || e.type === 'kick' ? 'hot' : ''} ${mine ? 'mine' : ''}`;
+        div.className = `tick ${e.type === 'lead' || e.type === 'kick' ? 'hot' : ''} ${mineE ? 'mine' : ''}`;
         div.textContent = `${Races().formatTime(e.at)} — ${text}`;
         const feed = ticker.querySelector('.race-ticker');
         if (feed) {
@@ -254,7 +330,7 @@
         }
         return `
         <div class="attr-row" style="padding:2.5px 0;">
-          <span style="${s.r.mine ? 'color:var(--accent-hover); font-weight:700;' : ''}">${pos + 1}. ${move}${Utils.escapeHtml(s.r.name)}</span>
+          <span class="${s.r.me ? 'me-name' : s.r.mine && VIEW.me ? 'rc-mate' : ''}" style="${s.r.mine ? 'color:var(--accent-hover); font-weight:700;' : ''}">${pos + 1}. ${move}${Utils.escapeHtml(s.r.name)}${meTag(s.r.athleteId)}</span>
           <span style="color:var(--text-faint); font-size:11.5px;">${Utils.escapeHtml(UI.state.game.getSchool(s.r.schoolId)?.name || '')}</span>
         </div>`;
       }).join('');
@@ -280,7 +356,7 @@
           }
           return `
           <div class="attr-row" style="padding:2.5px 0;">
-            <span style="${t.schoolId === UI.state.game.playerSchoolId ? 'color:var(--accent-hover); font-weight:700;' : ''}">${i + 1}. ${move}${Utils.escapeHtml(UI.state.game.getSchool(t.schoolId)?.name || '?')}</span>
+            <span style="${t.schoolId === mySid(UI.state.game) ? 'color:var(--accent-hover); font-weight:700;' : ''}">${i + 1}. ${move}${Utils.escapeHtml(UI.state.game.getSchool(t.schoolId)?.name || '?')}</span>
             <span>${t.points}${i > 0 ? ` <span style="color:var(--text-faint); font-size:10.5px;">+${t.points - live.teams[0].points}</span>` : ''}</span>
           </div>`;
         }).join('') +
@@ -345,12 +421,12 @@
   // The player's live scoring detail: who scores right now, displacement,
   // and the point gaps to the leader and the team chasing them.
   function playerTeamPanel(game, teams, entries, locked) {
-    const mine = teams.find((t) => t.schoolId === game.playerSchoolId);
+    const mine = teams.find((t) => t.schoolId === mySid(game));
     if (!mine) return '';
     const idx = teams.indexOf(mine);
     const leader = teams[0];
     const behind = teams[idx + 1];
-    const squad = entries.filter((e) => e.scoringPlace && e.schoolId === game.playerSchoolId);
+    const squad = entries.filter((e) => e.scoringPlace && e.schoolId === mySid(game));
     const scorers = squad.slice(0, 5);
     const displacers = squad.slice(5, 7);
     return `
@@ -384,11 +460,11 @@
    */
   function packReportHtml(game, res) {
     const R = Races();
-    const mine = R.packStats(res, game.playerSchoolId);
+    const mine = R.packStats(res, mySid(game));
     if (!mine) return '';
     const ft = R.formatTime;
     const fg = R.formatGap;
-    const scorers = res.finishers.filter((f) => f.schoolId === game.playerSchoolId).slice(0, 5);
+    const scorers = res.finishers.filter((f) => f.schoolId === mySid(game)).slice(0, 5);
     const best = R.tightestPack(res);
     const winner = res.teamScores[0];
     const span = Math.max(0.1, mine.gap);
@@ -407,12 +483,17 @@
         <div class="pack-strip-ends"><span>${ft(scorers[0].time)}</span><span>${ft(scorers[4].time)}</span></div>` : ''}
         <div class="pack-note">
           ${best ? `Tightest pack: <strong>${Utils.escapeHtml(game.getSchool(best.schoolId)?.name || '?')}</strong> (${fg(best.gap)})` : ''}
-          ${winner && typeof winner.gap === 'number' && winner.schoolId !== game.playerSchoolId ? ` · Winners ${Utils.escapeHtml(game.getSchool(winner.schoolId)?.name || '?')}: ${fg(winner.gap)}` : ''}
+          ${winner && typeof winner.gap === 'number' && winner.schoolId !== mySid(game) ? ` · Winners ${Utils.escapeHtml(game.getSchool(winner.schoolId)?.name || '?')}: ${fg(winner.gap)}` : ''}
         </div>
       </div>`;
   }
 
   function showFinal(game, meet, container) {
+    UI.state.raceFinalShown = true;
+    // Athlete Career: accomplishment and result pop-ups wait for the final.
+    if (game.isAthlete && game.isAthlete() && UI.athletePopups) {
+      setTimeout(() => { if (!document.getElementById('active-modal') && UI.state.currentScreen === 'racecenter') UI.athletePopups(game); }, 700);
+    }
     const res = meet.results[activeGender];
     const track = container.querySelector('#race-track');
     const board = container.querySelector('#live-board');
@@ -423,14 +504,21 @@
     // Regional-meet Nationals-qualification badges (Update 20): once the field
     // is set, a completed regional shows who advances — automatic team bids,
     // at-large team bids, and individual qualifiers.
-    const isRegional = meet.type === 'regional';
+    // High school: the sectional sends teams and runners to State (🎟 ST),
+    // Nike Cross Regionals sends them to NXN — the same markers.
+    const isRegional = meet.type === 'regional' || meet.hsKind === 'nxr';
+    const isSectional = meet.hsKind === 'regional';
+    const natLabel = meet.hs ? 'NXN' : 'Nationals';
     const teamBidBadge = (t) => {
+      if (isSectional && t.stateBid) return ' <span title="Qualified for the State Championship" style="color:var(--success); font-weight:700; font-size:10.5px;">🎟 ST</span>';
       if (!isRegional || !t.nationalsBid) return '';
       return t.nationalsBid === 'auto'
-        ? ' <span title="Qualified for Nationals — automatic bid" style="color:var(--success); font-weight:700; font-size:10.5px;">🎟 NQ</span>'
-        : ' <span title="Qualified for Nationals — at-large bid" style="color:var(--accent); font-weight:700; font-size:10.5px;">🎟 AL</span>';
+        ? ` <span title="Qualified for ${natLabel} — automatic bid" style="color:var(--success); font-weight:700; font-size:10.5px;">🎟 NQ</span>`
+        : ` <span title="Qualified for ${natLabel} — at-large bid" style="color:var(--accent); font-weight:700; font-size:10.5px;">🎟 AL</span>`;
     };
-    const indivQualBadge = (f) => (isRegional && f.nationalsIndividual && !f.nationalsTeamQualifier)
+    const indivQualBadge = (f) => (isSectional && f.stateIndividual)
+      ? ' <span title="Qualified for the State Championship as an individual" style="color:var(--accent); font-weight:700; font-size:10.5px;">🎟 ST</span>'
+      : (isRegional && f.nationalsIndividual && !f.nationalsTeamQualifier)
       ? (f.nationalsIndividualAtLarge ? ' <span title="Qualified for Nationals as a national at-large individual" style="color:var(--accent); font-weight:700; font-size:10.5px; white-space:nowrap;">🎟 IQ·AL</span>' : '') || ' <span title="Qualified for Nationals as an individual (a top-10 regional finish)" style="color:var(--accent); font-weight:700; font-size:10.5px;">🎟 IQ</span>'
       : '';
 
@@ -463,32 +551,32 @@
       ${nrBanner}
       ${crBanner}
       ${honor ? `<div style="margin:0 0 10px; padding:8px 12px; border:1px solid var(--border); border-radius:8px; color:var(--text-dim); font-size:12.5px;">
-        ${honor.icon} Championship race — the top ${honor.count} finishers earn <strong>${honor.label}</strong> honors, marked ${honor.icon} below.
+        <span data-keep-emoji>${honor.icon}</span> Championship race — the top ${honor.count} finishers earn <strong>${honor.label}</strong> honors, marked <span data-keep-emoji>${honor.icon}</span> below.
       </div>` : ''}
       <h3 style="margin-bottom:6px;">Full Results — ${res.finishers.length} finishers${res.dnfs && res.dnfs.length ? ` • ${res.dnfs.length} DNF` : ''}</h3>
       ${(res.finishers.some((f) => f.cr) || res.finishers.some((f) => f.nr)) ? `<div style="color:var(--text-faint); font-size:11.5px; margin-bottom:6px;">${res.finishers.some((f) => f.cr) ? '<span class="cr-badge">CR</span> Course Record' : ''}${res.finishers.some((f) => f.nr) ? `${res.finishers.some((f) => f.cr) ? ' · ' : ''}<span class="cr-badge nr">NR</span> National Record` : ''}</div>` : ''}
       <div class="table-wrap" style="max-height:420px; overflow-y:auto;">
         <table class="data">
-          <thead><tr><th class="col-rank">Pl</th><th class="col-grow">Runner</th><th>School</th><th class="num">Time</th></tr></thead>
+          <thead><tr><th class="col-rank">Pl</th><th class="col-grow">Runner</th><th class="hide-mobile">School</th><th class="num">Time</th></tr></thead>
           <tbody>
             ${res.finishers.map((f) => {
               const honored = honor && f.place <= honor.count;
-              const mine = f.schoolId === game.playerSchoolId;
+              const mine = f.schoolId === mySid(game);
               return `
-              <tr ${mine ? 'style="background:var(--accent-soft);"' : ''}>
+              <tr class="${isMe(f.athleteId) ? 'me-row' : ''}" ${mine || isMe(f.athleteId) ? 'style="background:var(--accent-soft);"' : ''}>
                 <td>${f.place}</td>
-                <td class="clickable" data-ath="${f.athleteId}" style="cursor:pointer; color:var(--accent-hover);">${UI.avatar(game.getAthlete(f.athleteId) || { name: f.name, gender: activeGender }, { size: 20 })} ${Utils.escapeHtml(f.name)}${honored ? ` <span title="${honor.label}">${honor.icon}</span>` : ''}${indivQualBadge(f)}</td>
-                <td class="clickable" data-school="${f.schoolId}" style="font-size:12px; cursor:pointer;">${Utils.escapeHtml(game.getSchool(f.schoolId)?.name || '?')}</td>
+                <td class="clickable${isMe(f.athleteId) ? ' me-name' : mine && VIEW.me ? ' rc-mate' : ''}" data-ath="${f.athleteId}" style="cursor:pointer; color:var(--accent-hover);">${UI.avatar(game.getAthlete(f.athleteId) || (game.world.recruits || {})[f.athleteId] || { name: f.name, gender: activeGender }, { size: 20 })} ${Utils.escapeHtml(f.name)}${meTag(f.athleteId)}${honored ? ` <span data-keep-emoji class="honor-mark" title="${honor.label}">${honor.icon}</span>` : ''}${indivQualBadge(f)}${f.pb && isMe(f.athleteId) ? ' <span class="pb-chip" title="Personal best">PB</span>' : ''}<div class="cell-sub mobile-only rk-ind-sub">${Utils.escapeHtml(game.getSchool(f.schoolId)?.name || '?')}</div></td>
+                <td class="clickable hide-mobile" data-school="${f.schoolId}" style="font-size:12px; cursor:pointer;">${Utils.escapeHtml(game.getSchool(f.schoolId)?.name || '?')}</td>
                 <td class="num">${ft(f.time)}${UI.crTag ? UI.crTag(f) : ''}${UI.nrTag ? UI.nrTag(f) : ''}</td>
               </tr>`;
             }).join('')}
             ${(res.dnfs || []).map((d) => {
-              const mine = d.schoolId === game.playerSchoolId;
+              const mine = d.schoolId === mySid(game);
               return `
               <tr ${mine ? 'style="background:var(--accent-soft); color:var(--text-faint);"' : 'style="color:var(--text-faint);"'}>
                 <td title="Did Not Finish">DNF</td>
-                <td class="clickable" data-ath="${d.athleteId}" style="cursor:pointer;">${UI.avatar(game.getAthlete(d.athleteId) || { name: d.name, gender: activeGender }, { size: 20 })} ${Utils.escapeHtml(d.name)}</td>
-                <td class="clickable" data-school="${d.schoolId}" style="font-size:12px; cursor:pointer;">${Utils.escapeHtml(game.getSchool(d.schoolId)?.name || '?')}</td>
+                <td class="clickable" data-ath="${d.athleteId}" style="cursor:pointer;">${UI.avatar(game.getAthlete(d.athleteId) || { name: d.name, gender: activeGender }, { size: 20 })} ${Utils.escapeHtml(d.name)}<div class="cell-sub mobile-only rk-ind-sub">${Utils.escapeHtml(game.getSchool(d.schoolId)?.name || '?')}</div></td>
+                <td class="clickable hide-mobile" data-school="${d.schoolId}" style="font-size:12px; cursor:pointer;">${Utils.escapeHtml(game.getSchool(d.schoolId)?.name || '?')}</td>
                 <td class="num" title="${d.reason === 'bonk' ? 'Ran out of energy' : 'Injury or mishap'}">DNF</td>
               </tr>`;
             }).join('')}
@@ -500,10 +588,12 @@
     board.innerHTML = `<h3>Final Team Scores</h3>
       <div class="attr-row team-score-head"><span>Team</span><span>Pts · <span title="1–5 gap: the time between a team's 1st and 5th scorer">1–5 gap</span></span></div>` + res.teamScores.slice(0, 15).map((t) => `
       <div class="attr-row clickable" data-school="${t.schoolId}" style="padding:3px 0; cursor:pointer;">
-        <span style="${t.schoolId === game.playerSchoolId ? 'color:var(--accent-hover); font-weight:700;' : ''}">${t.place}. ${UI.meetPollTag(game, res, t.schoolId, activeGender)}${Utils.escapeHtml(game.getSchool(t.schoolId)?.name || '?')}${teamBidBadge(t)}</span>
+        <span style="${t.schoolId === mySid(game) ? 'color:var(--accent-hover); font-weight:700;' : ''}">${t.place}. ${UI.meetPollTag(game, res, t.schoolId, activeGender)}${Utils.escapeHtml(game.getSchool(t.schoolId)?.name || '?')}${teamBidBadge(t)}</span>
         <span>${t.points}${typeof t.gap === 'number' ? ` <span class="pack-gap-chip ${gapTone(t.gap, res)}">${fg(t.gap)}</span>` : ''}</span>
       </div>`).join('') + (isRegional && res.teamScores.some((t) => t.nationalsBid) ? `
-      <div style="color:var(--text-faint); font-size:11px; margin-top:6px;">🎟 <strong style="color:var(--success);">NQ</strong> auto bid · <strong style="color:var(--accent);">AL</strong> at-large · <strong style="color:var(--accent);">IQ</strong> individual → Nationals</div>` : '');
+      <div style="color:var(--text-faint); font-size:11px; margin-top:6px;">🎟 <strong style="color:var(--success);">NQ</strong> auto bid · <strong style="color:var(--accent);">AL</strong> at-large · <strong style="color:var(--accent);">IQ</strong> individual → ${natLabel}</div>` : '')
+      + (isSectional && res.teamScores.some((t) => t.stateBid) ? `
+      <div style="color:var(--text-faint); font-size:11px; margin-top:6px;">🎟 <strong style="color:var(--success);">ST</strong> team and individual qualifiers → the State Championship</div>` : '');
 
     // Every runner and team on the results board opens a profile (Phase 3).
     const wire = (root) => {
@@ -511,23 +601,41 @@
         el.addEventListener('click', (e) => { e.stopPropagation(); UI.openAthlete(game, el.dataset.ath); });
       });
       root.querySelectorAll('[data-school]').forEach((el) => {
-        el.addEventListener('click', (e) => { e.stopPropagation(); const s = game.getSchool(el.dataset.school); if (s) UI.showSchoolCard(s, game); });
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const s = game.getSchool(el.dataset.school);
+          if (s && s.hs) { if (UI.showHsSchoolCard) UI.showHsSchoolCard(s, game); }
+          else if (s) UI.showSchoolCard(s, game);
+        });
       });
     };
     wire(track); wire(board);
 
-    const mySplits = res.splits && res.finishers.filter((f) => f.schoolId === game.playerSchoolId).slice(0, 7);
-    teams.innerHTML = packReportHtml(game, res) + (mySplits && mySplits.length ? `<h3>Your Splits (per km)</h3>` +
+    const mySplits = res.splits && res.finishers.filter((f) => f.schoolId === mySid(game) || isMe(f.athleteId))
+      .sort((x, y) => (isMe(y.athleteId) - isMe(x.athleteId)) || (x.place - y.place)).slice(0, 7);
+    teams.innerHTML = packReportHtml(game, res) + planLine(res) + (mySplits && mySplits.length ? `<h3>Your Splits (per km)</h3>` +
       mySplits.map((f) => {
         const sp = res.splits[f.athleteId];
         if (!sp) return '';
         const kms = Races().kmSplits(sp, res.distanceM);
         return `<div class="km-splits" style="margin-bottom:8px;">
-          <div style="font-size:12.5px;">${UI.personName(game, 'ath', f.athleteId, f.name, { link: false, size: 18 })} — ${ft(f.time)} (${Utils.ordinal(f.place)})</div>
+          <div style="font-size:12.5px;" class="${isMe(f.athleteId) ? 'me-name' : ''}">${UI.personName(game, 'ath', f.athleteId, f.name, { link: false, size: 18 })}${meTag(f.athleteId)} — ${ft(f.time)} (${Utils.ordinal(f.place)})</div>
           <div style="font-size:11px; color:var(--text-faint);">${kms.map((k) => `<span class="km-split" title="${Number.isInteger(k.km) ? `${k.km} km` : `${k.km} km finish`} — ${ft(k.at)} elapsed">${Number.isInteger(k.km) ? `${k.km}k` : 'Fin'} ${ft(k.split)}</span>`).join(' · ')}</div>
         </div>`;
       }).join('') : '<h3>Team Scores Locked</h3>');
 
+  }
+
+  // Athlete Career: the race plan your runner ran and how it played out.
+  function planLine(res) {
+    const p = res.myPlan;
+    if (!p || !VIEW.me) return '';
+    const D = window.XCD.data;
+    const coach = D.racePhilosophy(p.coach);
+    const own = p.key !== 'team' && (D.ATHLETE_CAREER.RACE_STRATEGIES.find((s) => s.key === p.key) || null);
+    const plan = own ? `${own.icon} ${own.label} (your own plan)` : `📋 Coach's plan: ${coach.label}`;
+    const how = `${Utils.ordinal(p.early)} at 2K${p.place ? ` → ${Utils.ordinal(p.place)} at the finish` : ' → did not finish'}${p.faded ? ' · faded late' : ''}`;
+    return `<div class="ac-note race-plan-line" style="margin:6px 0 10px;"><b>Your race plan:</b> ${plan} · ${how}</div>`;
   }
 
   // Back to the screen's load-in defaults (tabs, sub-tabs, toggles, filters).

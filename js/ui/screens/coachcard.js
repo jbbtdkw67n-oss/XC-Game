@@ -26,7 +26,7 @@
   function philosophyLine(coach) {
     const tp = D.trainingPhilosophy(coach.trainingPhilosophy);
     const rp = D.racePhilosophy(coach.racePhilosophy);
-    return `${tp.icon} ${tp.label} · ${rp.icon} ${rp.label}`;
+    return `<span data-keep-emoji>${tp.icon}</span> ${tp.label} · <span data-keep-emoji>${rp.icon}</span> ${rp.label}`;
   }
 
   /*
@@ -82,7 +82,7 @@
             ${retired ? '<span style="color:var(--text-faint);">Retired</span> • ' : ''}Age ${coach.age || '—'} •
             ${school ? schoolHeader(school) : (retired ? 'Career complete' : 'Free agent')}
           </div>
-          <div class="sub">${repIcon} ${Utils.escapeHtml(repLabel)} • ${Utils.escapeHtml(coach.archetype || 'Developer')}${coach.role === 'Assistant' ? ` • <span style="color:var(--accent);">${coach.isPlayer ? 'Recruiting Coordinator' : 'Assistant Coach'}</span>` : ''}</div>
+          <div class="sub"><span data-keep-emoji>${repIcon}</span> ${Utils.escapeHtml(repLabel)} • ${Utils.escapeHtml(coach.archetype || 'Developer')}${coach.role === 'Assistant' ? ` • <span style="color:var(--accent);">${coach.isPlayer ? 'Recruiting Coordinator' : 'Assistant Coach'}</span>` : ''}</div>
           ${(coach.hometown || coach.almaMater) ? `<div class="sub">${coach.hometown ? `🏠 ${Utils.escapeHtml(coach.hometown)}` : ''}${coach.hometown && coach.almaMater ? ' • ' : ''}${coach.almaMater ? `🎓 ${Utils.escapeHtml(coach.almaMater)}` : ''}${coach.careerRecord && coach.careerRecord.seasons ? ` • ${coach.careerRecord.seasons} yr${coach.careerRecord.seasons === 1 ? '' : 's'} experience` : ''}</div>` : ''}
           ${coach.formerRunner ? `<div class="sub" title="This coach started the dynasty as your runner.">🏃 Former runner: ${Utils.escapeHtml((coach.formerRunner.schools || []).join(' → '))}${coach.formerRunner.years ? ` (${coach.formerRunner.years[0]}–${coach.formerRunner.years[1]})` : ''}${runnerHonors(coach.formerRunner)}</div>` : ''}
           <div class="sub">${philosophyLine(coach)}</div>
@@ -108,7 +108,7 @@
       <div class="grid cols-4" style="margin-bottom:16px;">
         ${stat('Team Wins', cr.teamWins || 0, `meets won · ${cr.seasons || 0} season${cr.seasons === 1 ? '' : 's'}`)}
         ${stat('National Titles', cr.nationalTitles || 0, `${cr.conferenceTitles || 0} conf · ${cr.regionalTitles || 0} reg`)}
-        ${stat('Coach of Year', `${cr.natCOY || 0}🇺🇸 ${cr.confCOY || 0}🏅`, 'national · conference')}
+        ${stat(UI.isMobile() ? 'COY nat/conf' : 'Coach of Year', UI.isMobile() ? `${cr.natCOY || 0} / ${cr.confCOY || 0}` : `${cr.natCOY || 0}🇺🇸 ${cr.confCOY || 0}🏅`, 'national · conference')}
         ${stat('Nationals Trips', cr.nationalsAppearances || 0, `best class #${cr.bestClassRank || '—'}`)}
       </div>
 

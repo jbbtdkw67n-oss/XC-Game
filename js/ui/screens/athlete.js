@@ -2,7 +2,7 @@
  * My Runner (Athlete Career mode): the runner's hub.
  *
  *   This Week: the weekly decisions (Phase 3). The time budget (Academics /
- *     Running / Social sliders and presets), what to do with the coach's
+ *     Running / Social presets, each with its breakdown), what to do with the coach's
  *     training plan, your own race plan, grades and eligibility, your spot
  *     on the team's season-performance board, and this season's results.
  *   Profile: who you are, your ratings and ceiling, tendencies, recruiting
@@ -36,13 +36,15 @@
     const committed = st.committedTo && game.getSchool(st.committedTo);
     const signed = st.signed && game.getSchool(st.signed.schoolId);
     const top = st.top5.slice(0, 3).map((sid) => game.getSchool(sid)).filter(Boolean);
-    const best = offers.slice().sort((a, b) => (b.s.offer.nil || 0) - (a.s.offer.nil || 0))[0];
+    // Best offer by aid (programs() is sorted by offer tier, then fit).
+    const best = offers[0];
+    const byDiv = ['DI', 'DII', 'DIII'].map((d) => [d, offers.filter((o) => (o.school.division || 'DI') === d).length]).filter(([, n]) => n);
     const weeks = window.XCD.data.RECRUITING.SIGNING_WEEK - game.week;
     return `
       <div class="card">
         <div class="card-title"><h2>🎯 Your Recruitment</h2><button class="btn small primary" data-go="athrecruit">Open Recruitment</button></div>
         <div class="attr-row"><span class="attr-name">Status</span><span>${signed ? `✍️ Signed with <b>${esc(signed.name)}</b>` : committed ? `🤝 Committed to <b>${esc(committed.name)}</b>` : '🔓 Uncommitted'}</span></div>
-        <div class="attr-row"><span class="attr-name">Offers</span><span>${offers.length}${best && best.s.offer.nil ? ` · top NIL $${best.s.offer.nil.toLocaleString()} (${esc(best.school.name)})` : ''}</span></div>
+        <div class="attr-row" id="ac-my-offers"><span class="attr-name">Offers</span><span>${offers.length}${byDiv.length ? ` (${byDiv.map(([d, n]) => `${d} ${n}`).join(' · ')})` : ''}${best ? ` · best: ${esc(best.tier.label)}, ${esc(best.school.name)}` : ''}</span></div>
         <div class="attr-row"><span class="attr-name">Top 3</span><span>${top.length ? top.map((s) => esc(s.name)).join(', ') : 'not set'}</span></div>
         <div class="attr-row"><span class="attr-name">Official visits</span><span>${st.visitsUsed} of ${window.XCD.data.ATHLETE_CAREER.RECRUITING.MAX_VISITS}</span></div>
         ${signed ? '' : `<div class="attr-row"><span class="attr-name">Signing Day</span><span>${weeks > 0 ? `in ${weeks} week${weeks === 1 ? '' : 's'}` : 'this week'}</span></div>`}
@@ -73,13 +75,13 @@
       <div class="card ac-hero">
         <div class="ac-hero-face">${UI.avatar(a, { size: 96, outfit: 'jersey' })}</div>
         <div class="ac-hero-body">
-          <div class="ac-hero-name">${esc(a.fullName)} ${a.generational ? '<span title="Generational Talent">⭐</span>' : ''}</div>
+          <div class="ac-hero-name">${esc(a.fullName)} ${a.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span>' : ''}</div>
           <div class="ac-hero-sub">${'★'.repeat(a.starRating || 0)}${a.isRecruit ? ` · #${a.nationalRank} nationally · #${a.stateRank} in ${esc(a.hometownState)}` : ''}</div>
           <div class="ac-hero-sub">${status}</div>
           <div class="ac-hero-sub">${esc(a.hometownCity)}, ${esc(a.hometownState)} · ${esc(major.key)} (${AC.DIFFICULTY_LABELS[major.difficulty]} workload)</div>
           <div class="chip-row" style="margin-top:6px;">
             ${a.hsPB !== undefined ? `<span class="soft-chip">HS 5K PB ${Races.formatTime(a.hsPB)}</span>` : ''}
-            ${a.hsStateChampion ? `<span class="soft-chip">🥇 ${esc(a.hometownState)} State Champion</span>` : ''}
+            ${a.hsStateChampion ? `<span class="soft-chip">🥇 ${esc(a.hometownState)} State Champion${a.hsStateTitle ? ` ${a.hsStateTitle}` : ''}</span>` : ''}
             ${a.nxn && a.nxn.finish ? `<span class="soft-chip">👟 NXN #${a.nxn.finish}</span>` : ''}
             ${ac.sandbox ? '<span class="soft-chip">Sandbox</span>' : ''}
           </div>
@@ -115,6 +117,12 @@
 
       ${a.isRecruit ? recruitmentCard(game) : ''}
 
+      ${UI._accoladesCard ? UI._accoladesCard(a.accolades || []) : ''}
+      <div class="card ac-profile-link">
+        <div class="card-title"><h2>🪪 Player Card</h2><button class="btn small primary" data-my-card>Open ▸</button></div>
+        <div class="ac-note">Your profile exactly as coaches and the rest of the world see it: the same card every runner has, with ratings, results, honors and history.</div>
+      </div>
+
       <div class="card">
         <div class="card-title"><h2>🎓 What You Want in a School</h2></div>
         ${prefs.map(({ p, v }) => `
@@ -139,6 +147,7 @@
   const gpaTxt = (g) => (g == null ? '—' : g.toFixed(2));
 
   function save(game) {
+    if (UI.markChanged) UI.markChanged(); // the screen redraws when the pop-up closes
     try { window.XCD.engine.SaveManager.autoSave(game); } catch (e) { /* best-effort */ }
   }
 
@@ -174,6 +183,47 @@
     return tile('Next Race', esc(meet.name), sub);
   }
 
+  // The next high-school meet (senior season).
+  function hsNextTile(game) {
+    const HS = window.XCD.engine.HighSchool;
+    const m = HS.upcoming(game);
+    if (!m) return tile('Next Race', '—', 'senior season complete');
+    const st = HS.meetStatus(game, m);
+    return tile('Next Race', esc(m.name), `Week ${m.week} · ${esc(st)}`);
+  }
+
+  // The most recent finish, HS or college.
+  function lastRaceTile(game) {
+    const R = window.XCD.engine.AthleteRaces;
+    const r = R && R.lastResult(game);
+    if (!r) return tile('Last Race', '—', 'no races yet');
+    const val = r.dnf ? 'DNF' : `${Utils.ordinal(r.place)}${r.field ? `<span class="tile-of"> / ${r.field}</span>` : ''}`;
+    return `<div class="stat-tile runner-last-tile clickable" data-last-race="${esc(r.meetId || '')}" title="Watch it in the Race Center">
+      <div class="label">Last Race</div><div class="value ac-tile-val">${val}</div>
+      <div class="sub">${esc(r.timeText)}${r.pb ? ' · PB' : ''} · ${esc(r.name)}${r.teamPlace ? ` · team ${Utils.ordinal(r.teamPlace)}` : ''}</div></div>`;
+  }
+
+  // The senior high-school season at a glance.
+  function hsSeasonCard(game) {
+    const HS = window.XCD.engine.HighSchool;
+    if (!HS || !HS.active(game)) return '';
+    const h = game.athleteCareer.hs;
+    const st = h.status || {};
+    const school = game.getSchool(h.schoolId);
+    const inj = HS.injury(game);
+    const lab = (v) => (v === 'team' ? '✅ with the team' : v === 'indiv' ? '✅ individual' : v === 'out' ? '— did not qualify' : 'ahead');
+    const log = (h.log || []).filter((e) => !e.sat).slice(0, 4);
+    return `<div class="card">
+      <div class="card-title"><h2>🏫 Senior Season</h2><button class="btn small" data-go="athsched">Schedule ▸</button></div>
+      <div class="ac-note">${school ? `${UI.kitSwatch(school, 12)} <strong>${esc(school.name)}</strong> · ` : ''}every race runs on the college race engine and plays in the Race Center.</div>
+      ${inj ? `<div class="ac-note" style="color:var(--danger);">🩹 Out with ${esc(inj.what || 'an injury')}: ${inj.weeks} more week${inj.weeks === 1 ? '' : 's'}.</div>` : ''}
+      <div class="attr-row"><span class="attr-name">State Championship</span><span>${lab(st.state)}</span></div>
+      <div class="attr-row"><span class="attr-name">Nike Cross Regionals</span><span>${lab(st.nxr)}</span></div>
+      <div class="attr-row"><span class="attr-name">Nike Cross Nationals</span><span>${lab(st.nxn)}</span></div>
+      ${log.length ? `<div class="ac-sub-title">Recent races</div>${log.map((e) => `<div class="attr-row"><span class="attr-name">Wk ${e.w} · ${esc(e.name)}</span><span>${e.dnf ? 'DNF' : `${Utils.ordinal(e.place)} of ${e.field} · ${window.XCD.engine.Races.formatTime(e.time)}${e.pb ? ' · PB' : ''}`}</span></div>`).join('')}` : ''}
+    </div>`;
+  }
+
   function tile(label, value, sub) {
     return `<div class="stat-tile"><div class="label">${label}</div><div class="value ac-tile-val">${value}</div><div class="sub">${sub}</div></div>`;
   }
@@ -184,31 +234,61 @@
     const fx = AW().budgetEffects(game);
     const b = L.budget;
     const college = AW().inCollege(game);
-    const sliders = AC.TIME_AREAS.map((t) => `
-      <div class="ac-slider">
-        <div class="ac-slider-head"><span title="${esc(t.desc)}">${t.icon} ${esc(t.label)}</span><b id="tb-${t.key}-val">${b[t.key]}% · ${fx.hours[t.key]} h</b></div>
-        <input type="range" min="${AC.TIME_MIN}" max="${100 - 2 * AC.TIME_MIN}" step="${AC.TIME_STEP}" value="${b[t.key]}" data-share="${t.key}" aria-label="${esc(t.label)} share">
-        <div class="ac-note">${esc(t.desc)}</div>
-      </div>`).join('');
-    const presets = AC.TIME_PRESETS.map((p) => `<button class="btn small ${L.preset === p.key ? 'primary' : ''}" data-preset="${p.key}" title="${esc(p.desc)}">${p.icon} ${esc(p.label)}</button>`).join('');
+    // Presets only: each card shows its hours and what it does every week.
+    const area = (k) => AC.TIME_AREAS.find((t) => t.key === k) || { icon: '', label: k };
+    const sgn = (n) => (n > 0 ? `+${n}` : `${n}`);
+    const floor = AW().studyFloor(game);
+    const presets = AC.TIME_PRESETS.map((p) => {
+      const pf = AW().budgetEffects(game, p);
+      const on = L.preset === p.key;
+      const locked = floor && p.academics < floor;
+      return `<button class="ac-choice ac-preset${on ? ' selected' : ''}${locked ? ' disabled' : ''}" data-preset="${p.key}" aria-pressed="${on}" ${locked ? `disabled title="Your study plan needs ${floor}% on academics"` : ''}>
+        <b>${p.icon} ${esc(p.label)}${on ? ' <span class="soft-chip">Current</span>' : ''}${locked ? ' <span class="soft-chip">🔒 study plan</span>' : ''}</b>
+        <span>${esc(p.desc)}</span>
+        <span class="ac-preset-hours" data-keep-emoji>${['academics', 'running', 'social'].map((k) => `<i title="${esc(area(k).label)}">${area(k).icon} ${pf.hours[k]} h</i>`).join('')}${pf.hours.work ? `<i title="Campus job">💼 ${pf.hours.work} h</i>` : ''}</span>
+        <span class="ac-preset-fx"><i>Dev ${pf.dev}%</i><i>Fatigue ${sgn(pf.fatigue)}/wk</i><i>Injury ${pf.injury}%</i><i>GPA ${gpaTxt(pf.gpa)}</i><i>Morale ${sgn(pf.morale)}/wk</i>${pf.burnoutRisk ? '<i>⚠️ Burnout risk</i>' : ''}</span>
+      </button>`;
+    }).join('');
     const preset = AC.TIME_PRESETS.find((p) => p.key === L.preset);
+    const s = AW().academicsSummary(game);
+    const hint = academicItemHint(game, s);
     return `
-      <div class="card">
-        <div class="card-title"><h2>⏳ Your Week</h2><span class="soft-chip">${preset ? `${preset.icon} ${esc(preset.label)}` : 'Custom'}</span></div>
-        <div class="ac-note" style="margin-bottom:8px;">About ${AC.WEEK_HOURS} free hours a week outside class and sleep. Your split stays until you change it, all year round.</div>
-        <div class="chip-row ac-presets">${presets}</div>
-        ${sliders}
-        <div class="ac-fx">
+      <div class="card ac-week-card">
+        <div class="card-title"><h2>⏳ Your Week</h2><span class="soft-chip">${preset ? `${preset.icon} ${esc(preset.label)}` : 'Custom (older save)'}</span></div>
+        <div class="ac-note" style="margin-bottom:8px;">About ${AC.WEEK_HOURS} free hours a week outside class and sleep. Pick how you spend them; your choice stays until you change it, all year round.${preset ? '' : ' Your custom split from an older save stays until you pick one.'}</div>
+        <div class="ac-choices ac-preset-list">${presets}</div>
+        <div class="ac-sub-title">This week</div>
+        <div class="ac-fx" style="margin-top:0; border-top:0; padding-top:0;">
           <span title="How much of a normal week's development you get">📈 Development <b>${fx.dev}%</b></span>
           <span title="Extra fatigue per week from your running and late nights">🥵 Fatigue <b>${fx.fatigue > 0 ? '+' : ''}${fx.fatigue}/wk</b></span>
           <span title="Training injury risk compared with normal">🩹 Injury risk <b>${fx.injury}%</b></span>
           <span title="The GPA this split earns in your major">📚 Projected GPA <b>${gpaTxt(fx.gpa)}</b></span>
           <span title="Morale change per week from your social life">🙂 Morale <b>${fx.morale > 0 ? '+' : ''}${fx.morale}/wk</b></span>
         </div>
+        ${fx.job ? `<div class="ac-note ac-job-note" id="ac-work-share">💼 Work 20%: your campus job takes a fifth of every share above (less study, running and social time).</div>` : ''}
+        ${floor ? `<div class="ac-warn" id="ac-study-plan">📚 Academic probation: your study plan keeps at least ${floor}% of your week on academics until you post a ${AC.ACADEMICS.PROBATION_CLEAR.toFixed(1)} semester.</div>` : ''}
+        ${hint ? `<div class="ac-note ac-item-hint">💡 ${esc(hint)}</div>` : ''}
         ${fx.burnoutRisk ? '<div class="ac-warn">⚠️ No time off at all: a few weeks of this and burnout sets in (morale and fatigue suffer).</div>' : ''}
         ${L.burnout >= 3 ? '<div class="ac-warn">🥵 You are burning out. Give yourself some social time.</div>' : ''}
         ${college ? '' : '<div class="ac-note">In high school your running time builds a little fitness before campus, and your grades follow you: a freshman needs a 2.3 high-school GPA to race right away.</div>'}
       </div>`;
+  }
+
+  // One line pointing to the academic items when grades are shaky.
+  function academicItemHint(game, s) {
+    const AC = window.XCD.data.ATHLETE_CAREER;
+    const Life = window.XCD.engine.AthleteLife;
+    if (!Life || !Life.active(game)) return '';
+    const proj = AW().projectTerm(game, 0);
+    const shaky = proj != null && proj < AC.ACADEMICS.PROBATION_CLEAR;
+    if (!s.probation && !shaky) return '';
+    const shop = AC.NIL_SHOP;
+    const tutor = shop.find((x) => x.key === 'tutor');
+    const money = (n) => `$${Math.round(n).toLocaleString()}`;
+    if (shaky && tutor && !Life.hasPerk(game, 'tutor')) return `A tutor (${money(tutor.price)}) would put you at about ${AW().projectTerm(game, 0, tutor.exam || 0, tutor.mods.gpa).toFixed(2)} this semester. Academic items are in Life & NIL.`;
+    const coach = shop.find((x) => x.key === 'acadcoach');
+    if (s.probation && coach && !Life.hasPerk(game, 'acadcoach')) return `An academic coach (${money(coach.price)}) lowers your study plan to ${AC.ACADEMICS.PROBATION_FLOOR_COACHED}% and builds your Academics.`;
+    return '';
   }
 
   function trainingCard(game, a) {
@@ -233,7 +313,7 @@
     const buy = Math.round(L.buyIn);
     return `
       <div class="card">
-        <div class="card-title"><h2>📋 The Coach's Plan</h2>${coach ? `<span class="soft-chip">${esc(coach.firstName ? `${coach.firstName} ${coach.lastName}` : coach.name || 'Coach')}${philo ? ` · ${philo.icon || ''} ${esc(philo.label || '')}` : ''}</span>` : ''}</div>
+        <div class="card-title"><h2>📋 The Coach's Plan</h2>${coach ? `<span class="soft-chip">${esc(coach.firstName ? `${coach.firstName} ${coach.lastName}` : coach.name || 'Coach')}${philo ? ` · <span data-keep-emoji>${philo.icon || ''}</span> ${esc(philo.label || '')}` : ''}</span>` : ''}</div>
         ${lp ? `<div class="ac-note">Last week's team plan${lp.label ? ` (${esc(lp.label)})` : ''}: ${lp.teamMiles} miles for you on the plan${lp.miles !== lp.teamMiles ? `, you ran ${lp.miles}` : ''}.</div><div class="ac-days">${days}</div>` : '<div class="ac-note">The first week of the plan arrives when the week advances.</div>'}
         <div class="ac-sub-title">This week, you…</div>
         <div class="ac-choices">${choices}</div>
@@ -248,10 +328,13 @@
   function raceCard(game, a) {
     const AC = window.XCD.data.ATHLETE_CAREER;
     const L = AW().state(game);
-    if (!AW().inCollege(game)) return '';
-    const school = game.getSchool(a.schoolId);
-    const coach = school && game.getCoach(school.coachId);
-    const coachPlan = coach ? window.XCD.data.racePhilosophy(coach.racePhilosophy) : null;
+    const HS = window.XCD.engine.HighSchool;
+    const hsNow = HS && HS.active(game);
+    if (!AW().inCollege(game) && !hsNow) return '';
+    const school = game.getSchool(hsNow ? HS.playerSchoolId(game) : a.schoolId);
+    const coach = school && !hsNow && game.getCoach(school.coachId);
+    const coachPlan = coach ? window.XCD.data.racePhilosophy(coach.racePhilosophy)
+      : hsNow ? window.XCD.data.racePhilosophy(HS.teamTactic(game, HS.playerSchoolId(game))) : null;
     const tendLabel = (k) => { const t = AC.RUNNING_TENDENCIES.find((x) => x.key === k); return t ? t.label : k; };
     const opts = AC.RACE_STRATEGIES.map((st) => {
       const fit = st.fits && st.fits.filter((k) => (a.tendencies || []).includes(k));
@@ -280,12 +363,14 @@
       <div class="card">
         <div class="card-title"><h2>📚 Academics</h2><span class="soft-chip">${s.level === 'hs' ? 'High school' : `${esc(major.key)} · ${esc(AC.DIFFICULTY_LABELS[major.difficulty])}`}</span></div>
         ${s.ineligible ? `<div class="ac-warn">⛔ Academically ineligible: ${esc(s.ineligible.reason)}. You can't race until ${esc(s.untilLabel)}.</div>` : ''}
+        ${s.probation ? `<div class="ac-warn" id="ac-probation">📚 On academic probation since a ${s.probation.gpa.toFixed(2)} ${esc(s.probation.since.term)} semester. A ${AC.ACADEMICS.PROBATION_CLEAR.toFixed(1)} clears it; another semester under 2.0 makes you ineligible.</div>` : ''}
         <div class="grid cols-3 ac-gpa-tiles">
           ${tile(termName, gpaTxt(s.current), s.current == null ? 'no grades yet' : AC.gpaLetter(s.current))}
           ${tile('This split earns', gpaTxt(s.projected), 'per week, before luck')}
           ${tile(s.level === 'hs' ? 'HS GPA' : 'Cumulative', gpaTxt(s.cumulative), s.level === 'hs' ? '2.3 to race as a freshman' : '2.0 each semester to stay eligible')}
         </div>
-        <div class="ac-note">${postNote} A midterm report comes after Week ${AC.ACADEMICS.MIDTERM_WEEK}. ${s.level === 'college' ? 'Under 2.0 for a semester and you sit: a bad fall costs the postseason, a bad spring costs next fall until midterms.' : ''}</div>
+        ${s.exams.length || s.nextExam ? `<div class="ac-exams" id="ac-exams">📝 ${s.exams.map((e) => `${e.kind === 'finals' ? 'Finals' : 'Midterms'} <b>${AC.gpaLetter(e.grade)}</b>`).join(' · ')}${s.exams.length && s.nextExam ? ' · ' : ''}${s.nextExam ? `${s.nextExam.kind === 'finals' ? 'Finals' : 'Midterms'} ${s.nextExam.weeksAway === 0 ? 'this week' : `in Week ${s.nextExam.week}`}` : ''} <span class="ac-note">(exams are 25% of the semester)</span></div>` : ''}
+        <div class="ac-note">${postNote} Midterm reports come after Weeks ${AC.ACADEMICS.MIDTERM_WEEK} and ${AC.ACADEMICS.SPRING_MIDTERM_WEEK}. ${s.level === 'college' ? 'A semester under 2.0 puts you on academic probation (you still race, with a study plan). A second one while on probation and you sit: a bad fall costs the postseason, a bad spring costs next fall until midterms.' : ''}</div>
         ${hist ? `<div class="ac-sub-title">Transcript</div>${hist}` : ''}
         ${s.hsGpa != null && s.level === 'college' ? `<div class="attr-row"><span class="attr-name">High-school GPA</span><span>${s.hsGpa.toFixed(2)}</span></div>` : ''}
       </div>`;
@@ -323,14 +408,43 @@
       </div>`;
   }
 
+  // iPhone (approved mockup): who you are, front and center — avatar, name,
+  // school, class, recruiting stars and rank, and the overall beside POT.
+  function mobileIdCard(game, a) {
+    if (!UI.isMobile()) return '';
+    const school = game.focusSchool && game.focusSchool();
+    let where = school ? school.name : '';
+    if (!where) {
+      const HSx = window.XCD.engine.HighSchool;
+      const sum = HSx && HSx.summary ? HSx.summary(game) : null;
+      where = sum && sum.school ? `${sum.school} HS` : 'High school';
+    }
+    const cls = a.isRecruit && a.gradYear ? `Class of ${a.gradYear}` : (a.classYear || '');
+    const st = a.starRating || 0;
+    const stars = st ? `<span class="m-ath-stars">${'★'.repeat(st)}<span>${'★'.repeat(5 - st)}</span></span>` : '';
+    const rank = a.nationalRank ? `#${a.nationalRank} nationally` : '';
+    return `<section class="card m-ath-id mobile-only">
+      <span class="m-ath-av">${UI.avatar(a, { size: 50 })}</span>
+      <div class="m-ath-text">
+        <div class="m-ath-name">${esc(a.fullName)}</div>
+        <div class="m-ath-sub">${esc([where, cls].filter(Boolean).join(' · '))}</div>
+        ${stars || rank ? `<div class="m-ath-sub">${stars} ${esc(rank)}</div>` : ''}
+      </div>
+      <div class="m-ath-ovr"><div class="v">${Math.round(a.currentOverall)}</div><div class="k">POT ${Math.round(a.potential)}</div></div>
+    </section>`;
+  }
+
   function weekHtml(game, a) {
     const L = AW().state(game);
     const spot = AW().teamSpot(game);
     const s = AW().academicsSummary(game);
     const inel = s.ineligible;
+    const HSx = window.XCD.engine.HighSchool;
+    const hsNow = HSx && HSx.active(game);
     const tiles = `
-      <div class="grid cols-4" style="margin-bottom:14px;">
-        ${AW().inCollege(game) ? nextMeetTile(game, a, spot) : tile('Status', a.isRecruit ? 'Senior' : '—', 'high school')}
+      <div class="grid cols-3 runner-tiles" style="margin-bottom:14px;">
+        ${AW().inCollege(game) ? nextMeetTile(game, a, spot) : hsNow ? hsNextTile(game) : tile('Status', a.isRecruit ? 'Senior' : '—', 'high school')}
+        ${lastRaceTile(game)}
         ${spot ? tile('Team Spot', `#${spot.rank}`, spot.inTop7 ? 'in the championship Top 7' : a.injury ? `of ${spot.size} · injured, so out of the Top 7` : inel ? `of ${spot.size} · ineligible to race` : `of ${spot.size} · outside the Top 7`) : tile('Overall', Math.round(a.currentOverall), `potential ${a.potential}`)}
         ${tile('GPA', gpaTxt(s.current ?? s.cumulative), inel ? '⛔ ineligible' : s.level === 'hs' ? 'high school' : 'eligible')}
         ${tile('Morale · Fatigue', `${Math.round(a.morale)} · ${Math.round(a.fatigue || 0)}`, L.burnout >= 3 ? '🥵 burning out' : 'how you feel')}
@@ -338,14 +452,16 @@
     const life = window.XCD.engine.AthleteLife;
     const decision = UI.athleteDecisionCard ? UI.athleteDecisionCard(game) : '';
     const strip = (UI.athleteGradCard ? UI.athleteGradCard(game) : '') + (UI.athleteLifeStrip ? UI.athleteLifeStrip(game) : '') + (UI.athleteCoachStrip ? UI.athleteCoachStrip(game) : '') + (UI.athletePointsStrip ? UI.athletePointsStrip(game) : '');
-    const sus = life && life.isSuspended(game, a) ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ Suspended</h2></div><div>${esc(life.summary(game).suspension.reason)}: you can't race for ${life.summary(game).suspension.weeks} more week${life.summary(game).suspension.weeks === 1 ? '' : 's'}.</div></div>` : '';
+    const susV = life && life.isSuspended(game, a) ? life.summary(game).suspension : null;
+    const sus = susV ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ ${susV.clean ? 'Ineligible pending review' : 'Suspended'}</h2></div><div>${esc(susV.reason.replace(/^./, (ch) => ch.toUpperCase()))}: you can't race for ${susV.weeks} more week${susV.weeks === 1 ? '' : 's'}.${susV.clean ? ' You did nothing wrong: your coach and your development don\'t count it against you.' : ''}</div></div>` : '';
     return `
+      ${mobileIdCard(game, a)}
       ${sus}${decision}
       ${tiles}
       ${strip}
       <div class="grid cols-2">
         <div>${budgetCard(game)}${academicsCard(game, a)}</div>
-        <div>${a.isRecruit ? recruitmentCard(game) : ''}${trainingCard(game, a)}${raceCard(game, a)}${boardCard(game, spot)}${resultsCard(game, a)}</div>
+        <div>${hsSeasonCard(game)}${a.isRecruit ? recruitmentCard(game) : ''}${trainingCard(game, a)}${raceCard(game, a)}${boardCard(game, spot)}${resultsCard(game, a)}</div>
       </div>`;
   }
 
@@ -376,17 +492,13 @@
     on('[data-go]', 'click', (b) => UI.navigate(b.dataset.go));
     on('#ac-tab-week', 'click', () => { tab = 'week'; rerender(container); });
     on('#ac-tab-profile', 'click', () => { tab = 'profile'; rerender(container); });
-    // Time budget: live numbers while dragging, rebalance on release.
-    on('[data-share]', 'input', (el) => {
-      const lab = container.querySelector(`#tb-${el.dataset.share}-val`);
-      if (lab) lab.textContent = `${el.value}%`;
-    });
-    on('[data-share]', 'change', (el) => { AW().setShare(game, el.dataset.share, Number(el.value)); save(game); rerender(container); });
     on('[data-preset]', 'click', (b) => { AW().applyPreset(game, b.dataset.preset); save(game); rerender(container); });
     on('[data-train]', 'click', (b) => { AW().setTraining(game, b.dataset.train); save(game); rerender(container); });
     on('[data-focus]', 'click', (b) => { AW().setTraining(game, 'own', b.dataset.focus); save(game); rerender(container); });
     on('[data-strategy]', 'click', (b) => { AW().setRaceStrategy(game, b.dataset.strategy); save(game); rerender(container); });
     on('[data-decide]', 'click', () => UI.athleteDecision(game));
+    on('[data-my-card]', 'click', () => UI.openAthlete(game, game.playerAthleteId));
+    on('[data-last-race]', 'click', (el) => { if (el.dataset.lastRace) UI.state.raceMeetId = el.dataset.lastRace; UI.navigate('racecenter'); });
     if (tab === 'week' && UI.athleteDecisionCatchUp) UI.athleteDecisionCatchUp(game);
   }
 

@@ -608,7 +608,21 @@
   }
 
   function applyCustomLeague(world, spec, seed) {
-    if (!spec || !Array.isArray(spec.teams) || !spec.teams.length) return world;
+    if (!spec) return world;
+    // Whole-conference renames ({ "Big Ten": "Heartland League" }) first, so
+    // team entries can name the new conference. The tier carries over.
+    const confNames = spec.conferenceNames && typeof spec.conferenceNames === 'object' ? spec.conferenceNames : null;
+    if (confNames) {
+      Object.values(world.schools).forEach((school) => {
+        const to = confNames[school.conference];
+        if (!to || typeof to !== 'string') return;
+        if (!D.CONFERENCES[to]) D.CONFERENCES[to] = Object.assign({}, D.CONFERENCES[school.conference] || { tier: school.conferenceTier || 3 });
+        // The real conference still decides the DII/DIII championship region.
+        school.homeConference = school.homeConference || school.conference;
+        school.conference = to;
+      });
+    }
+    if (!Array.isArray(spec.teams) || !spec.teams.length) return world;
     const rng = new window.XCD.core.SeededRNG((seed ^ 0xC0FFEE) >>> 0);
     const byName = {};
     Object.values(world.schools).forEach((s) => { byName[s.name.toLowerCase()] = s; });

@@ -20,9 +20,12 @@
   const Portal = () => window.XCD.engine.AthletePortal;
   const AC = () => window.XCD.data.ATHLETE_CAREER;
   const money = (n) => (n ? `$${Math.round(n).toLocaleString()}` : '—');
+  // Aid reads the same here as on the recruiting board.
+  const aidLabel = (o) => window.XCD.engine.AthleteRecruiting.offerLabel(o);
   const sign = (n) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)}`;
 
   function save(game) {
+    if (UI.markChanged) UI.markChanged(); // the screen redraws when the pop-up closes
     try { window.XCD.engine.SaveManager.autoSave(game); } catch (e) { /* best-effort */ }
   }
 
@@ -80,11 +83,49 @@
     return true;
   };
 
+  // A notice from the coach (the Week 17 review, a raise): shown once.
+  UI.athleteCoachNotice = function (game) {
+    const n = Coach() && Coach().pendingNotice(game);
+    if (!n) return false;
+    if (n.kind === 'lastditch') return lastDitchModal(game, n);
+    Coach().markNotice(game, n.id);
+    save(game);
+    resultModal(n.icon || '🧢', n.title, n.text, n.lines, () => {
+      UI.closeModal();
+      setTimeout(() => { if (!document.getElementById('active-modal') && UI.athletePopups) UI.athletePopups(game); }, 150);
+    });
+    return true;
+  };
+
+  // The coach tries to keep you: stay (out of the portal) or keep shopping.
+  // Closed without an answer, it comes back next week while you are in the
+  // portal.
+  function lastDitchModal(game, n) {
+    UI.showModal(`
+      <div class="ac-popup-hero">${n.icon}</div>
+      <h2 style="text-align:center;">${esc(n.title)}</h2>
+      <p class="ac-dtext">${esc(n.text)}</p>
+      <div class="chip-row" style="justify-content:center;">${n.lines.map((l) => `<span class="soft-chip">${esc(l)}</span>`).join('')}</div>
+      <div class="ac-dchoices">
+        <button class="ac-dchoice" data-ld="stay"><b>🤝 Take the offer and stay</b><span class="ac-note">You leave the portal and keep everything above.</span></button>
+        <button class="ac-dchoice" data-ld="go"><b>🔁 Keep shopping</b><span class="ac-note">Stay in the portal and see what the offers bring.</span></button>
+      </div>`, (modal) => {
+      modal.querySelectorAll('[data-ld]').forEach((b) => b.addEventListener('click', () => {
+        const r = Coach().answerLastDitch(game, n.id, b.dataset.ld === 'stay');
+        save(game);
+        if (!r.ok) { UI.closeModal(); UI.toast(r.message, 'error'); UI.renderShell(); return; }
+        resultModal(b.dataset.ld === 'stay' ? '🤝' : '🔁', b.dataset.ld === 'stay' ? 'You are staying' : 'Still in the portal', r.text, r.lines);
+      }));
+    });
+    return true;
+  }
+
   const basePopups = UI.athletePopups;
   UI.athletePopups = function (game) {
-    if (game && game.athleteCareer && game.athleteCareer.coach) {
+    if (game && game.athleteCareer && game.athleteCareer.coach && UI.state.currentScreen !== 'racecenter') {
       const ch = game.athleteCareer.coach.change;
-      if (ch && !ch.decided && !ch.shown && UI.state.currentScreen !== 'racecenter') return UI.athleteCoachChange(game);
+      if (ch && !ch.decided && !ch.shown) return UI.athleteCoachChange(game);
+      if (Coach() && Coach().pendingNotice(game)) return UI.athleteCoachNotice(game);
     }
     return basePopups ? basePopups(game) : false;
   };
@@ -95,9 +136,11 @@
     const st = Portal().canEnter(game);
     const ac = game.athleteCareer;
     const past = (ac.transfers || []).map((t) => `<div class="ac-note">${t.y}: ${esc(t.from)}${t.to ? ` → ${esc(t.to)}` : ''} · ${esc(t.reason)} · ${esc(t.outcome)}</div>`).join('');
-    return `<div class="card"><div class="card-title"><h2>🔁 Transfer Portal</h2><span class="soft-chip">${st.ok ? 'Open' : 'Closed'}</span></div>
-      <div>Programs from every division can make you an offer: DI, DII or DIII. ${st.ok ? (st.window === 'summer' ? 'Commit in the summer window and you move right away.' : 'Commit after nationals and you move at the start of next season.') : ''}</div>
-      ${st.ok ? `<button class="btn" data-penter style="margin-top:10px;">Enter the transfer portal</button>` : `<div class="ac-note" style="margin-top:6px;">${esc(st.reason)}</div>`}
+    // The option disappears while the portal is closed (only your history stays).
+    if (!st.ok && st.closed) return past ? `<div class="card ac-portal-entry"><div class="card-title"><h2>🔁 Portal History</h2></div>${past}</div>` : '';
+    return `<div class="card ac-portal-entry"><div class="card-title"><h2>🔁 Transfer Portal</h2><span class="soft-chip">${st.ok ? 'Open' : 'Closed'}</span></div>
+      <div class="ac-pe-text">Programs from every division can make you an offer: DI, DII or DIII. ${st.ok ? (st.window === 'summer' ? 'Commit in the summer window and you move right away.' : 'Commit after nationals and you move at the start of next season.') : ''}</div>
+      ${st.ok ? `<div class="ac-pe-foot"><button class="btn" data-penter>Enter the transfer portal</button><span class="ac-note">You see what entering costs before you commit to it.</span></div>` : `<div class="ac-note ac-pe-reason">${esc(st.reason)}</div>`}
       ${past ? `<div class="ac-sub-title">Your portal history</div>${past}` : ''}</div>`;
   }
 
@@ -115,9 +158,22 @@
         const r = Portal().enter(game);
         if (!r.ok) { UI.toast(r.message, 'error'); return; }
         save(game);
-        resultModal('🔁', 'You are in the portal', `${r.offers} program${r.offers === 1 ? '' : 's'} reached out right away.`, r.lines);
+        resultModal('🔁', 'You are in the portal', `${r.offers} program${r.offers === 1 ? '' : 's'} reached out right away.`, r.lines, () => {
+          UI.closeModal();
+          // A last-ditch offer from the coach follows, if they made one.
+          if (!(r.lastDitch && UI.athleteCoachNotice(game))) UI.renderShell();
+        });
       });
     });
+  }
+
+  // The bill after aid at a portal school (Phase 5).
+  function billFact(o, fact) {
+    const Money = window.XCD.engine.AthleteMoney;
+    const sch = Money && UI.state.game.getSchool(o.schoolId);
+    if (!sch) return '';
+    const b = Money.billFor(sch, Money.aidOf(o.scholarship));
+    return fact('Bill', b.owed ? money(b.owed) : 'Covered', b.owed ? 'a semester after aid' : 'full scholarship');
   }
 
   function portalCard(game) {
@@ -131,18 +187,28 @@
     const div = UI.state.portalDiv || 'all';
     const shown = v.offers.filter((o) => div === 'all' || o.division === div);
     const divs = ['all'].concat(['DI', 'DII', 'DIII'].filter((d) => v.offers.some((o) => o.division === d)));
-    const rows = shown.map((o) => `
-      <tr>
-        <td><b>${esc(o.school)}</b><div class="ac-note">${esc(o.division)}${o.conference ? ` · ${esc(o.conference)}` : ''} · prestige ${o.prestige}</div><div class="ac-note">Coach: ${esc(o.coachName)}</div>${o.fit != null ? `<div class="ac-note">Fit with what you want: <b>${o.fit}</b></div>` : ''}<button class="btn small primary" data-pcommit="${o.schoolId}" style="margin-top:6px;">Commit</button></td>
-        <td><b>#${o.spot}</b> <span class="ac-note">${esc(AC_.depthRole(o.spot).label)}</span><div>${esc(o.scholarship.label)}</div><div class="ac-note">${o.nil ? `${money(o.nil)} NIL a year` : 'No NIL'}</div></td>
-      </tr>`).join('');
+    const fact = (label, value, sub) => `<div class="ac-po-fact"><span class="ac-po-label">${label}</span><b>${value}</b>${sub ? `<span class="ac-note">${sub}</span>` : ''}</div>`;
+    const cards = shown.map((o) => `
+      <div class="ac-po-card">
+        <div class="ac-po-head">
+          <div><div class="ac-po-name">${esc(o.school)}</div>
+            <div class="ac-note">${esc(o.division)}${o.conference ? ` · ${esc(o.conference)}` : ''} · prestige ${o.prestige}</div></div>
+          ${o.fit != null ? `<div class="ac-po-fit" title="How well this program fits what you said you wanted"><b>${o.fit}</b><span>fit</span></div>` : ''}
+        </div>
+        <div class="ac-po-facts">
+          ${fact('Spot', `#${o.spot}`, esc(AC_.depthRole(o.spot).label))}
+          ${fact('Aid', esc(aidLabel(o)))}
+          ${billFact(o, fact)}
+          ${fact('NIL', o.nil ? `${money(o.nil)}` : 'None', o.nil ? 'a year' : '')}
+          ${fact('Coach', esc(o.coachName))}
+        </div>
+        <button class="btn primary ac-po-commit" data-pcommit="${o.schoolId}">Commit to ${esc(o.school)}</button>
+      </div>`).join('');
     return `<div class="card ac-portal"><div class="card-title"><h2>🔁 Transfer portal</h2><span class="soft-chip">${v.weeksLeft ? `${v.weeksLeft} wk left` : 'Last week'}</span></div>
+      <div class="ac-note ac-po-intro">Reason: ${esc(v.reason)}. Offers can keep coming in. ${v.window === 'summer' ? 'Commit and you move right away.' : 'Commit and you move at the start of next season.'} If you don't commit, you stay.</div>
       <div class="chip-row ac-portal-divs">${divs.map((d) => `<button class="btn small ${d === div ? 'primary' : ''}" data-pdiv="${d}">${d === 'all' ? `All (${v.offers.length})` : d}</button>`).join('')}</div>
-      <div class="ac-note">Reason: ${esc(v.reason)}. Offers can keep coming in. ${v.window === 'summer' ? 'Commit and you move right away.' : 'Commit and you move at the start of next season.'} If you don't commit, you stay.</div>
-      <div class="table-wrap"><table class="data ac-portal-table">
-        <thead><tr><th>Program</th><th>Offer</th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="2" class="ac-note">No offers yet.</td></tr>'}</tbody></table></div>
-      <button class="btn" data-pwithdraw style="margin-top:8px;">Withdraw and stay</button></div>`;
+      <div class="ac-po-grid">${cards || '<div class="ac-note">No offers yet.</div>'}</div>
+      <div class="ac-po-foot"><button class="btn ac-po-withdraw" data-pwithdraw>Withdraw and stay</button><span class="ac-note">You keep your spot and everything you have here.</span></div></div>`;
   }
 
   /* ---------------- the relationship ---------------- */
@@ -179,14 +245,24 @@
       <div class="ac-choices">${items}</div></div>`;
   }
 
+  // The coach's promises: open ones, and how past ones turned out.
+  function promiseList(sum) {
+    const P = AC().COACH_PROMISES;
+    const mark = { open: '⏳', kept: '✅', broken: '💔', void: '—' };
+    const rows = (sum.promises || []).map((p) => `<div class="ac-note">${mark[p.status] || ''} ${p.y}: "${esc(p.text)}" <span>${p.status === 'open' ? `(due: ${esc((P[p.key] || {}).due || 'later')})` : esc(p.note || '')}</span></div>`).join('');
+    const pers = sum.coach && sum.coach.personality;
+    return `<div class="ac-sub-title">Promises</div>${rows || '<div class="ac-note">Your coach may promise you something at the preseason meeting.</div>'}${pers ? `<div class="ac-note">${pers.icon} ${esc(pers.label)}: ${esc(pers.desc)}</div>` : ''}`;
+  }
+
   function goalCard(sum) {
     const g = sum.goal;
     const past = sum.goalLog.map((x) => `<div class="ac-note">${x.year}: ${esc(x.label)} ${x.met ? '✅' : '❌'} <span>(${esc(x.progress)})</span></div>`).join('');
-    return `<div class="card"><div class="card-title"><h2>🎯 Goal and Scholarship</h2></div>
+    return `<div class="card"><div class="card-title"><h2>🎯 Goal, Promises and Aid</h2></div>
       ${g ? `<div><b>${esc(g.label)}</b> ${g.met ? '✅' : ''}</div><div class="ac-note">${esc(g.progress)}</div>` : '<div class="ac-note">Your coach sets a season goal with you in the first weeks of the season.</div>'}
       ${past ? `<div class="ac-sub-title">Past goals</div>${past}` : ''}
+      ${promiseList(sum)}
       <div class="ac-sub-title">Your aid</div>
-      <div>${esc(sum.scholarship ? sum.scholarship.label : 'None')}${sum.nil ? ` · ${money(sum.nil)} NIL a year` : ''}</div>
+      <div>${esc(sum.scholarship ? aidLabel(sum) : 'None')}${sum.nil ? ` · ${money(sum.nil)} NIL a year` : ''}</div>
       <div class="ac-note">Hit your goal with a strong relationship and the end-of-season meeting can raise it. In the doghouse at season's end, you can lose it.</div></div>`;
   }
 
@@ -213,10 +289,9 @@
     const sum = C.summary(game);
     container.innerHTML = `
       <div class="screen-header">${UI.screenTitle('Coach', Utils.formatDate(game.week, game.year))}</div>
-      ${changeCard(game)}${portalCard(game)}${!Portal().view(game) && Portal().canEnter(game).ok ? entryCard(game) : ''}
-      ${UI.athleteDecisionCard ? UI.athleteDecisionCard(game) : ''}
+      <div class="ac-coach-top">${changeCard(game)}${portalCard(game)}${!Portal().view(game) && Portal().canEnter(game).ok ? entryCard(game) : ''}${UI.athleteDecisionCard ? UI.athleteDecisionCard(game) : ''}</div>
       <div class="grid cols-4" style="margin-bottom:14px;">
-        ${tile('Head Coach', sum.coach ? esc(sum.coach.name) : 'Vacant', sum.coach ? `${esc(sum.coach.philosophy || '')} · people skills ${sum.coach.relationships}` : 'the search is on')}
+        ${tile('Head Coach', sum.coach ? esc(sum.coach.name) : 'Vacant', sum.coach ? `<span title="${esc(sum.coach.personality.desc)}">${sum.coach.personality.icon} ${esc(sum.coach.personality.label)}</span> · ${esc(sum.coach.philosophy || '')}` : 'the search is on')}
         ${tile('Relationship', `${sum.rel}`, `<span style="color:${sum.label.color}">${esc(sum.label.label)}</span>`)}
         ${tile('Buy-in', `${sum.buyIn}`, 'how they read your training')}
         ${tile('Season Goal', sum.goal ? esc(sum.goal.label) : '—', sum.goal ? esc(sum.goal.progress) : 'set at the preseason meeting')}
@@ -242,14 +317,14 @@
       UI.showModal(`
         <div class="ac-popup-hero">✍️</div>
         <h2 style="text-align:center;">Commit to ${esc(offer.school)}?</h2>
-        <p class="ac-dtext" style="text-align:center;">${esc(offer.division)} · #${offer.spot} on their roster · ${esc(offer.scholarship.label)}${offer.nil ? ` · ${money(offer.nil)} NIL` : ''}. This is final.</p>
+        <p class="ac-dtext" style="text-align:center;">${esc(offer.division)} · #${offer.spot} on their roster · ${esc(aidLabel(offer))}${offer.nil ? ` · ${money(offer.nil)} NIL` : ''}. This is final.</p>
         <button class="btn primary" id="pc-yes" style="width:100%;">Commit</button>
         <button class="btn" data-modal-close style="width:100%; margin-top:8px;">Not yet</button>`, (modal) => {
         modal.querySelector('#pc-yes').addEventListener('click', () => {
           const r = Portal().commit(game, offer.schoolId);
           if (!r.ok) { UI.toast(r.message, 'error'); return; }
           save(game);
-          resultModal('✍️', `Committed to ${offer.school}`, r.now ? `You transfer to ${offer.school} right away.` : `You transfer to ${offer.school} at the start of next season.`, [offer.scholarship.label].concat(offer.nil ? [`${money(offer.nil)} NIL`] : []));
+          resultModal('✍️', `Committed to ${offer.school}`, r.now ? `You transfer to ${offer.school} right away.` : `You transfer to ${offer.school} at the start of next season.`, [aidLabel(offer)].concat(offer.nil ? [`${money(offer.nil)} NIL`] : []));
         });
       });
     });

@@ -16,7 +16,7 @@
 //   - Decisions reach the Inbox; the state survives a save round-trip; the
 //     pop-up, My Runner decision card and the Life & NIL screen work
 const { chromium } = require('playwright');
-const { wireErrors, launchOpts, pinRandom } = require('./helpers');
+const { wireErrors, launchOpts, pinRandom, settlePopups } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -34,7 +34,7 @@ async function run() {
     const AC = window.XCD.data.ATHLETE_CAREER;
     const bad = [];
     const chk = (where, c) => {
-      const text = (c.fx && c.fx.text) || (c.outcomes && c.outcomes.length && c.outcomes.every((o) => o.fx && o.fx.text));
+      const text = (c.fx && (c.fx.text || c.fx.portal || c.fx.coach === 'brandAsk')) || (c.outcomes && c.outcomes.length && c.outcomes.every((o) => o.fx && o.fx.text));
       if (!text) bad.push(where + ': no result text');
       if (c.outcomes) {
         const p = c.outcomes.reduce((t, o) => t + o.p, 0);
@@ -50,7 +50,7 @@ async function run() {
       if (!st.stages.start) bad.push(st.key + ': no start');
       Object.entries(st.stages).forEach(([k, sg]) => sg.choices.forEach((c) => {
         chk(st.key + ':' + k, c);
-        [c.next].concat((c.outcomes || []).map((o) => o.next)).filter(Boolean).forEach((n) => { if (!st.stages[n[0]] || !(n[1] >= 1)) bad.push(st.key + ': bad next ' + n); });
+        [c.next].concat((c.outcomes || []).map((o) => o.next)).filter(Boolean).forEach((n) => { if (!st.stages[n[0]] || !(n[1] >= 1 || n[1] === 'offseason')) bad.push(st.key + ': bad next ' + n); });
       }));
     });
     const multi = AC.STORYLINES.filter((s) => Object.keys(s.stages).length >= 2).length;
@@ -58,13 +58,20 @@ async function run() {
       dilemmas: AC.DILEMMAS.length, unique: new Set(AC.DILEMMAS.map((d) => d.key)).size,
       stories: AC.STORYLINES.length, multi, romance: !!AC.STORYLINES.find((s) => s.key === 'romance'),
       romanceStages: Object.keys((AC.STORYLINES.find((s) => s.key === 'romance') || { stages: {} }).stages),
+      // One romance per gender: men get 'romance', women 'romanceW' (a guy
+      // asks her out); turning them down ends it.
+      romanceGenders: ['romance', 'romanceW'].map((k) => (AC.STORYLINES.find((s) => s.key === k) || { when: {} }).when.gender),
+      romanceW: (() => { const r = AC.STORYLINES.find((s) => s.key === 'romanceW'); return !!r && /\bHe\b|\bhim\b/.test(r.stages.start.text); })(),
+      declineEnds: ['romance', 'romanceW'].every((k) => { const r = AC.STORYLINES.find((s) => s.key === k); const c = r && r.stages.start.choices.find((x) => /class/i.test(x.label)); return !!c && !c.next && !c.outcomes; }),
       hs: AC.DILEMMAS.filter((d) => d.when.level === 'hs').length, shop: AC.NIL_SHOP.length, bad
     };
   });
-  ok(content.dilemmas === 40 && content.unique === 40, '40 distinct one-off dilemmas: ' + content.dilemmas);
-  ok(content.stories === 10 && content.multi === 10, '10 multi-week storylines: ' + content.stories);
+  ok(content.dilemmas === 64 && content.unique === 64, '64 distinct one-off dilemmas: ' + content.dilemmas);
+  ok(content.stories === 30 && content.multi === 30, '30 multi-week storylines: ' + content.stories);
+  ok(content.romanceGenders.join() === 'M,W' && content.romanceW, 'a separate romance storyline for each gender (a guy asks a female runner out): ' + JSON.stringify(content.romanceGenders));
+  ok(content.declineEnds, 'turning them down ends the romance storyline');
   ok(content.romance && ['start', 'date', 'official', 'future'].every((k) => content.romanceStages.includes(k)), 'a romance storyline from first meeting to summer plans: ' + content.romanceStages);
-  ok(content.hs >= 4, 'some dilemmas are for high school');
+  ok(content.hs === 20, '20 high-school-only dilemmas: ' + content.hs);
   ok(content.shop >= 10, 'the NIL shop has things to buy');
   ok(!content.bad.length, 'content is consistent: ' + content.bad.slice(0, 5).join(' | '));
 
@@ -193,13 +200,13 @@ async function run() {
     out.nextStage = st.stage === 'date' && st.at - t0 === 2;
     const stages = ['start'];
     X.data.ATHLETE_CAREER.DILEMMA_RATE = 0;
-    for (let i = 0; i < 30 && !st.done; i++) {
+    for (let i = 0; i < 50 && !st.done; i++) {
       g.advanceWeek();
       const p = L.pendingView(g);
       if (p && p.key === 'romance') {
         stages.push(p.stage);
         out.samePartner = (out.samePartner !== false) && p.text.indexOf('{partner}') < 0 && (L.state(g).pending.vars.partner === partner);
-        const pick = { date: 1, official: 0, conflict: 2, future: 1 }[p.stage] || 0;
+        const pick = { date: 1, official: 0, conflict: 2, meet: 1, jealous: 1, holidays: 2, future: 1 }[p.stage] || 0;
         L.resolve(g, Math.min(pick, p.choices.length - 1));
       } else if (p) L.resolve(g, 0);
     }
@@ -246,9 +253,10 @@ async function run() {
   ok(eng.autoRide, 'an unanswered dilemma is settled by its default when the week advances');
   ok(eng.suspendedOut && eng.suspensionOver, 'a suspension keeps you out of races, then ends');
   ok(eng.partnerInText && eng.nextStage, 'the romance names a partner and schedules its next stage');
-  ok(eng.romance.join() === 'start,date,official,conflict,future' && eng.romanceDone && eng.samePartner, 'the romance runs its course with the same partner: ' + eng.romance);
-  ok(eng.storiesView && eng.storiesView.done && eng.storiesView.log.length === 5, 'the storyline log keeps each step');
-  ok(eng.perSeason >= 5 && eng.perSeason <= 14, 'about one decision every two to three weeks: ' + eng.perSeason);
+  ok(eng.romance.join() === 'start,date,official,conflict,meet,jealous,holidays,future' && eng.romanceDone && eng.samePartner, 'the romance runs its course with the same partner: ' + eng.romance);
+  ok(eng.storiesView && eng.storiesView.done && eng.storiesView.log.length === 8, 'the storyline log keeps each step');
+  // Phase 4B added four exam-week choices a year on top of these.
+  ok(eng.perSeason >= 5 && eng.perSeason <= 18, 'about one decision every two to three weeks: ' + eng.perSeason);
   ok(eng.inbox.length >= 2, 'decisions and suspensions reach the Inbox: ' + JSON.stringify(eng.inbox));
   ok(eng.roundTrip, 'life state survives a save round-trip');
 
@@ -268,6 +276,8 @@ async function run() {
     const rec = g.athleteCareer.recruiting;
     if (rec.nxn) rec.nxn.seen = true;
     if (rec.signed) rec.signed.seen = true;
+    // So are the senior season's milestones (the UI would have shown them).
+    X.engine.AthleteMilestones.markAllSeen(g);
     X.data.ATHLETE_CAREER.DILEMMA_RATE = 1; // a decision comes with the next week
     X.ui.state.game = g; X.ui.state.currentScreen = 'athlete';
     X.ui.renderShell();
@@ -275,6 +285,12 @@ async function run() {
   ok(await page.$('.ac-life-strip'), 'My Runner shows money and fame');
   await page.click('#btn-advance-week');
   await page.waitForSelector('#active-modal [data-dchoice]', { timeout: 4000 }).catch(() => {});
+  // A notice the week brought (a semester bill, a coach's note) can open
+  // first; closing it opens the next pop-up in the queue.
+  for (let i = 0; i < 4 && (await page.$('#active-modal')) && !(await page.$('#active-modal [data-dchoice]')); i++) {
+    await page.click('#active-modal [data-modal-close]', { timeout: 2000 }).catch(() => page.evaluate(() => window.XCD.ui.closeModal()));
+    await page.waitForTimeout(400);
+  }
   if (!(await page.$('#active-modal [data-dchoice]'))) {
     // A race week cuts to the broadcast instead; the next Advance opens the
     // unseen decision rather than skipping past it.
@@ -295,13 +311,17 @@ async function run() {
     await page.click('#active-modal [data-dresult-close]');
     ok(!(await page.$('.ac-decision')), 'the decision card clears once answered');
   }
+  // Pop-ups the week brought (race results, accomplishments) open on timers
+  // and chain; close them before using the shop.
+  await settlePopups(page);
   await page.evaluate(() => { window.XCD.data.ATHLETE_CAREER.DILEMMA_RATE = 0.36; window.XCD.ui.navigate('athlife'); });
+  await settlePopups(page);
   ok(await page.$('.ac-shop-item') && await page.$('.ac-ledger'), 'Life & NIL shows the shop and the ledger');
   const bal0 = await page.evaluate(() => window.XCD.engine.AthleteLife.summary(window.XCD.ui.state.game).balance);
   await page.click('[data-buy="spikes"]');
   const shop = await page.evaluate(() => ({ bal: window.XCD.engine.AthleteLife.summary(window.XCD.ui.state.game).balance, owned: !!document.querySelector('.ac-shop-item.owned') }));
   ok(shop.bal === bal0 - 350 && shop.owned, 'buying from the screen spends money and shows it active: ' + JSON.stringify([bal0, shop]));
-  ok(await page.$('.ac-hist'), 'past decisions are listed');
+  ok(!(await page.$('.ac-hist')), 'Life & NIL no longer has a Your Decisions box');
   ok(await page.$('#bottombar [data-nav="athlife"]') !== null || await page.$('#sidebar [data-nav="athlife"]') !== null, 'Life & NIL is in the menu');
 
   ok(!errors.length, 'no page errors: ' + errors.slice(0, 3).join(' | '));
