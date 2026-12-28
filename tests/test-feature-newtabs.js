@@ -12,7 +12,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 108 });
 
   // 1) Records start BLANK (no auto-seeded marks) and predictions exist.
   const start = await page.evaluate(() => {

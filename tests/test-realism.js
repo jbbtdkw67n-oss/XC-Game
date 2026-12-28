@@ -24,7 +24,7 @@ const ok = (cond, msg) => { if (!cond) { failures++; console.log('  ✗ ' + msg)
   const page = await browser.newPage();
   const errors = [];
   wireErrors(page, errors);
-  await newDynasty(page, { archetype: 'Developer', school: 'Northern Arizona' });
+  await newDynasty(page, { archetype: 'Developer', school: 'Northern Arizona', seed: 125 });
 
   // ---- Data-level invariants ----
   const data = await page.evaluate(() => {

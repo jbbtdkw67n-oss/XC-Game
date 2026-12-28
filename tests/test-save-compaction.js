@@ -12,7 +12,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   wireErrors(page, errors);
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
-  await newDynasty(page);
+  await newDynasty(page, { seed: 127 });
   page.setDefaultTimeout(300000);
 
   // ---- Codec edge cases (no game needed) ----

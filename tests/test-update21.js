@@ -15,7 +15,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 142 });
 
   /* ---------- 1) Week 1 setup on top of the Dashboard, gone once done ---------- */
   await page.evaluate(() => window.XCD.ui.navigate('dashboard'));

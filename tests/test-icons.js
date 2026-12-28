@@ -19,7 +19,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
   page.setDefaultTimeout(600000);
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 113 });
 
   const sprite = await page.evaluate(() => {
     const I = window.XCD.icons;

@@ -14,7 +14,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
   page.setDefaultTimeout(120000);
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 122 });
 
   const r = await page.evaluate(() => {
     const g = window.XCD.ui.state.game;

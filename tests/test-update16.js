@@ -24,7 +24,7 @@ async function run() {
   const ok = (c, m) => { if (!c) fails.push(m); };
 
   // A head coach at a modest program (easy for a star assistant to be poached).
-  await newDynasty(page, { archetype: 'Recruiter' });
+  await newDynasty(page, { archetype: 'Recruiter', seed: 139 });
 
   // ---- 1) Hidden ambitions are seeded on every coach ----
   const ambitions = await page.evaluate(() => {

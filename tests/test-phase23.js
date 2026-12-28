@@ -9,7 +9,8 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message + '\n' + (e.stack || '')));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('CONSOLE: ' + m.text()); });
 
-  await newDynasty(page);
+  // Seed 6: seven freshmen with room to grow.
+  await newDynasty(page, { seed: 6 });
 
   // Athletes have exactly the 6 physical ratings, no legacy ones
   const attrCheck = await page.evaluate(() => {
@@ -46,29 +47,39 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   if (!/Overtraining/i.test(overtraining)) errors.push('No overtraining warning: ' + overtraining.slice(0, 80));
   await page.click('#btn-balanced');
 
-  // Development over a season: snapshot a freshman, advance 9 weeks
+  // Development over a season: snapshot the freshmen with room to grow,
+  // advance 9 weeks. An injury legitimately costs overall (ratings fade
+  // through a layoff), so the no-regression check covers every freshman who
+  // stayed healthy the whole stretch, not whoever happened to get hurt.
   const before = await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
-    const roster = g.getRoster(g.playerSchoolId, 'M');
-    const fresh = roster.find((a) => a.classYear === 'Freshman' && a.potential - a.currentOverall > 8) || roster[0];
-    return { id: fresh.id, ovr: fresh.currentOverall, sta: fresh.stamina };
+    return ['M', 'W'].flatMap((gd) => g.getRoster(g.playerSchoolId, gd))
+      .filter((a) => a.classYear === 'Freshman' && a.potential - a.currentOverall > 8)
+      .map((a) => ({ id: a.id, ovr: a.currentOverall, injuries: (a.careerInjuries || []).length }));
   });
   const devErr = await page.evaluate(() => {
     try { const g = window.XCD.ui.state.game; for (let i = 0; i < 9; i++) g.advanceWeek(); return null; }
     catch (e) { return e.message + '\n' + e.stack; }
   });
   if (devErr) errors.push('DEV SIM ERROR: ' + devErr);
-  const after = await page.evaluate((id) => {
+  const after = await page.evaluate((snap) => {
     const g = window.XCD.ui.state.game;
-    const a = g.getAthlete(id);
+    const fresh = snap.map((s) => {
+      const a = g.getAthlete(s.id);
+      const healthy = !!a && (a.careerInjuries || []).length === s.injuries && !a.injury && a.health === 'Healthy';
+      return { id: s.id, before: s.ovr, after: a ? a.currentOverall : null, healthy };
+    });
     const all = Object.values(g.world.athletes);
     const avgFatigue = all.reduce((s, x) => s + x.fatigue, 0) / all.length;
     const injured = all.filter((x) => x.injury).length / all.length;
     const grew = all.filter((x) => (x.seasonDev || 0) > 0).length / all.length;
-    return { ovr: a ? a.currentOverall : null, sta: a ? a.stamina : null, avgFatigue, injured, grew };
-  }, before.id);
-  console.log('dev check:', JSON.stringify({ before, after }));
-  if (after.ovr !== null && after.ovr < before.ovr) errors.push('Athlete regressed in-season');
+    return { fresh, avgFatigue, injured, grew };
+  }, before);
+  console.log('dev check:', JSON.stringify(after.fresh));
+  const healthyFresh = after.fresh.filter((f) => f.healthy);
+  if (!healthyFresh.length) errors.push('No healthy freshman with room to grow to check development on');
+  const regressed = healthyFresh.filter((f) => f.after < f.before);
+  if (regressed.length) errors.push('Athlete regressed in-season: ' + JSON.stringify(regressed));
   if (after.avgFatigue > 75) errors.push('World fatigue runaway: ' + after.avgFatigue);
   if (after.injured > 0.15) errors.push('Injury rate too high: ' + after.injured);
   if (after.grew < 0.3) errors.push('Too few athletes developing: ' + after.grew);

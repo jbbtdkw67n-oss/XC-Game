@@ -1139,6 +1139,7 @@
     });
 
     document.getElementById('btn-advance-week').addEventListener('click', async () => {
+      if (UI.state.simming) return; // never during a Sim To run
       // The weekly rhythm is mandatory: training plan, then recruiting,
       // then the week advances.
       const flow = game.weeklyFlow || (game.weeklyFlow = { trainingConfirmed: false, recruitingDone: false });

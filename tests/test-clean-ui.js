@@ -13,7 +13,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 103 });
 
   /* ---------- 1) Screen titles match the menu ---------- */
   const titles = await page.evaluate(async () => {

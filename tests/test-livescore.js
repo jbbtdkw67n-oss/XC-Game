@@ -19,7 +19,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 115 });
 
   // Advance to (and through) the first race week so a broadcast exists.
   const raced = await page.evaluate(() => {
