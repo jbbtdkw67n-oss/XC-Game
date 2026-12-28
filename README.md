@@ -60,6 +60,12 @@ before/after, not the absolute numbers:
 Loading takes about as long as before in total (at season 200, 3.3 s → 3.6 s),
 but the screen keeps drawing through it.
 
+The smallest amount of script memory a dynasty needs to load, play a week and
+save (below it the page runs out of memory, which is how a phone closes the
+app) is about half what it was: **264 → 144 MB** at season 0, **456 → 200 MB**
+at season 25, **648 → 304 MB** at season 100 and **about 920 → 440 MB** at
+season 200. It now grows about 1.4 MB a season (it was about 2.5).
+
 ## Version 16.13 — Achievements & a Speed Pass
 
 ### Achievements (sidebar → Program → 🏆 Achievements)
