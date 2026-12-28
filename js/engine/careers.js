@@ -1422,24 +1422,13 @@
   }
 
   /*
-   * One atomic operation: seal the old career, install the successor.
-   * Nothing else about the world resets — that is the whole point.
+   * The player's coach retires: the career is sealed into the permanent
+   * registry and into the dynasty's own lineage ledger (viewable forever on
+   * My Career), and the chair is emptied. Shared by both retirements: a
+   * successor coach (retireAndSucceed) or a new runner (retireIntoAthlete).
    */
-  function retireAndSucceed(gameState, spec, newSchoolId) {
+  function sealPlayerCoach(gameState, old, oldSchool, year = gameState.year) {
     const Legacy = window.XCD.engine.Legacy;
-    const WG = window.XCD.engine.WorldGenerator;
-    const M = window.XCD.models;
-    const D = window.XCD.data;
-    const old = gameState.getPlayerCoach();
-    const oldSchool = gameState.getPlayerSchool();
-    const newSchool = gameState.getSchool(newSchoolId);
-    if (!old || !oldSchool || !newSchool) return { ok: false, message: 'Succession failed: missing coach or school.' };
-    if (!canRetire(gameState)) return { ok: false, message: 'Coaches announce retirement in the offseason.' };
-    const year = gameState.year;
-    const rng = new window.XCD.core.SeededRNG((gameState.seed ^ (year * 2654435761)) >>> 0);
-
-    // 1) The retirement: career sealed into the permanent registry, and into
-    //    the dynasty's own lineage ledger (viewable forever on My Career).
     Legacy.closeStint(gameState, old, oldSchool, year, 'retired');
     Legacy.recordRetiredCoach(gameState, old, 'retired');
     const registryEntry = gameState.history.coachRegistry[gameState.history.coachRegistry.length - 1];
@@ -1465,6 +1454,27 @@
     delete gameState.world.coaches[old.id];
     const cr = old.careerRecord || {};
     gameState.logNews(`🏁 END OF AN ERA: ${old.fullName} retires after ${cr.seasons || 0} season${cr.seasons === 1 ? '' : 's'} — ${cr.nationalTitles || 0} national title${cr.nationalTitles === 1 ? '' : 's'}, ${cr.conferenceTitles || 0} conference title${cr.conferenceTitles === 1 ? '' : 's'}. The career enters the record books; the world keeps turning.`);
+  }
+
+  /*
+   * One atomic operation: seal the old career, install the successor.
+   * Nothing else about the world resets — that is the whole point.
+   */
+  function retireAndSucceed(gameState, spec, newSchoolId) {
+    const Legacy = window.XCD.engine.Legacy;
+    const WG = window.XCD.engine.WorldGenerator;
+    const M = window.XCD.models;
+    const D = window.XCD.data;
+    const old = gameState.getPlayerCoach();
+    const oldSchool = gameState.getPlayerSchool();
+    const newSchool = gameState.getSchool(newSchoolId);
+    if (!old || !oldSchool || !newSchool) return { ok: false, message: 'Succession failed: missing coach or school.' };
+    if (!canRetire(gameState)) return { ok: false, message: 'Coaches announce retirement in the offseason.' };
+    const year = gameState.year;
+    const rng = new window.XCD.core.SeededRNG((gameState.seed ^ (year * 2654435761)) >>> 0);
+
+    // 1) The retirement.
+    sealPlayerCoach(gameState, old, oldSchool);
 
     // 2) The successor takes their first job.
     const isAssistant = spec.startRole === 'Assistant';
@@ -1590,6 +1600,100 @@
     return { ok: true, retired: old.fullName, successor: successor.fullName };
   }
 
+  /* ---------------- Retire into an Athlete Career ---------------- *
+   * The other way to retire: instead of a successor coach, the player starts
+   * over as a high-school senior in the same world. The choice is made in
+   * the offseason; the coach finishes the year, and at the rollover the
+   * career is sealed and the runner's senior fall begins (week 1 is when
+   * every high-school season starts). Until then it can be called off.
+   */
+  function requestAthleteRetirement(gameState, spec) {
+    if (gameState.isAthlete()) return { ok: false, message: 'Only a coach can retire.' };
+    if (!gameState.getPlayerCoach()) return { ok: false, message: 'No coach to retire.' };
+    if (!canRetire(gameState)) return { ok: false, message: 'Coaches announce retirement in the offseason.' };
+    gameState.pendingAthlete = { spec: JSON.parse(JSON.stringify(spec)), y: gameState.year, w: gameState.week };
+    const coach = gameState.getPlayerCoach();
+    gameState.logNews(`🏁 ${coach.fullName} announces a retirement at the end of the ${gameState.year} season.`);
+    return { ok: true };
+  }
+
+  function cancelAthleteRetirement(gameState) {
+    if (!gameState.pendingAthlete) return { ok: false };
+    gameState.pendingAthlete = null;
+    const coach = gameState.getPlayerCoach();
+    if (coach) gameState.logNews(`${coach.fullName} changes course and will coach another season.`);
+    return { ok: true };
+  }
+
+  // At the rollover (GameState.advanceWeek, right after rolloverYear).
+  function retireIntoAthlete(gameState) {
+    const pend = gameState.pendingAthlete;
+    if (!pend || gameState.isAthlete()) return { ok: false };
+    const Legacy = window.XCD.engine.Legacy;
+    const WG = window.XCD.engine.WorldGenerator;
+    const D = window.XCD.data;
+    const year = gameState.year;
+    const rng = new window.XCD.core.SeededRNG((gameState.seed ^ (year * 2654435761) ^ 0xA7E1) >>> 0);
+    const old = gameState.getPlayerCoach();
+    const oldSchool = gameState.getPlayerSchool();
+    const retired = old ? old.fullName : null;
+
+    if (old && oldSchool) {
+      // The season just ended was the coach's last.
+      sealPlayerCoach(gameState, old, oldSchool, pend.y || year - 1);
+      // The program the coach left is staffed for the new season.
+      if (!oldSchool.coachId || !gameState.world.coaches[oldSchool.coachId]) fillVacancy(gameState, oldSchool, rng, 0);
+      Object.values(gameState.world.schools).forEach((s) => {
+        if (s.assistantId && gameState.world.coaches[s.assistantId]) return;
+        const a = WG.buildAssistant(rng, s);
+        a.age = rng.int(25, 42);
+        a.reputation = Utils.clamp(a.reputation || 12, 3, 30);
+        a.yearsAtSchool = 0;
+        if (a.careerRecord) a.careerRecord.seasons = 0;
+        a.stints = [{ schoolId: s.id, school: s.name, division: s.division || 'DI', startYear: year, endYear: null }];
+        gameState.world.coaches[a.id] = a;
+        s.assistantId = a.id;
+      });
+      window.XCD.engine.Portal.resetPlayerPortal(gameState, oldSchool.id, null);
+      Legacy.linkStaff(gameState, oldSchool, year);
+    } else if (old) {
+      delete gameState.world.coaches[old.id];
+    }
+
+    // Nothing of the coach's desk carries into the new life.
+    gameState.training.M = D.DEFAULT_WEEK_PLAN.slice();
+    gameState.training.W = D.DEFAULT_WEEK_PLAN.slice();
+    gameState.training.overrides = {};
+    gameState.training.mileage = { M: D.MILEAGE.DEFAULT.M, W: D.MILEAGE.DEFAULT.W };
+    gameState.training.mileageOverrides = {};
+    gameState.training.lineup = { M: { mode: 'season', ids: [], v: 2 }, W: { mode: 'season', ids: [], v: 2 } };
+    gameState.culture.captains = { M: [], W: [] };
+    gameState.recruiting.board = { M: [], W: [] };
+    gameState.recruiting.auto = false;
+    gameState.jobOffers = null;
+    gameState.coachFollowers = null;
+    gameState.assistantDeparture = null;
+    gameState.offseasonReport = null;
+    gameState.lastPlayerMeetId = null;
+    gameState.career = {
+      seasons: 0, conferenceTitles: 0, nationalTitles: 0,
+      nationalsAppearances: 0, podiums: 0, bestFinish: null, awards: [], stops: []
+    };
+    // Achievements: coaching unlocks stay earned; the new runner's own record
+    // starts from zero (no adding a past runner's All-Americans to theirs).
+    const ach = gameState.achievements;
+    if (ach && ach.track) { ach.track.acc = {}; delete ach.track.gpa; delete ach.track.peakFollowers; }
+    // A coach who was once your runner keeps that runner on the coach record
+    // (history.playerCareers); the new runner gets a clean career.
+    gameState.pendingAthlete = null;
+    window.XCD.engine.GameState.installAthlete(gameState, pend.spec, rng);
+    gameState.athleteTutorial = gameState.athleteTutorial || { pending: true };
+    const rec = gameState.world.recruits[gameState.playerAthleteId];
+    gameState.logNews(`🔄 A NEW LIFE: ${retired ? `the retired ${retired} is` : 'you are'} back at the start line, as ${rec ? rec.fullName : 'a high-school senior'}.`);
+    if (window.XCD.engine.Events) window.XCD.engine.Events.emit(gameState, 'career:retiredToAthlete', { retired, runner: rec ? rec.fullName : null });
+    return { ok: true, retired };
+  }
+
   /* ---------------- Coach rankings ---------------- */
   function coachRankings(gameState) {
     const ranks = { M: {}, W: {} };
@@ -1706,6 +1810,7 @@
   window.XCD.engine.Careers = {
     generateOffers, generateAssistantOffers, acceptOffer, applyForJob, applicationRoll,
     declineOffers, expireOffers, evolveJobMarket, offseasonChurn, runCarousel, runAssistantCarousel,
-    fillVacancy, coachRankings, canRetire, retireAndSucceed, firePlayer
+    fillVacancy, coachRankings, canRetire, retireAndSucceed, firePlayer,
+    requestAthleteRetirement, cancelAthleteRetirement, retireIntoAthlete
   };
 })();

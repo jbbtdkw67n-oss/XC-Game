@@ -481,6 +481,32 @@
       cancel);
   };
 
+  /*
+   * Retire into an Athlete Career: the athlete creator, inside the living
+   * dynasty. Backing out returns to the game unchanged; finishing marks the
+   * coach's retirement for the end of the season (Careers.retireIntoAthlete
+   * runs at the rollover).
+   */
+  UI.athleteRetirementFlow = function (game) {
+    const root = document.getElementById('root');
+    const cancel = () => UI.renderShell();
+    UI.athleteWizard(root, { initial: { sandbox: false } }, (spec) => {
+      const r = UI.confirmAthleteRetirement(game, spec);
+      if (!r.ok) UI.toast(r.message || 'Retirement failed.', 'error');
+    }, cancel);
+  };
+
+  UI.confirmAthleteRetirement = function (game, spec) {
+    const r = window.XCD.engine.Careers.requestAthleteRetirement(game, spec);
+    if (!r.ok) return r;
+    UI.state.currentScreen = 'school';
+    UI.renderShell();
+    UI.toast(`${spec.first || 'Your runner'}'s senior fall begins with the ${game.year + 1} season. Until then, the coach finishes the year.`, 'success', 4200);
+    const save = window.XCD.engine.SaveManager;
+    if (save && save.autoSave) save.autoSave(game).catch(() => {});
+    return r;
+  };
+
   function renderSuccessionSchoolPick(root, game, spec) {
     const D = window.XCD.data;
     // A newly created coach may take ANY open program (Realism Update): the
