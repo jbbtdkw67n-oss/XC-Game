@@ -13,7 +13,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, { school: 'Weber State' });
+  await newDynasty(page, { school: 'Weber State', seed: 124 });
 
   // 1) The world's schedules.
   const world = await page.evaluate(() => {

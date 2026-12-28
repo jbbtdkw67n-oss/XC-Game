@@ -21,7 +21,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
   page.setDefaultTimeout(600000);
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 21 });
 
   // ---- 1) Down Week vs the same cut without it ----
   const dw = await page.evaluate(() => {
@@ -153,14 +153,23 @@ async function run() {
     const school = g.getPlayerSchool();
     const out = {};
     out.stamped = !!(school.expectation && school.expectation.year === g.year && school.expectation.M.pollRank);
-    // Last season's finish moves the bar.
-    const base = C.expectedFinish(g, school).pct;
-    school.seasonFinish = { year: g.year - 1, M: 0.02, W: 0.04, MRank: 5, WRank: 10 };
-    school.expectation = null;
-    const afterTitleRun = C.expectedFinish(g, school).pct;
-    school.seasonFinish = { year: g.year - 1, M: 0.95, W: 0.95, MRank: 300, WRank: 300 };
-    school.expectation = null;
-    const afterBadYear = C.expectedFinish(g, school).pct;
+    // Last season's finish moves the bar. Roster talent and the poll are
+    // held at a mid-pack 0.3 so last season is the only thing that changes:
+    // with the generated roster, a program at the bottom of its division in
+    // both squads sits on the AD's floor (the bottom-35% cap) whatever last
+    // season was, and the bar can't move.
+    const withFinish = (fin) => {
+      school.seasonFinish = fin;
+      school.expectation = null;
+      const e0 = C.seasonExpectation(g, school);
+      ['M', 'W'].forEach((gd) => { e0[gd].poll = 0.3; e0[gd].talent = 0.3; });
+      return C.expectedFinish(g, school).pct;
+    };
+    const keepFinish = school.seasonFinish;
+    const base = withFinish(keepFinish);
+    const afterTitleRun = withFinish({ year: g.year - 1, M: 0.02, W: 0.04, MRank: 5, WRank: 10 });
+    const afterBadYear = withFinish({ year: g.year - 1, M: 0.95, W: 0.95, MRank: 300, WRank: 300 });
+    school.expectation = null; // the checks below start from the real roster and poll
     out.base = base; out.afterTitleRun = afterTitleRun; out.afterBadYear = afterBadYear;
     // Roster talent and the preseason poll move it too.
     const e = C.seasonExpectation(g, school);

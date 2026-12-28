@@ -14,7 +14,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 126 });
   const unlock = () => page.evaluate(() => {
     const g = window.XCD.ui.state.game;
     g.week1 = { progressionReviewed: true, rosterConfirmed: true, scheduleFinalized: true, staffConfirmed: true, setupConfirmed: true };

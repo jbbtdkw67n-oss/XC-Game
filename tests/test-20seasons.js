@@ -11,7 +11,7 @@ const { newDynasty, wireErrors } = require('./helpers');
   const page = await browser.newPage();
   const errors = [];
   wireErrors(page, errors);
-  await newDynasty(page, { archetype: 'Recruiter' });
+  await newDynasty(page, { archetype: 'Recruiter', seed: 101 });
 
   page.setDefaultTimeout(120000);
 

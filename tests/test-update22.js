@@ -13,7 +13,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 143 });
 
   /* ---------- 1) Temperature: hot is slower, cold is faster ---------- */
   const temp = await page.evaluate(() => {

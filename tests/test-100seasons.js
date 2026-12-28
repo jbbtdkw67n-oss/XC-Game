@@ -13,7 +13,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 100 });
   const t0 = Date.now();
 
   // Simulate in 10-season chunks, sampling the world as we go.
