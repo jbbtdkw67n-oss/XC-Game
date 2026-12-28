@@ -25,7 +25,7 @@
       status = '<div class="ach-status locked">🔒 Locked</div>';
     }
     return `<div class="ach-tile${got ? ' unlocked' : ''}" data-ach="${def.id}">
-      <div class="ach-icon" aria-hidden="true">${def.icon}</div>
+      <div class="ach-icon" aria-hidden="true" data-keep-emoji>${def.icon}</div>
       <div class="ach-text">
         <div class="ach-name">${Utils.escapeHtml(def.name)}</div>
         <div class="ach-desc">${Utils.escapeHtml(def.desc)}</div>

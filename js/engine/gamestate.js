@@ -490,7 +490,6 @@
      */
     static newAthleteGame({ dynastyName, seed, world, customLeague, leagueId, spec }) {
       const gs = new GameState();
-      const AthleteCareer = window.XCD.engine.AthleteCareer;
       gs.dynastyName = dynastyName || `The ${spec.last || 'Runner'} Story`;
       gs.dynastyId = GameState.newDynastyId();
       gs.seed = seed >>> 0;
@@ -511,11 +510,25 @@
       gs.history.records = gs.history.records || {};
       try { window.XCD.engine.Courses.registerRealCourses(gs); } catch (e) { /* non-fatal */ }
       window.XCD.engine.Legacy.seedInitialCoaches(gs);
-
       const rng = new window.XCD.core.SeededRNG((gs.seed ^ 0xA11CE) >>> 0);
       gs.world.recruits = {};
       window.XCD.engine.Recruiting.generateClass(gs, rng);
-      const rec = AthleteCareer.buildPlayerRecruit(gs, spec, new window.XCD.core.SeededRNG((gs.seed ^ 0xA7A7) >>> 0));
+      return GameState.installAthlete(gs, spec, rng);
+    }
+
+    /*
+     * Put a new runner in the player's seat at the start of a season (week
+     * 1): a brand-new Athlete Career, or a retired coach's next life in the
+     * same world (Careers.retireIntoAthlete, at the rollover). The year's
+     * recruiting class must already exist; the runner joins it.
+     */
+    static installAthlete(gs, spec, rng) {
+      const AthleteCareer = window.XCD.engine.AthleteCareer;
+      gs.world.hsStateYearFix = 1;
+      gs.playerSchoolId = null;
+      gs.playerCoachId = null;
+      gs.playerRole = 'Athlete';
+      const rec = AthleteCareer.buildPlayerRecruit(gs, spec, new window.XCD.core.SeededRNG((gs.seed ^ 0xA7A7 ^ (gs.year - 2026)) >>> 0));
       gs.playerAthleteId = rec.id;
       gs.athleteCareer = {
         version: 1,
@@ -738,6 +751,9 @@
         this.week = 1;
         this.year += 1;
         this.rolloverYear();
+        // A coach who chose to retire into an Athlete Career: the runner's
+        // senior fall starts now, in the same world.
+        if (this.pendingAthlete && !this.isAthlete()) window.XCD.engine.Careers.retireIntoAthlete(this);
         // Athlete Career: a graduate becomes an assistant coach (Phase 7).
         if (this.isAthlete() && window.XCD.engine.AthleteGrad) window.XCD.engine.AthleteGrad.afterRollover(this);
         // Athlete Career: a coaching change at the carousel opens a decision.
@@ -1067,6 +1083,8 @@
         assistantDeparture: this.assistantDeparture || null,
         // Athletes weighing whether to follow the player to a new head job.
         coachFollowers: this.coachFollowers || null,
+        // A coach retiring into a new Athlete Career at the rollover.
+        pendingAthlete: this.pendingAthlete || null,
         week1: this.week1,
         // First-season tutorial state (Update 15).
         tutorial: this.tutorial || null,
@@ -1232,6 +1250,7 @@
       // Tutorial state (Update 15): null for older saves — never shown to them.
       gs.tutorial = obj.tutorial || null;
       gs.athleteTutorial = obj.athleteTutorial || null;
+      gs.pendingAthlete = obj.pendingAthlete || null;
       // Saves from before the Week 1 administrative phase are grandfathered:
       // the in-progress season's checklist counts as complete (its schedule
       // still locks normally once Week 1 passes).

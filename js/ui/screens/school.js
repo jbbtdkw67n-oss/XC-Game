@@ -1041,6 +1041,19 @@
           <div style="color:var(--text-dim); font-size:13px;">Training at elevation builds bigger aerobic engines — a steady lift to <strong>Stamina</strong> and <strong>Lactate Threshold</strong>. The tradeoff: the thin air taxes recovery, so athletes fatigue faster and workload must be managed more carefully.</div>
         </div>` : ''}
 
+      ${game.pendingAthlete ? (() => {
+        const sp = game.pendingAthlete.spec || {};
+        return `<div class="card retire-pending" style="border-color:var(--accent);">
+          <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            <div style="font-size:26px;" aria-hidden="true">🔄</div>
+            <div style="flex:1; min-width:200px;">
+              <strong>Retiring at the end of the season</strong>
+              <div style="color:var(--text-dim); font-size:13px; margin-top:2px;">${Utils.escapeHtml(coach.fullName)} coaches out the ${game.pendingAthlete.y} season. When ${game.pendingAthlete.y + 1} begins, ${Utils.escapeHtml(`${sp.first || ''} ${sp.last || ''}`.trim() || 'your runner')} starts a senior fall in this same world. Use ⏩ Sim → Next Season to get there now.</div>
+            </div>
+            <button class="btn small" id="btn-cancel-retire">Keep Coaching</button>
+          </div>
+        </div>`;
+      })() : ''}
       ${UI.sectionLabel('Coaching Staff')}
       ${(() => {
         // Staff cards: you and your counterpart, side by side.
@@ -1050,7 +1063,7 @@
         const card = staffCard;
         const mine = card(coach, isHead ? 'Head Coach' : 'Assistant Coach', true, [
           '<button class="btn small" id="btn-coach-profile">Full Profile</button>',
-          window.XCD.engine.Careers.canRetire(game) ? '<button class="btn small" id="btn-retire-coach" title="Retire this coach — the dynasty continues with a successor you create">🏁 Retire</button>' : ''
+          window.XCD.engine.Careers.canRetire(game) && !game.pendingAthlete ? '<button class="btn small" id="btn-retire-coach" title="Retire this coach: the dynasty continues with a new coach, or with you as a new runner">🏁 Retire</button>' : ''
         ].join(''));
         // A head coach must ALWAYS be able to reach the staff panel — even
         // when the seat is empty — so a departed coordinator can never leave
@@ -1219,19 +1232,34 @@
           ${cr.nationalTitles || 0} national titles, ${cr.conferenceTitles || 0} conference titles)
           is sealed into the record books forever. <strong>The dynasty does not end:</strong>
           the world, every program, every athlete, and all history continue. You will
-          immediately create a brand-new coach and choose where the next era begins.
+          create a brand-new coach, or start over yourself as a high-school runner.
         </p>
         <p style="color:var(--text-faint); font-size:12.5px;">You can back out at any step of the succession wizard before the final confirmation.</p>
-        <div style="display:flex; gap:10px; margin-top:14px;">
-          <button class="btn" data-modal-close>Keep Coaching</button>
-          <button class="btn primary" id="btn-retire-confirm" style="flex:1;">Begin Succession →</button>
+        <div class="retire-paths" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:14px;">
+          <button class="btn primary" id="btn-retire-confirm" style="display:block; text-align:left; padding:12px 14px; line-height:1.4;">
+            <strong>🧢 New coach →</strong><br><span style="font-size:12px; font-weight:400;">Create the next coach now and pick any program.</span>
+          </button>
+          <button class="btn" id="btn-retire-athlete" style="display:block; text-align:left; padding:12px 14px; line-height:1.4;">
+            <strong>🏃 Start over as a runner →</strong><br><span style="font-size:12px; font-weight:400;">Create a high-school senior. Their Athlete Career starts when the ${game.year + 1} season begins, in this same world.</span>
+          </button>
         </div>
+        <div style="margin-top:10px;"><button class="btn" data-modal-close>Keep Coaching</button></div>
       `, (modal) => {
         modal.querySelector('#btn-retire-confirm').addEventListener('click', () => {
           UI.closeModal();
           UI.successionFlow(game);
         });
+        modal.querySelector('#btn-retire-athlete').addEventListener('click', () => {
+          UI.closeModal();
+          UI.athleteRetirementFlow(game);
+        });
       });
+    });
+    const cancelRetire = container.querySelector('#btn-cancel-retire');
+    if (cancelRetire) cancelRetire.addEventListener('click', () => {
+      window.XCD.engine.Careers.cancelAthleteRetirement(game);
+      UI.toast(`${coach.fullName} will coach another season.`, 'success');
+      render(outerContainer);
     });
 
     const partnerBtn = container.querySelector('#btn-partner-coach');
