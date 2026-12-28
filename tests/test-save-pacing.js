@@ -24,7 +24,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page);
+  await newDynasty(page, { seed: 128 });
   const r = await page.evaluate(async () => {
     const X = window.XCD, SM = X.engine.SaveManager, GS = X.engine.GameState;
     const g = window.XCD.ui.state.game;

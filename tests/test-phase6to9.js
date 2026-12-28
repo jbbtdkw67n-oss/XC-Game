@@ -8,7 +8,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   const page = await browser.newPage();
   const errors = [];
   wireErrors(page, errors);
-  await newDynasty(page);
+  await newDynasty(page, { seed: 120 });
 
   // --- Phase 9: weekly flow gating (UI) ------------------------------
   await page.click('#btn-advance-week');

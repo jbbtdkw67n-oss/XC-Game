@@ -28,7 +28,7 @@ async function run() {
   const page = await browser.newPage();
   const errors = [];
   wireErrors(page, errors);
-  await newDynasty(page, { school: 'Colorado' });
+  await newDynasty(page, { school: 'Colorado', seed: 130 });
 
   const market = await page.evaluate(() => {
     const g = window.XCD.ui.state.game;

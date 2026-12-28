@@ -8,7 +8,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   const page = await browser.newPage();
   const errors = [];
   wireErrors(page, errors);
-  await newDynasty(page);
+  await newDynasty(page, { seed: 141 });
   page.setDefaultTimeout(180000);
 
   // ---- Mileage meta mechanics (Part 6) ----

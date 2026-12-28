@@ -19,7 +19,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page);
+  await newDynasty(page, { seed: 135 });
 
   // ---- 1) Weekly flow: Done Recruiting FIRST, then Confirm Training ----
   const flow1 = await page.evaluate(() => {

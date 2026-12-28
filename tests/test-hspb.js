@@ -20,7 +20,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 112 });
 
   // ---- 1) Distributions, correlation, and potential independence ----
   const dist = await page.evaluate(() => {

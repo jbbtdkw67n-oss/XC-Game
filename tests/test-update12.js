@@ -12,7 +12,7 @@ function assert(cond, msg) { if (!cond) { console.log('FAIL: ' + msg); process.e
   const page = await browser.newPage();
   const errors = [];
   wireErrors(page, errors);
-  await newDynasty(page);
+  await newDynasty(page, { seed: 134 });
 
   // Advance two full seasons via the flow shortcut.
   for (let i = 0; i < 42; i++) {

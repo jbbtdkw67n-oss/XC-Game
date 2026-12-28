@@ -10,7 +10,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message + '\n' + (e.stack || '')));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('CONSOLE: ' + m.text()); });
 
-  await newDynasty(page);
+  await newDynasty(page, { seed: 140 });
 
   // ---- 1) Watch Race re-cost: 2 recruiting points, no money ----
   const wr = await page.evaluate(() => window.XCD.data.RECRUIT_ACTIONS.watchRace);

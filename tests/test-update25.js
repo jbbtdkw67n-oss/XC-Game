@@ -25,7 +25,7 @@ async function run() {
   const page = await browser.newPage();
   wireErrors(page, errors);
   page.setDefaultTimeout(120000);
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 146 });
 
   const seat = await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
@@ -136,7 +136,7 @@ async function run() {
   const ap = await browser.newPage();
   wireErrors(ap, errors);
   ap.setDefaultTimeout(120000);
-  await newDynasty(ap, { role: 'Assistant' });
+  await newDynasty(ap, { role: 'Assistant', seed: 196 });
 
   const promo = await ap.evaluate(() => {
     const g = window.XCD.ui.state.game;
@@ -191,7 +191,7 @@ async function run() {
   const rp = await browser.newPage();
   wireErrors(rp, errors);
   rp.setDefaultTimeout(120000);
-  await newDynasty(rp, { role: 'Assistant' });
+  await newDynasty(rp, { role: 'Assistant', seed: 246 });
   const recPts = await rp.evaluate(() => {
     const g = window.XCD.ui.state.game;
     const D = window.XCD.data;

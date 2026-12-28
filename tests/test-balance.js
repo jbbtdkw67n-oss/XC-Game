@@ -13,7 +13,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 102 });
 
   // ---- 1) Training philosophies: six, no Threshold Focus, real trade-offs ----
   const tp = await page.evaluate(() => {

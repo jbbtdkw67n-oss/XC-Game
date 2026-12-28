@@ -241,7 +241,7 @@
     } : {
       priority: 3, screen: 'athlete', icon: '📚',
       title: 'Academic probation',
-      body: `A ${Number(p.gpa).toFixed(2)} semester puts you on probation. You can still race, but another semester under 2.0 makes you ineligible. A study plan keeps at least ${p.floor}% of your week on academics until you post a ${Number(p.clear).toFixed(1)}.`
+      body: `A ${Number(p.gpa).toFixed(2)} semester puts you on probation. You can still race, but another semester under 2.0 makes you ineligible. A study plan keeps at least ${p.floor}% of your week on academics until you post a ${Number(p.clear).toFixed(1)}.${p.coachHit < 0 ? ` Your coach isn't thrilled: coach relationship ${Math.round(p.coachHit)}.` : ''}`
     }),
     'athlete:exam': (p) => ({
       priority: 1, screen: 'athlete', icon: '📝',

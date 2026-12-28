@@ -2,7 +2,7 @@
 // strengths and weaknesses, shown on the coach-creation cards, the career
 // summary, and the My Program screen.
 const { chromium } = require('playwright');
-const { newDynasty, wireErrors, launchOpts } = require('./helpers');
+const { newDynasty, wireErrors, launchOpts, pinRandom } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -12,6 +12,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
+  await pinRandom(page, 121);
   await page.goto('file://' + require('path').resolve(__dirname, '../index.html'));
 
   // 1) Data: every philosophy has at least one pro and one con.
@@ -53,7 +54,7 @@ async function run() {
 
   // 3) My Program: the coach's training AND current race philosophy show
   //    their trade-offs, and switching race philosophy updates them.
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 171 });
   await page.evaluate(() => window.XCD.ui.navigate('school'));
   await page.waitForSelector('[data-race-philo]');
   const before = await page.evaluate(() => ({

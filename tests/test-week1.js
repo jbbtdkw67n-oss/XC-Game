@@ -20,7 +20,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 157 });
 
   // ---- 1) Week 2 locked: the advance bounces to the checklist ----
   await page.evaluate(() => {
