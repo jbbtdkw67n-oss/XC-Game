@@ -174,7 +174,11 @@
 
   function removeModal() {
     const existing = document.getElementById('active-modal');
-    if (existing) existing.remove();
+    if (existing) {
+      // Phones: a short exit fade (a detached copy, so nothing waits on it).
+      if (UI.modalExitGhost) UI.modalExitGhost(existing);
+      existing.remove();
+    }
   }
   // A pop-up that changed the game (a decision made, a talk had, an offer
   // taken) redraws the screen behind it when it closes, however it closes:
@@ -305,6 +309,30 @@
     else if (v >= 62) cls = 'r-good';
     else if (v >= 50) cls = 'r-avg';
     return `<span class="rating ${cls}">${v}</span>`;
+  };
+  UI.ratingClass = function (value) {
+    const v = Math.round(value || 0);
+    return v >= 85 ? 'r-elite' : v >= 75 ? 'r-great' : v >= 62 ? 'r-good' : v >= 50 ? 'r-avg' : 'r-poor';
+  };
+
+  /*
+   * Phone list badges (the big lists only; player and recruit cards keep the
+   * pill). Overall: a thin gold ring that fills to the rating, the number in
+   * its grade colour. Prestige: a plain bold number in its grade colour with
+   * a small label. Desktop keeps the pill.
+   */
+  UI.ovrRing = function (value, label = 'OVR') {
+    if (!UI.isMobile()) return UI.ratingBadge(value);
+    const v = Math.round(value || 0);
+    const r = 17, c = 2 * Math.PI * r, f = Math.max(0, Math.min(100, v)) / 100;
+    return `<span class="ovr-ring ${UI.ratingClass(v)}" title="${label} ${v}">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="${r}" class="t"/><circle cx="20" cy="20" r="${r}" class="a" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}"/></svg>
+      <b>${v}</b></span>${label ? `<span class="ovr-ring-l">${label}</span>` : ''}`;
+  };
+  UI.prestigeNum = function (value, label = 'Prestige') {
+    if (!UI.isMobile()) return UI.ratingBadge(value);
+    const v = Math.round(value || 0);
+    return `<span class="pres-num ${UI.ratingClass(v)}"><b>${v}</b>${label ? `<span>${label}</span>` : ''}</span>`;
   };
 
   /*
@@ -543,14 +571,30 @@
    *   onRowClick?(row), searchKeys?: [key,...], rowClass?(row) -> class,
    *   onSort?(key, dir) — told when the player changes the sort,
    *   pinBottom?(row) -> bool — rows kept at the bottom whatever the sort
+   *   pageSize?: n — draw the first n rows, with a "Show more" button for the
+   *     next n (big lists open fast; sorting and search still cover every row)
    * }
    */
   UI.renderSortableTable = function (container, config) {
     const state = {
       sortKey: config.defaultSort || config.columns[0].key,
       sortDir: config.defaultDir || 'desc',
-      query: ''
+      query: '',
+      shown: config.pageSize || 0
     };
+    // The footer under a cut list: "Show more" while there's a next page
+    // within the cap, then the cap notice.
+    function footHtml(drawn, total, capTotal) {
+      if (drawn < capTotal) {
+        const next = Math.min(config.pageSize, capTotal - drawn);
+        return `<div class="table-more"><button class="btn small" data-show-more>Show ${next} more</button><span>Showing ${drawn.toLocaleString()} of ${total.toLocaleString()}</span></div>`;
+      }
+      return drawn < total ? `<div style="color:var(--text-faint); font-size:12px; padding:8px 2px 0;">Showing ${drawn} of ${total.toLocaleString()} — narrow with search or sorting.</div>` : '';
+    }
+    function wireMore(root) {
+      const more = root.querySelector('[data-show-more]');
+      if (more) more.addEventListener('click', (e) => { e.stopPropagation(); state.shown += config.pageSize; draw(); });
+    }
 
     // Optional per-row class (e.g. 'mine' to highlight the player's own).
     const rowCls = (row) => (config.rowClass ? config.rowClass(row) || '' : '');
@@ -605,8 +649,9 @@
       // lower — hundreds of card nodes is what makes mobile Safari stutter.
       const totalRows = rows.length;
       const cap = (useCards && mobile) ? Math.min(config.maxRows || 400, 120) : (config.maxRows || 400);
-      const truncated = totalRows > cap;
-      if (truncated) rows = rows.slice(0, cap);
+      const capTotal = Math.min(totalRows, cap);
+      const drawn = state.shown ? Math.min(capTotal, state.shown) : capTotal;
+      if (drawn < totalRows) rows = rows.slice(0, drawn);
 
       /* Card rendering: a sort bar + one tappable card per row instead of a
        * wide table. The same rows, sorting, search, and row-click behavior.
@@ -659,7 +704,8 @@
               ? rows.map((row, i) => `<div class="m-card ${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}"${rowIdAttr(row)}>${cardRenderer(row, i)}</div>`).join('')
               : `<div class="m-empty">${config.emptyMessage || 'No results match the current filters.'}</div>`}
           </div>
-          ${truncated ? `<div style="color:var(--text-faint); font-size:12px; padding:8px 2px 0;">Showing ${cap} of ${totalRows.toLocaleString()} — narrow with search or sorting.</div>` : ''}`;
+          ${footHtml(drawn, totalRows, capTotal)}`;
+        wireMore(cardsBody);
 
         if (config.onRowClick) {
           cardsBody.querySelectorAll('.m-card[data-row]').forEach((el) => {
@@ -701,7 +747,8 @@
             <tbody>${tbody}</tbody>
           </table>
         </div>
-        ${truncated ? `<div style="color:var(--text-faint); font-size:12px; padding:8px 2px 0;">Showing ${cap} of ${totalRows.toLocaleString()} — narrow with search or sorting.</div>` : ''}`;
+        ${footHtml(drawn, totalRows, capTotal)}`;
+      wireMore(container);
 
       container.querySelectorAll('th').forEach((th) => {
         th.addEventListener('click', () => {
@@ -727,10 +774,10 @@
 
     draw();
     return {
-      setQuery(q) { state.query = q; draw(); },
+      setQuery(q) { state.query = q; state.shown = config.pageSize || 0; draw(); },
       // Swap the underlying dataset in place (filters, live updates) —
       // sort order and search query survive; no screen re-render needed.
-      setRows(rows) { config.rows = rows || []; draw(); },
+      setRows(rows) { config.rows = rows || []; state.shown = config.pageSize || 0; draw(); },
       refresh: draw
     };
   };
@@ -762,6 +809,7 @@
     { id: 'portal', label: 'Portal', icon: '🔄', group: 'team' },
     { id: 'school', label: 'My Program', icon: '🏫', group: 'program' },
     { id: 'shop', label: 'Shop', icon: '🛒', group: 'program' },
+    { id: 'achievements', label: 'Achievements', icon: '🏆', group: 'program' },
     { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league' },
     { id: 'news', label: 'News', icon: '📰', group: 'league' },
     { id: 'history', label: 'History', icon: '🏛', group: 'league' },
@@ -786,6 +834,7 @@
     { id: 'athcoach', label: 'Coach', icon: '🧢', group: 'team' },
     { id: 'athpoints', label: 'Dynasty Points', icon: '⭐', group: 'program' },
     { id: 'athgrad', label: 'Graduation', icon: '🎓', group: 'program' },
+    { id: 'achievements', label: 'Achievements', icon: '🏆', group: 'program' },
     { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league', short: 'Polls' },
     { id: 'news', label: 'News', icon: '📰', group: 'league' },
     { id: 'history', label: 'History', icon: '🏛', group: 'league' },
@@ -797,6 +846,9 @@
   UI.NAV_GROUPS = NAV_GROUPS;
   UI.NAV_ITEMS = NAV_ITEMS;
   UI.ATHLETE_NAV_ITEMS = ATHLETE_NAV_ITEMS;
+  // Screens a runner may open that aren't in the menu: the League Editor
+  // lives at the top of Settings.
+  UI.ATHLETE_EXTRA_SCREENS = ['leagueEditor'];
   UI.navItemsFor = (game) => {
     if (!(game && game.isAthlete && game.isAthlete())) return NAV_ITEMS;
     // Recruitment is a senior-fall screen: gone once the runner enrolls.
@@ -904,6 +956,12 @@
     UI._clickAnchor = card ? { key: anchorKey(card, container), top: card.getBoundingClientRect().top, at: performance.now() } : null;
   }, true);
 
+  // Matches a search box across a redraw: its id, else its placeholder and
+  // position among the screen's search boxes.
+  function searchKey(el, i) {
+    return el.id ? `#${el.id}` : `${el.placeholder || ''}|${i}`;
+  }
+
   UI.renderShell = function () {
     // Drawn fresh now, so a pop-up still open has nothing stale behind it.
     if (!document.getElementById('active-modal')) UI._changedUnderModal = false;
@@ -949,7 +1007,24 @@
     const oldScroller = document.getElementById('screen-container');
     const keepScroll = nextScreen === renderedScreen && !UI.state.pendingTab
       ? { el: oldScroller ? oldScroller.scrollTop : 0, win: window.scrollY || 0 } : null;
-    root.innerHTML = `
+    // The sidebar is rebuilt too: carry its scroll across every redraw, so
+    // picking an item low in the menu never snaps the menu back to the top.
+    // Search boxes too: a pop-up that changed something (a recruit added
+    // from their card, a talk had) redraws the screen behind it, and the
+    // list should come back exactly as you left it, query included.
+    const keptSearches = keepScroll && oldScroller
+      ? [...oldScroller.querySelectorAll('input.search-input, input[type="search"]')]
+        .map((el, i) => ({ key: searchKey(el, i), value: el.value }))
+        .filter((x) => x.value)
+      : [];
+    const oldSidebar = document.getElementById('sidebar');
+    const sidebarScroll = oldSidebar ? oldSidebar.scrollTop : 0;
+    // iPhone: the app bar + drawer + floating Advance shell (mshell.js).
+    const drawerWasOpen = !!(mobile && UI._drawerNav);
+    UI._drawerNav = false;
+    if (mobile && UI.mobileShellHtml) {
+      root.innerHTML = UI.mobileShellHtml(game, { navItems, athleteMode, racing: racingNowFor(game), navSections, navBadge });
+    } else root.innerHTML = `
       <div id="app">
         <nav id="sidebar">
           <div class="brand">XC <span>Dynasty</span></div>
@@ -1014,9 +1089,15 @@
         </div>
       </div>`;
 
+    if (sidebarScroll) {
+      const sb = document.getElementById('sidebar');
+      if (sb) sb.scrollTop = sidebarScroll;
+    }
+
     root.querySelectorAll('[data-nav]').forEach((btn) => {
       btn.addEventListener('click', () => UI.navigate(btn.dataset.nav));
     });
+    if (mobile && UI.wireMobileShell) UI.wireMobileShell(game, { drawerWasOpen });
 
     // "More" bottom sheet (mobile): every secondary screen, one tap away.
     const moreToggle = root.querySelector('[data-more-toggle]');
@@ -1149,6 +1230,8 @@
     // Save / Load included, still works.
     try {
       screen.render(wrapper);
+      // Achievements unlocked by the last advance get their toast now.
+      if (UI.announceAchievements) UI.announceAchievements(game);
     } catch (err) {
       console.error(err);
       const where = String((err && err.stack) || '').split('\n').slice(0, 4).map((l) => l.trim()).join('\n');
@@ -1186,6 +1269,18 @@
       requestAnimationFrame(() => { again(); requestAnimationFrame(again); });
       setTimeout(again, 150);
     }
+
+    if (keptSearches.length) {
+      const now = [...container.querySelectorAll('input.search-input, input[type="search"]')];
+      keptSearches.forEach((k) => {
+        const el = now.find((n, i) => searchKey(n, i) === k.key);
+        if (el && !el.value) {
+          el.value = k.value;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+    }
+    if (mobile && UI.syncMobileTitle) UI.syncMobileTitle(wrapper);
 
     // First-season tutorial (Update 15): the intro story for a brand-new
     // dynasty, then one-time tip banners per screen for season one only.

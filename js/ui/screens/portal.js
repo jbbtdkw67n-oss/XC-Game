@@ -65,10 +65,11 @@
           <div class="sub">${a.classYear} • ${a.gender === 'M' ? "Men's" : "Women's"} • from ${Utils.escapeHtml(fromSchool?.name || '?')}</div>
           <div class="sub">In the portal: ${Utils.escapeHtml(entry.reason)}</div>
         </div>
-        <div style="text-align:right;">
+        <div class="desktop-only" style="text-align:right;">
           <div style="font-size:26px; font-weight:800;">${Math.round(a.currentOverall)}</div>
           <div style="font-size:12px; color:var(--text-dim);">OVERALL • POT ${Math.round(a.potential)}</div>
         </div>
+        <div class="pc-ovr mobile-only"><div><b>${Math.round(a.currentOverall)}</b><span>Overall</span></div><div class="pot"><b>${Math.round(a.potential)}</b><span>Potential</span></div></div>
       </div>
 
       <div class="card" style="padding:12px; margin-bottom:14px;">
@@ -376,7 +377,7 @@
               <div class="m-sub">${r.classYear} • ${r.eligLeft > 0 ? r.eligLeft + ' yr' + (r.eligLeft === 1 ? '' : 's') + ' left' : 'final year'} • from ${Utils.escapeHtml(r.from)}</div>
               <div class="m-sub">${Utils.escapeHtml(r.reason)} • ${r.offers} school${r.offers === 1 ? '' : 's'} pursuing</div>
             </div>
-            <div class="m-badge">${UI.ratingBadge(r.overall)}
+            <div class="m-badge">${UI.ovrRing(r.overall, "")}
               <div class="m-sub">POT ${Math.round(r.potential)}</div>
             </div>
           </div>

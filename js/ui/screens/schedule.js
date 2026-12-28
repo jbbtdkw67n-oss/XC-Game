@@ -151,8 +151,8 @@
         const honored = honor && f.place <= honor.count;
         return `<tr class="clickable" data-ath="${f.athleteId}" ${mine ? 'style="background:var(--accent-soft);"' : ''}>
           <td>${f.place}</td>
-          <td>${UI.avatar(game.getAthlete(f.athleteId) || { name: f.name, gender: g }, { size: 20 })} ${Utils.escapeHtml(f.name)}${honored ? ` <span title="${honor.label}">${honor.icon}</span>` : ''}${indivQualBadge(f)} <span style="color:var(--text-faint); font-size:11px;">${f.classYear || ''}</span></td>
-          <td>${Utils.escapeHtml(school ? school.name : '?')}</td>
+          <td>${UI.avatar(game.getAthlete(f.athleteId) || { name: f.name, gender: g }, { size: 20 })} ${Utils.escapeHtml(f.name)}${honored ? ` <span data-keep-emoji class="honor-mark" title="${honor.label}">${honor.icon}</span>` : ''}${indivQualBadge(f)} <span style="color:var(--text-faint); font-size:11px;">${f.classYear || ''}</span><div class="cell-sub mobile-only rk-ind-sub">${Utils.escapeHtml(school ? school.name : '?')}</div></td>
+          <td class="hide-mobile">${Utils.escapeHtml(school ? school.name : '?')}</td>
           <td class="num">${ft(f.time)}${UI.crTag ? UI.crTag(f) : ''}${UI.nrTag ? UI.nrTag(f) : ''}</td>
         </tr>`;
       }).join('') +
@@ -162,8 +162,8 @@
         const mine = d.schoolId === game.playerSchoolId;
         return `<tr class="clickable" data-ath="${d.athleteId}" ${mine ? 'style="background:var(--accent-soft);"' : ''} style="color:var(--text-faint);">
           <td title="Did Not Finish">DNF</td>
-          <td>${UI.avatar(game.getAthlete(d.athleteId) || { name: d.name, gender: g }, { size: 20 })} ${Utils.escapeHtml(d.name)} <span style="color:var(--text-faint); font-size:11px;">${d.classYear || ''}</span></td>
-          <td>${Utils.escapeHtml(school ? school.name : '?')}</td>
+          <td>${UI.avatar(game.getAthlete(d.athleteId) || { name: d.name, gender: g }, { size: 20 })} ${Utils.escapeHtml(d.name)} <span style="color:var(--text-faint); font-size:11px;">${d.classYear || ''}</span><div class="cell-sub mobile-only rk-ind-sub">${Utils.escapeHtml(school ? school.name : '?')}</div></td>
+          <td class="hide-mobile">${Utils.escapeHtml(school ? school.name : '?')}</td>
           <td class="num" title="${d.reason === 'bonk' ? 'Ran out of energy' : 'Injury or mishap'}">DNF</td>
         </tr>`;
       }).join('');
@@ -174,7 +174,7 @@
       return `
         <h3 style="margin:0 0 10px;">${g === 'M' ? "Men's" : "Women's"} ${Races().distKey(res.distanceM)}</h3>
         ${honor ? `<div style="margin:0 0 10px; padding:7px 12px; border:1px solid var(--border); border-radius:8px; color:var(--text-dim); font-size:12.5px;">
-          ${honor.icon} Championship race — the top ${honor.count} finishers earn <strong>${honor.label}</strong> honors, marked ${honor.icon}.
+          <span data-keep-emoji>${honor.icon}</span> Championship race — the top ${honor.count} finishers earn <strong>${honor.label}</strong> honors, marked <span data-keep-emoji>${honor.icon}</span>.
         </div>` : ''}
         ${isRegional ? `<div style="margin:0 0 10px; padding:7px 12px; border:1px solid var(--border); border-radius:8px; color:var(--text-dim); font-size:12.5px;">
           🎟 Nationals qualifiers — <strong style="color:var(--success);">NQ</strong> automatic team bid · <strong style="color:var(--accent);">AL</strong> at-large team bid · <strong style="color:var(--accent);">IQ</strong> individual qualifier. These teams and runners advance to the NCAA Championships.
@@ -192,7 +192,7 @@
           <div class="card" style="padding:12px;">
             <h3>Individuals — ${res.finishers.length}${res.finisherCount > res.finishers.length ? ` of ${res.finisherCount} recorded` : ' finishers'}${res.dnfs && res.dnfs.length ? ` • ${res.dnfs.length} DNF` : ''}</h3>
             <div class="table-wrap" style="max-height:340px; overflow-y:auto;">
-              <table class="data"><thead><tr><th class="col-rank">Pl</th><th class="col-grow">Runner</th><th>School</th><th class="num">Time</th></tr></thead>
+              <table class="data"><thead><tr><th class="col-rank">Pl</th><th class="col-grow">Runner</th><th class="hide-mobile">School</th><th class="num">Time</th></tr></thead>
               <tbody>${indivRows}</tbody></table>
             </div>
           </div>
@@ -393,7 +393,7 @@
         </select>`;
       const meta = d ? `
         <div class="sb-meta">
-          <span class="sb-tier t-${cur.tier}">${d.tierIcon ? d.tierIcon + ' ' : ''}${d.tierLabel}</span>
+          <span class="sb-tier t-${cur.tier}">${d.tierIcon ? `<span data-keep-emoji>${d.tierIcon}</span> ` : ''}${d.tierLabel}</span>
           <span>${travelText(d.cost)}</span>
           ${UI.meetSpeedTag(cur)}
           <span>📍 ${Utils.escapeHtml(d.course.location || '')}</span>
@@ -470,7 +470,7 @@
         <div class="sb-meet ${d.mine ? 'mine' : ''}">
           <div class="sb-meet-head">
             <div class="sb-meet-main">
-              <div class="sb-meet-name">${d.tierIcon ? d.tierIcon + ' ' : ''}${Utils.escapeHtml(m.name)}</div>
+              <div class="sb-meet-name">${d.tierIcon ? `<span data-keep-emoji>${d.tierIcon}</span> ` : ''}${Utils.escapeHtml(m.name)}</div>
               <div class="sb-meet-sub">${Utils.escapeHtml(d.course.location || '')} · ${tripShort(d.cost)} · ${UI.meetSpeedTag(m)} · ${d.field}/${d.cap} teams</div>
             </div>
             <div class="sb-meet-act">${action}</div>
@@ -608,7 +608,7 @@
       ...season.raceWeeks.map((w) => {
         const meet = season.playerMeetByWeek[w] && season.meets[season.playerMeetByWeek[w]];
         const label = meet
-          ? (meet.preNationals ? '🏆 Pre-Nationals' : meet.elite ? '⭐ Elite Invitational' : typeLabel[meet.type] || 'Invitational')
+          ? (meet.preNationals ? '<span data-keep-emoji>🏆</span> Pre-Nationals' : meet.elite ? '<span data-keep-emoji>⭐</span> Elite Invitational' : typeLabel[meet.type] || 'Invitational')
           : (season.calendarVersion ? 'Off week' : 'Invitational');
         return { week: w, label };
       }),
@@ -776,7 +776,7 @@
                       ${o.eligible ? '' : 'disabled'}
                       title="${o.eligible ? Utils.escapeHtml([o.host ? 'Host: ' + o.host + ' · ' + o.field + ' teams' : '', courseTip(o.course)].filter(Boolean).join(' · ')) : 'Requires prestige ' + o.prestigeReq + '+ (or a top-25 ranking)'}"
                       style="${o.selected ? '' : o.eligible ? '' : 'opacity:0.55;'}">
-                      ${o.tier === 'Elite' ? '⭐ ' : o.tier === 'Premier' ? '◆ ' : o.tier === 'Rest' ? '😴 ' : ''}${Utils.escapeHtml(o.label)}${!o.eligible ? ` 🔒${o.prestigeReq}` : ''}
+                      ${o.tier === 'Elite' ? '<span data-keep-emoji>⭐</span> ' : o.tier === 'Premier' ? '◆ ' : o.tier === 'Rest' ? '😴 ' : ''}${Utils.escapeHtml(o.label)}${!o.eligible ? ` 🔒${o.prestigeReq}` : ''}
                     </button>`).join('')}
                 </div>
                 ${(() => {

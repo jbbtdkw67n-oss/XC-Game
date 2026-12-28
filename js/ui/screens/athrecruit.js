@@ -31,7 +31,7 @@
   }
 
   function schoolCell(school) {
-    return `<span class="school-cell">${UI.kitSwatch(school, 18)}<span><strong>${esc(school.name)}</strong></span></span>`;
+    return `<span class="school-cell">${UI.kitSwatch(school, 18)}<span title="${esc(school.name)}"><strong>${esc(school.name)}</strong></span></span>`;
   }
 
   // The team's national rank in its own division's poll, wherever it sits.
@@ -55,7 +55,7 @@
 
   function philoLabel(list, key) {
     const p = list.find((x) => x.key === key);
-    return p ? `${p.icon} ${p.label}` : key;
+    return p ? `<span data-keep-emoji>${p.icon}</span> ${p.label}` : key;
   }
 
   function fitBadge(score) {
@@ -353,8 +353,8 @@
       ['NIL', (c) => (c.t.nil ? money(c.t.nil) + ' / yr' : '—'), (c) => c.t.nil || null],
       ['Depth chart', (c) => `#${c.p.spot} · ${esc(c.p.role.label)}`, (c) => -c.p.spot],
       // Philosophy labels are stored as HTML (the pitch prints them as is).
-      ['Training', (c) => (c.p.tp ? `${c.p.tp.icon} ${c.p.tp.label}` : '—'), null],
-      ['Racing', (c) => (c.p.rp ? `${c.p.rp.icon} ${c.p.rp.label}` : '—'), null],
+      ['Training', (c) => (c.p.tp ? `<span data-keep-emoji>${c.p.tp.icon}</span> ${c.p.tp.label}` : '—'), null],
+      ['Racing', (c) => (c.p.rp ? `<span data-keep-emoji>${c.p.rp.icon}</span> ${c.p.rp.label}` : '—'), null],
       ['Team', (c) => `${UI.ratingBadge(c.school.prestige)}${c.row && c.row.rank ? ` <span class="ac-note">#${c.row.rank} in ${divShort(c.school.division || 'DI')}</span>` : ' <span class="ac-note">Unranked</span>'}`, (c) => c.school.prestige],
       ['From home', (c) => `${c.p.distance.toLocaleString()} mi`, null],
       ['Visit', (c) => (c.s && c.s.visit ? `<b>${esc(c.s.visit.grade)}</b>` : '—'), (c) => (c.s && c.s.visit ? c.s.visit.feel : null)],
@@ -697,8 +697,8 @@
         <div class="wizard-summary-box">
           <div class="wizard-summary-title">The coach</div>
           <div>${coach ? `<b>${coachLink(game, school)}</b> · ${coach.yearsAtSchool || 0} yr${coach.yearsAtSchool === 1 ? '' : 's'} here` : '<b>Vacant</b>'}</div>
-          ${p.tp ? `<div style="margin-top:4px;">${p.tp.icon} <b>${p.tp.label}</b> <span class="ac-note">${esc(p.tp.short || '')}</span></div>` : ''}
-          ${p.rp ? `<div style="margin-top:4px;">${p.rp.icon} <b>${p.rp.label}</b> <span class="ac-note">${p.rp.desc || ''}</span></div>` : ''}
+          ${p.tp ? `<div style="margin-top:4px;"><span data-keep-emoji>${p.tp.icon}</span> <b>${p.tp.label}</b> <span class="ac-note">${esc(p.tp.short || '')}</span></div>` : ''}
+          ${p.rp ? `<div style="margin-top:4px;"><span data-keep-emoji>${p.rp.icon}</span> <b>${p.rp.label}</b> <span class="ac-note">${p.rp.desc || ''}</span></div>` : ''}
         </div>
         <div class="wizard-summary-box">
           <div class="wizard-summary-title">Next year's depth chart</div>

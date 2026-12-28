@@ -17,6 +17,11 @@
     nextRace: '🏃', conference: '🏟', regionals: ':trophy-regional:', nationals: '🏆',
     offseason: '🎖', signingDay: '✍️', nextSeason: '📅'
   };
+  // Phones use clean line icons (mshell.js) instead of emoji.
+  const LINE_ICONS = {
+    nextRace: 'racer', conference: 'flag', regionals: 'bars', nationals: 'star',
+    offseason: 'clock', signingDay: 'check', nextSeason: 'cal'
+  };
   const ORDER = ['nextRace', 'conference', 'regionals', 'nationals', 'offseason', 'signingDay', 'nextSeason'];
 
   const Sim = () => window.XCD.engine.Sim;
@@ -42,13 +47,35 @@
     const when = info.available
       ? (info.weeks === 0 ? 'this week' : `in ${info.weeks} week${info.weeks === 1 ? '' : 's'}`)
       : info.why;
+    const TROPHY = { conference: 'trophy-conference', regionals: 'trophy-regional', nationals: 'trophy-national' };
+    const icon = UI.isMobile() && UI.lineIcon
+      ? (TROPHY[key] && UI.icon ? `<span data-keep-emoji class="sim-trophy">${UI.icon(TROPHY[key])}</span>` : UI.lineIcon(LINE_ICONS[key] || 'ffwd', 18))
+      : (ICONS[key] || '⏩');
     return `<button class="sim-opt${disabled ? ' disabled' : ''}" data-sim-target="${key}" ${disabled ? 'disabled' : ''}>
-      <span class="sim-opt-icon">${ICONS[key] || '⏩'}</span>
+      <span class="sim-opt-icon">${icon}</span>
       <span class="sim-opt-body">
         <span class="sim-opt-label">${Utils.escapeHtml(t.label)}</span>
         <span class="sim-opt-sub">${info.weekLabel ? `${Utils.escapeHtml(info.weekLabel)} · ` : ''}${Utils.escapeHtml(when)}</span>
       </span>
-      ${disabled ? '' : '<span class="sim-opt-go">▸</span>'}
+      ${disabled ? '' : `<span class="sim-opt-go">${UI.isMobile() && UI.lineIcon ? UI.lineIcon('chev', 16) : '▸'}</span>`}
+    </button>`;
+  }
+
+  // Phones: the top bar has no separate ⏩ Sim to Race button, so the sheet
+  // offers it first — the same action (sim to race day, run it, cut to the
+  // broadcast). Hidden on a race week, like the desktop button.
+  function raceNowRow(game) {
+    if (!UI.isMobile() || !UI.lineIcon) return '';
+    if (Sim().playerRacesThisWeek && Sim().playerRacesThisWeek(game)) return '';
+    const info = Sim().describeTarget(game, 'nextRace');
+    if (!info.available) return '';
+    return `<button class="sim-opt sim-race-now" id="btn-sim-race-sheet">
+      <span class="sim-opt-icon">${UI.lineIcon('ffwd', 18)}</span>
+      <span class="sim-opt-body">
+        <span class="sim-opt-label">Sim to race &amp; run it</span>
+        <span class="sim-opt-sub">${info.weekLabel ? `${Utils.escapeHtml(info.weekLabel)} · ` : ''}straight to the broadcast</span>
+      </span>
+      <span class="sim-opt-go">${UI.lineIcon('chev', 16)}</span>
     </button>`;
   }
 
@@ -61,10 +88,10 @@
       <div class="sim-menu-panel" role="menu">
         <div class="sheet-grip"></div>
         <div class="sim-menu-head">
-          <div class="sim-menu-title">⏩ Sim to…</div>
+          <div class="sim-menu-title">${UI.isMobile() ? "" : "⏩ "}Sim to…</div>
           <div class="sim-menu-sub">Stops at the start of the week, so you still make the call.</div>
         </div>
-        <div class="sim-opts">${ORDER.map((k) => rowHtml(game, k)).join('')}</div>
+        <div class="sim-opts">${raceNowRow(game)}${ORDER.map((k) => rowHtml(game, k)).join('')}</div>
         <label class="sim-stop-toggle">
           <input type="checkbox" id="sim-stop-check" ${stopsOn ? 'checked' : ''}>
           <span><strong>Stop when something needs me</strong>
@@ -81,6 +108,13 @@
     }
     menu.addEventListener('click', (e) => { if (e.target === menu) closeMenu(); });
     menu.querySelector('#sim-stop-check').addEventListener('change', (e) => { UI.state.simStops = e.target.checked; });
+    const raceNow = menu.querySelector('#btn-sim-race-sheet');
+    if (raceNow) {
+      raceNow.addEventListener('click', () => {
+        closeMenu();
+        UI.simTo(game, 'nextRace', { runRace: true, stopOn: ['jobs:marketOpened', 'career:fired'] });
+      });
+    }
     menu.querySelectorAll('[data-sim-target]').forEach((b) => {
       b.addEventListener('click', () => {
         const key = b.dataset.simTarget;

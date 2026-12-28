@@ -1568,7 +1568,7 @@
     { key: 'tent', icon: '⛺', label: 'Altitude tent', price: 2800, duration: 'season', mods: { dev: 1.05 }, weekly: { fatigue: 0.3 }, desc: 'Sleep at 9,000 feet in your own bed: 5% more development through nationals, but thin air means slightly worse sleep.' },
     { key: 'gpswatch', icon: '⌚', label: 'GPS running watch', price: 450, duration: 'forever', once: { raceIQ: 1, consistency: 1 }, desc: 'Pace, splits and heart rate on your wrist: Race IQ +1 and Consistency +1, for good.' },
     { key: 'dog', icon: '🐕', label: 'Adopt a dog', price: 600, duration: 'forever', weekly: { morale: 0.3 }, desc: 'A running buddy who is always happy to see you. A morale lift every week from now on.' },
-    { key: 'supps', icon: '🧴', label: 'Supplement pack', price: 1000, duration: 8, mods: { race: 0.998, inj: 0.95 }, weekly: { fatigue: -0.4 }, desc: 'Tested, legal recovery supplements for eight weeks: slightly fresher legs, 5% less injury risk and about 0.2% faster races. Buy it again when it runs out.' },
+    { key: 'supps', icon: '💊', label: 'Supplement pack', price: 1000, duration: 8, mods: { race: 0.998, inj: 0.95 }, weekly: { fatigue: -0.4 }, desc: 'Tested, legal recovery supplements for eight weeks: slightly fresher legs, 5% less injury risk and about 0.2% faster races. Buy it again when it runs out.' },
     { key: 'designer', icon: '🧥', label: 'Designer clothes', price: 1800, duration: 0, once: { morale: 2, fame: 3 }, desc: 'A new wardrobe for the cameras. Your followers notice.' }
   ];
 

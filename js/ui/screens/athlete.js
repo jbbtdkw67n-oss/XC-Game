@@ -75,7 +75,7 @@
       <div class="card ac-hero">
         <div class="ac-hero-face">${UI.avatar(a, { size: 96, outfit: 'jersey' })}</div>
         <div class="ac-hero-body">
-          <div class="ac-hero-name">${esc(a.fullName)} ${a.generational ? '<span title="Generational Talent">⭐</span>' : ''}</div>
+          <div class="ac-hero-name">${esc(a.fullName)} ${a.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span>' : ''}</div>
           <div class="ac-hero-sub">${'★'.repeat(a.starRating || 0)}${a.isRecruit ? ` · #${a.nationalRank} nationally · #${a.stateRank} in ${esc(a.hometownState)}` : ''}</div>
           <div class="ac-hero-sub">${status}</div>
           <div class="ac-hero-sub">${esc(a.hometownCity)}, ${esc(a.hometownState)} · ${esc(major.key)} (${AC.DIFFICULTY_LABELS[major.difficulty]} workload)</div>
@@ -245,7 +245,7 @@
       return `<button class="ac-choice ac-preset${on ? ' selected' : ''}${locked ? ' disabled' : ''}" data-preset="${p.key}" aria-pressed="${on}" ${locked ? `disabled title="Your study plan needs ${floor}% on academics"` : ''}>
         <b>${p.icon} ${esc(p.label)}${on ? ' <span class="soft-chip">Current</span>' : ''}${locked ? ' <span class="soft-chip">🔒 study plan</span>' : ''}</b>
         <span>${esc(p.desc)}</span>
-        <span class="ac-preset-hours">${['academics', 'running', 'social'].map((k) => `<i title="${esc(area(k).label)}">${area(k).icon} ${pf.hours[k]} h</i>`).join('')}${pf.hours.work ? `<i title="Campus job">💼 ${pf.hours.work} h</i>` : ''}</span>
+        <span class="ac-preset-hours" data-keep-emoji>${['academics', 'running', 'social'].map((k) => `<i title="${esc(area(k).label)}">${area(k).icon} ${pf.hours[k]} h</i>`).join('')}${pf.hours.work ? `<i title="Campus job">💼 ${pf.hours.work} h</i>` : ''}</span>
         <span class="ac-preset-fx"><i>Dev ${pf.dev}%</i><i>Fatigue ${sgn(pf.fatigue)}/wk</i><i>Injury ${pf.injury}%</i><i>GPA ${gpaTxt(pf.gpa)}</i><i>Morale ${sgn(pf.morale)}/wk</i>${pf.burnoutRisk ? '<i>⚠️ Burnout risk</i>' : ''}</span>
       </button>`;
     }).join('');
@@ -253,7 +253,7 @@
     const s = AW().academicsSummary(game);
     const hint = academicItemHint(game, s);
     return `
-      <div class="card">
+      <div class="card ac-week-card">
         <div class="card-title"><h2>⏳ Your Week</h2><span class="soft-chip">${preset ? `${preset.icon} ${esc(preset.label)}` : 'Custom (older save)'}</span></div>
         <div class="ac-note" style="margin-bottom:8px;">About ${AC.WEEK_HOURS} free hours a week outside class and sleep. Pick how you spend them; your choice stays until you change it, all year round.${preset ? '' : ' Your custom split from an older save stays until you pick one.'}</div>
         <div class="ac-choices ac-preset-list">${presets}</div>
@@ -313,7 +313,7 @@
     const buy = Math.round(L.buyIn);
     return `
       <div class="card">
-        <div class="card-title"><h2>📋 The Coach's Plan</h2>${coach ? `<span class="soft-chip">${esc(coach.firstName ? `${coach.firstName} ${coach.lastName}` : coach.name || 'Coach')}${philo ? ` · ${philo.icon || ''} ${esc(philo.label || '')}` : ''}</span>` : ''}</div>
+        <div class="card-title"><h2>📋 The Coach's Plan</h2>${coach ? `<span class="soft-chip">${esc(coach.firstName ? `${coach.firstName} ${coach.lastName}` : coach.name || 'Coach')}${philo ? ` · <span data-keep-emoji>${philo.icon || ''}</span> ${esc(philo.label || '')}` : ''}</span>` : ''}</div>
         ${lp ? `<div class="ac-note">Last week's team plan${lp.label ? ` (${esc(lp.label)})` : ''}: ${lp.teamMiles} miles for you on the plan${lp.miles !== lp.teamMiles ? `, you ran ${lp.miles}` : ''}.</div><div class="ac-days">${days}</div>` : '<div class="ac-note">The first week of the plan arrives when the week advances.</div>'}
         <div class="ac-sub-title">This week, you…</div>
         <div class="ac-choices">${choices}</div>
@@ -408,6 +408,32 @@
       </div>`;
   }
 
+  // iPhone (approved mockup): who you are, front and center — avatar, name,
+  // school, class, recruiting stars and rank, and the overall beside POT.
+  function mobileIdCard(game, a) {
+    if (!UI.isMobile()) return '';
+    const school = game.focusSchool && game.focusSchool();
+    let where = school ? school.name : '';
+    if (!where) {
+      const HSx = window.XCD.engine.HighSchool;
+      const sum = HSx && HSx.summary ? HSx.summary(game) : null;
+      where = sum && sum.school ? `${sum.school} HS` : 'High school';
+    }
+    const cls = a.isRecruit && a.gradYear ? `Class of ${a.gradYear}` : (a.classYear || '');
+    const st = a.starRating || 0;
+    const stars = st ? `<span class="m-ath-stars">${'★'.repeat(st)}<span>${'★'.repeat(5 - st)}</span></span>` : '';
+    const rank = a.nationalRank ? `#${a.nationalRank} nationally` : '';
+    return `<section class="card m-ath-id mobile-only">
+      <span class="m-ath-av">${UI.avatar(a, { size: 50 })}</span>
+      <div class="m-ath-text">
+        <div class="m-ath-name">${esc(a.fullName)}</div>
+        <div class="m-ath-sub">${esc([where, cls].filter(Boolean).join(' · '))}</div>
+        ${stars || rank ? `<div class="m-ath-sub">${stars} ${esc(rank)}</div>` : ''}
+      </div>
+      <div class="m-ath-ovr"><div class="v">${Math.round(a.currentOverall)}</div><div class="k">POT ${Math.round(a.potential)}</div></div>
+    </section>`;
+  }
+
   function weekHtml(game, a) {
     const L = AW().state(game);
     const spot = AW().teamSpot(game);
@@ -429,6 +455,7 @@
     const susV = life && life.isSuspended(game, a) ? life.summary(game).suspension : null;
     const sus = susV ? `<div class="card ac-hold"><div class="card-title"><h2>⛔ ${susV.clean ? 'Ineligible pending review' : 'Suspended'}</h2></div><div>${esc(susV.reason.replace(/^./, (ch) => ch.toUpperCase()))}: you can't race for ${susV.weeks} more week${susV.weeks === 1 ? '' : 's'}.${susV.clean ? ' You did nothing wrong: your coach and your development don\'t count it against you.' : ''}</div></div>` : '';
     return `
+      ${mobileIdCard(game, a)}
       ${sus}${decision}
       ${tiles}
       ${strip}

@@ -346,7 +346,7 @@
         rows, defaultSort: 'currentOverall', defaultDir: 'desc', cardsOnDesktop: false,
         rowClass: (r) => (r.id === game.playerAthleteId ? 'me-row' : ''),
         onRowClick: (r) => UI.openAthlete(game, r.id),
-        mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${esc(r.fullName)}${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}<div class="m-sub">${r.filler ? esc(r.classYear) : 'Senior'}${r.starRating ? ` · ${stars(r.starRating)}` : ''}${typeof r.hsPB === 'number' ? ` · PB ${ft(r.hsPB)}` : ''}</div></div><div class="m-badge">${UI.ratingBadge(r.currentOverall)}</div></div>`,
+        mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${esc(r.fullName)}${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}<div class="m-sub">${r.filler ? esc(r.classYear) : 'Senior'}${r.starRating ? ` · ${stars(r.starRating)}` : ''}${typeof r.hsPB === 'number' ? ` · PB ${ft(r.hsPB)}` : ''}</div></div><div class="m-badge">${UI.ovrRing(r.currentOverall)}</div></div>`,
         columns: [
           { key: 'lastName', label: 'Name', grow: true, render: (r) => `<span class="name-cell">${UI.avatar(r, { size: 24 })} <strong>${esc(r.fullName)}</strong>${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}</span>` },
           { key: 'classYear', label: 'Class', render: (r) => (r.filler ? esc(r.classYear) : 'Senior') },
@@ -386,7 +386,7 @@
         searchKeys: ['firstName', 'lastName', 'classYear', 'hometownState'],
         rowClass: (r) => (r.id === a.id ? 'me-row' : ''),
         onRowClick: (r) => UI.showPlayerCard(r, game),
-        mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${esc(r.fullName)}${r.id === a.id ? ' <span class="me-chip">YOU</span>' : ''}<div class="m-sub">${r.classYear} · ${esc(r.hometownCity)}, ${r.hometownState}${seven.includes(r.id) ? ' · Top 7' : ''}${r.injury ? ` · <span style="color:var(--danger);">🩼 ${esc(r.injury.type)}</span>` : ''}</div></div><div class="m-badge">${UI.ratingBadge(r.currentOverall)}</div></div>`,
+        mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${esc(r.fullName)}${r.id === a.id ? ' <span class="me-chip">YOU</span>' : ''}<div class="m-sub">${r.classYear} · ${esc(r.hometownCity)}, ${r.hometownState}${seven.includes(r.id) ? ' · Top 7' : ''}${r.injury ? ` · <span style="color:var(--danger);">🩼 ${esc(r.injury.type)}</span>` : ''}</div></div><div class="m-badge">${UI.ovrRing(r.currentOverall)}</div></div>`,
         columns: [
           { key: 'lastName', label: 'Name', grow: true, render: (r) => `<span class="name-cell">${UI.avatar(r, { size: 24 })} <strong>${esc(r.fullName)}</strong>${r.id === a.id ? ' <span class="me-chip">YOU</span>' : ''}${r.isWalkOn ? ' <span style="color:var(--text-faint); font-size:10px;" title="Walk-on">WO</span>' : ''}</span>` },
           { key: 'classYear', label: 'Class', sortValue: (r) => window.XCD.data.CLASS_YEARS.indexOf(r.classYear) },
@@ -469,14 +469,14 @@
       searchKeys: ['firstName', 'lastName', 'hometownState', 'hometownCity', 'region', 'source'],
       rowClass: (r) => (r.id === game.playerAthleteId ? 'me-row' : ''),
       onRowClick: (r) => UI.openAthlete(game, r.id),
-      mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${r.generational ? '⭐ ' : ''}${esc(r.fullName)}${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}
+      mobileCard: (r) => `<div class="m-head">${UI.avatar(r, { size: 42 })}<div class="m-title">${r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${esc(r.fullName)}${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}
           <div class="m-sub">${stars(r.starRating)} · Natl #${r.nationalRank} · ${r.hometownState === 'INT' ? esc(r.country || 'INT') : `${esc(r.hometownCity)}, ${r.hometownState}`}</div>
           <div class="m-sub">${typeof r.hsPB === 'number' ? `PB ${ft(r.hsPB)} · ` : ''}${statusOf(r)}</div></div>
-          <div class="m-badge">${UI.ratingBadge(r.currentOverall)}</div></div>`,
+          <div class="m-badge">${UI.ovrRing(r.currentOverall)}</div></div>`,
       columns: [
         { key: 'nationalRank', label: 'Natl', numeric: true, align: 'left', render: (r) => `#${r.nationalRank}` },
         { key: 'starRating', label: 'Stars', numeric: true, align: 'left', render: (r) => `<span style="color:var(--gold);">${stars(r.starRating)}</span>` },
-        { key: 'lastName', label: 'Name', grow: true, render: (r) => `${UI.avatar(r, { size: 24 })} ${r.generational ? '<span title="Generational Recruit">⭐</span> ' : ''}${r.nxn && r.nxn.champion ? '<span title="NXN Champion">👟</span> ' : r.nxn && r.nxn.allAmerican ? '<span title="NXN All-American">🎽</span> ' : ''}<strong>${esc(r.fullName)}</strong>${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}${r.source !== 'HS' ? ` <span style="font-size:10px; color:var(--warning);">${r.source}</span>` : ''}` },
+        { key: 'lastName', label: 'Name', grow: true, render: (r) => `${UI.avatar(r, { size: 24 })} ${r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${r.nxn && r.nxn.champion ? '<span data-keep-emoji title="NXN Champion">👟</span> ' : r.nxn && r.nxn.allAmerican ? '<span data-keep-emoji title="NXN All-American">🎽</span> ' : ''}<strong>${esc(r.fullName)}</strong>${r.id === game.playerAthleteId ? ' <span class="me-chip">YOU</span>' : ''}${r.source !== 'HS' ? ` <span style="font-size:10px; color:var(--warning);">${r.source}</span>` : ''}` },
         { key: 'hometownState', label: 'From', render: (r) => (r.hometownState === 'INT' ? esc(r.country || 'INT') : `${esc(r.hometownCity)}, ${r.hometownState}`) },
         { key: 'stateRank', label: 'State', numeric: true, render: (r) => (r.hometownState === 'INT' ? '—' : `#${r.stateRank}`) },
         { key: 'hsPB', label: '5K PB', numeric: true, sortValue: (r) => r.hsPB ?? 9999, render: (r) => (typeof r.hsPB === 'number' ? ft(r.hsPB) : '—') },
@@ -522,11 +522,16 @@
   // Order: results that change your path (NXN, signing), decisions, coach
   // and graduation news, then accomplishments one at a time.
   const basePopups = UI.athletePopups;
+  function queueHeld() {
+    const scr = UI.state.currentScreen;
+    return (scr === 'racecenter' && !UI.state.raceFinalShown) || scr === 'athgrad';
+  }
   UI.athletePopups = function (game) {
     if (!(game && game.isAthlete && game.isAthlete())) return basePopups ? basePopups(game) : false;
-    // Never over a race broadcast still running: they open at the final
-    // (or on the next screen, if you leave before it).
-    if (UI.state.currentScreen === 'racecenter' && !UI.state.raceFinalShown) { UI.state.popupsDeferred = true; return false; }
+    // Never over a race broadcast still running (they open at the final, or
+    // on the next screen if you leave before it), nor over the Graduation
+    // screen while you pick a job: they open on the next screen you visit.
+    if (queueHeld()) { UI.state.popupsDeferred = true; return false; }
     UI.state.popupsDeferred = false;
     if (document.getElementById('active-modal') || document.getElementById('tutorial-overlay')) return false;
     const opened = (basePopups && basePopups(game)) || showMilestone(game);
@@ -574,7 +579,7 @@
         <div class="sac-id"><div class="sac-name">${esc(a.fullName)}</div>
           <div class="sac-sub">${school ? `${UI.kitSwatch(school, 12)} ${esc(school.shortName || school.name)}` : 'Unattached'}</div></div>
         <div class="sac-ovr">${UI.ratingBadge(a.currentOverall)}</div></div>
-      <div class="sac-meta">${a.isRecruit ? `${stars(a.starRating)} · Class of ${a.gradYear}` : `${esc(a.classYear)}`}${fol != null ? ` · ${fol >= 1000 ? `${(fol / 1000).toFixed(fol >= 10000 ? 0 : 1)}K` : fol} followers` : ''}</div>
+      <div class="sac-meta">${a.isRecruit ? `${stars(a.starRating)} · Class of ${a.gradYear}` : `${esc(a.classYear)}`}${fol != null ? ` · <span class="c-fol">${fol >= 1000 ? `${(fol / 1000).toFixed(fol >= 10000 ? 0 : 1)}K` : fol}</span> followers` : ''}</div>
       ${last ? `<div class="sac-last">Last: ${last.dnf ? 'DNF' : `<strong>${Utils.ordinal(last.place)}</strong>${last.field ? `/${last.field}` : ''} · ${esc(last.timeText)}`} <span>${esc(last.name)}</span></div>` : ''}
     </button>`;
   };
@@ -673,8 +678,9 @@
     baseShell.apply(this, arguments);
     const game = UI.state.game;
     if (!game || !game.isAthlete || !game.isAthlete()) return;
-    // Anything that waited out a race broadcast opens on the next screen.
-    if (UI.state.popupsDeferred && UI.state.currentScreen !== 'racecenter') chainPopups();
+    // Anything that waited out a race broadcast or the Graduation screen
+    // opens on the next screen.
+    if (UI.state.popupsDeferred && UI.state.currentScreen !== 'racecenter' && UI.state.currentScreen !== 'athgrad') chainPopups();
     const tag = document.querySelector('#sidebar .school-tag');
     if (tag && UI.athleteSideCard) {
       tag.insertAdjacentHTML('afterend', UI.athleteSideCard(game));

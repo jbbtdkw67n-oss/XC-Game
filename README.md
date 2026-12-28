@@ -14,6 +14,123 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.13 — Achievements & a Speed Pass
+
+### Achievements (sidebar → Program → 🏆 Achievements)
+A trophy case for the whole dynasty, with a **Coach Mode** tab (22) and an
+**Athlete Mode** tab (15). The page opens on the mode you're playing. Each
+tile says what it takes, then shows either the season it was earned or a
+progress bar (37 / 100 All-Americans, 2 / 3 divisions…). An unlock lands in
+the news and the Inbox, with a toast. Achievements are saved with the
+dynasty. A runner who becomes a coach keeps their athlete achievements and
+starts on the coaching ones, and an older save catches up on load from its
+history, quietly.
+
+**Coach Mode**
+- 🥉 Small School, Big Banner · 🥈 Division II Crown · 🥇 Top of the
+  Mountain: a team national title in Division III, II and I
+- 👑 Triple Crown: team titles in all three divisions in one career
+- 👫 Clean Sweep: the men's and women's titles in the same season
+- 7️⃣ Magnificent Seven: all seven of a team's nationals runners make All-America
+- ⭐ Once in a Generation: sign a generational talent
+- 🔁 Three-Peat: three straight titles with the same team
+- 🐺 Pack Attack: win nationals with 50 points or fewer
+- 🏅 Double Gold: the team title and the individual champion in the same race
+- ✌️ One-Two Punch: your runners finish first and second at nationals
+- 🎖 Podium Sweep: your runners finish first, second and third
+- 🗓 Fifteen Straight: take your men's or women's team to nationals 15
+  seasons in a row (changing jobs keeps the streak alive)
+- 👠 Cinderella: win nationals with a team outside its preseason top 25
+- 💯 Perfect Season: one team wins every meet it runs, nationals included
+- 🧗 The Long Climb: start at a Division III school, win a Division I title
+- 🔥 Redemption Arc: get fired, then win a national title
+- 🧠 Coach of the Decade: national Coach of the Year three times
+- 🇺🇸 All-America Factory: 100 career All-Americans
+- ✍️ Signing Day Kings: your division's #1 recruiting class
+- 💎 Diamond in the Rough: coach a one-star recruit to All-America
+- 🏛 Dynasty: 10 team national titles
+
+**Athlete Mode**
+- 🌎 Everywhere Man: All-American in Division I, II and III in one career
+- 🏆 State Champion · 👟 Best in the Nation (Prep): win your state title, win NXN
+- 🥇 NCAA Champion · 🔁 Back-to-Back: the individual title, then two in a row
+- 4️⃣ Four-Time All-American
+- 🧵 Wire to Wire: win NXN, then the NCAA title
+- 🤝 Banner Raiser: score for an NCAA team champion
+- 🏅 Double Gold: the individual and team titles in the same race
+- 🚶 Nobody Recruited Me: start as a one-star recruit and become an All-American
+- 🎓 Scholar-Athlete: Academic All-American with a 3.70 college GPA
+- ⚡ Fastest Ever: a national record in a college race
+- 📱 Household Name: 500,000 followers
+- 🐕 Two Stars, One Crown: a two-star (or lower) recruit wins the NCAA title
+- 🔄 Full Circle: graduate, become a coach, win a team national title
+
+### Retire into an Athlete Career
+Retiring no longer has to mean a new coach. In the offseason, **My Program →
+🏁 Retire** offers two paths:
+- **🧢 New coach**: the succession you know, with any program open.
+- **🏃 Start over as a runner**: create a high-school senior in the athlete
+  creator. Your coach finishes the year (My Program shows the coming
+  retirement, with *Keep Coaching* to call it off). When the new season
+  begins, the coaching career goes into the record books, your old program
+  hires a new head coach, and your runner's senior fall starts in the same
+  world, with every program, rival and record still there. Use ⏩ Sim → Next
+  Season to get there right away.
+Coaching achievements stay earned; the runner's athlete achievements count
+only what that runner does.
+
+Measured on a cloud machine in Chromium, so use the before/after, not the
+absolute numbers.
+- **Release bundle.** `npm run build:www` now joins the game's 106 scripts
+  into one `js/app.js` with comments and extra whitespace removed (3.4 MB →
+  2.4 MB). Nothing is renamed or rewritten, so it runs exactly like the
+  separate files. The service worker precaches the bundle, versioned by its
+  contents. Cold start with the CPU slowed 4× (phone-like): **838 → 527 ms**.
+  `npm run build:www -- --no-bundle` copies the separate files as before.
+- **World screen** opens in **47 ms instead of 127 ms**: its tables draw the
+  first 100 rows with a *Show more* button (search and sort still cover every
+  program).
+- **Transfer portal.** CPU programs read each coach's identity once per
+  week instead of once per transfer, and sort only the schools that clear
+  the interest bar: **13% less portal time**, with identical results (the
+  same 45-week dynasty ends in an identical save).
+- Tried and dropped: packing race logs in the save. It cut the raw save by
+  7% but made the autosave slower, and gzip already removes most of that.
+
+## Version 16.12 — League Editor & Real School Colors
+
+### League Editor (Settings → League)
+- Rename the league itself ("NCAA"), the three divisions, any conference,
+  and the awards (Runner, Freshman and Coach of the Year, All-American,
+  All-Conference). Change any team's name, mascot and two colors.
+- Colors come from a shades grid (12 color families in 7 shades, plus
+  greys), spectrum sliders (color, strength, light/dark) or a hex code.
+  Recently used colors are one tap away.
+- Every change saves on the device at once and shows in the open dynasty
+  right away. Renamed teams keep their titles: past champion lists follow
+  the new name, while old news keeps the name used at the time.
+- **Saved leagues.** Keep several named sets of names and colors ("My
+  League", "Fantasy League"…). One is the default for every dynasty; any
+  dynasty can follow a different one, or "No league here" for the real
+  names. Duplicate, rename, delete, and export a league as a file (or
+  text) to back it up or share it; import one from a file or pasted text.
+
+### New Dynasty: pick a league
+- Custom League is gone from the home screen. A League box now sits above
+  the school list (and on the athlete Review step): pick a saved league,
+  Standard, or a **league link** that only this dynasty uses. A link can
+  add teams and rosters, rename conferences and set the league name; where
+  it and your saved league disagree, the link wins. An exported league file
+  works as a link.
+
+### Real school colors
+- 623 programs that wore a color pair borrowed from a 24-color palette now
+  wear their real colors (Washburn is blue and white, Emporia State black
+  and gold, Pittsburg State crimson and gold…). Lehigh, North Central (IL),
+  Wartburg, UW-La Crosse, Carleton, California, Montana State and Colorado
+  Mines were corrected too. Existing dynasties update on load, except for
+  colors you or a league chose.
+
 ## Version 16.11 — Athlete Career: Scandals, Rumors & Romance
 
 ### The recovery shots (your coach can be fired)

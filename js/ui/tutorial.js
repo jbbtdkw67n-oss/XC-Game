@@ -166,6 +166,7 @@
     rankings: 'Polls move on head-to-head results. Selection shows how the NCAA at-large bids fall by Kolas points.',
     school: 'My Program: upgrade facilities and the travel program, manage staff, set your training and race philosophies, and fundraise. Facilities sell recruits.',
     shop: 'Spend dynasty points earned from titles and top classes on permanent program perks.',
+    achievements: 'Twenty-two coaching goals (and fifteen for an athlete career) that take a career to finish: titles in every division, a podium sweep, fifteen straight trips to nationals. Progress bars show how close you are.',
     news: 'The national wire, the season\'s Awards (national and conference), and the preseason Teams to Watch.',
     history: 'Every champion, record, award, and Hall of Famer your world produces is archived here forever.',
     courses: 'Every course keeps its own record book, men\'s and women\'s, set only by real races.',

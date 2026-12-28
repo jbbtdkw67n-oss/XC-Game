@@ -891,6 +891,13 @@
         hunter: coach && (coach.archetype === 'Recruiter' ||
           (coach.hasTendency && coach.hasTendency('transfer-expert')) ||
           (coach.transferRecruiting || 55) >= 75),
+        // The coach's identity, read once per market instead of once per
+        // transfer it scores (pursuitScore runs ~700 times per entry).
+        devCoach: !!(coach && (coach.archetype === 'Developer' || coach.training >= 70 ||
+          (coach.hasTendency && coach.hasTendency('development-specialist')))),
+        mileageCoach: !!(coach && coach.hasTendency && coach.hasTendency('mileage-heavy')),
+        kickCoach: !!(coach && (coach.racePhilosophy === 'aggressive' || coach.racePhilosophy === 'sit-and-kick' ||
+          (coach.hasTendency && coach.hasTendency('aggressive')))),
         per
       });
     });
@@ -966,11 +973,9 @@
     // the program is. Each school leans toward the transfers that fit its
     // coaching identity, so the same athlete is a better fit some places than
     // others — and no single factor decides every race.
-    const coach = prof.coach;
     const headroom = (a.potential || 60) - (a.currentOverall || 50);
     // Development programs chase high-ceiling projects.
-    if (coach && (coach.archetype === 'Developer' || coach.training >= 70 ||
-        (coach.hasTendency && coach.hasTendency('development-specialist'))) && headroom >= 10) {
+    if (prof.devCoach && headroom >= 10) {
       score += Math.min(12, headroom * 0.5);
     }
     // Championship contenders want immediate contributors, not projects.
@@ -978,13 +983,12 @@
     // Rebuilding programs value youth they can grow with.
     if (school.prestige < 55 && (a.eligibilityRemaining || 0) >= 3) score += 7;
     // Distance-focused (mileage-heavy) programs value aerobic engines.
-    if (coach && coach.hasTendency && coach.hasTendency('mileage-heavy')) {
+    if (prof.mileageCoach) {
       const engine = ((a.stamina || 55) + (a.vo2Max || 55) + (a.lactateThreshold || 55)) / 3;
       if (engine >= 62) score += Math.min(9, (engine - 60) * 0.5);
     }
     // Aggressive / kick-based racing teams value speed and competitiveness.
-    if (coach && (coach.racePhilosophy === 'aggressive' || coach.racePhilosophy === 'sit-and-kick' ||
-        (coach.hasTendency && coach.hasTendency('aggressive')))) {
+    if (prof.kickCoach) {
       const kick = ((a.speed || 55) + (a.consistency || 55)) / 2;
       if (kick >= 60) score += Math.min(8, (kick - 58) * 0.5);
     }
@@ -1054,7 +1058,10 @@
         scored.push({ prof, s });
       }
       if (!scored.length) return;
-      scored.sort((x, y) => y.s - x.s);
+      // Sorting is stable, so sorting only the schools that clear the bar
+      // gives the same order as sorting the whole market and filtering
+      // (~700 schools down to a handful): same picks, a fraction of the work.
+      const bySc = (x, y) => y.s - x.s;
 
       // Genuine interest only: a school pursues when the fit clears a real
       // bar, so weak matches never generate junk offers.
@@ -1062,15 +1069,15 @@
       const interested = scored.filter((c) => c.s >= bar);
       let pool;
       if (interested.length) {
-        pool = interested.slice(0, additions * 3);
+        pool = interested.sort(bySc).slice(0, additions * 3);
       } else if (quality >= 58) {
         // A capable athlete always draws at least a courtesy look or two.
-        pool = scored.slice(0, 2);
+        pool = scored.sort(bySc).slice(0, 2);
       } else {
         // Some transfers simply aren't pursued (Update 12): role players and
         // walk-ons can linger in the portal unclaimed — depth an alert program
         // could add uncontested. Occasionally a low-key suitor still bites.
-        pool = rng.bool(0.35) ? scored.slice(0, 1) : [];
+        pool = rng.bool(0.35) ? scored.sort(bySc).slice(0, 1) : [];
       }
       if (!pool.length) return;
       for (let i = 0; i < additions && pool.length; i++) {

@@ -350,6 +350,8 @@
       this.settings = window.XCD.engine.Settings ? window.XCD.engine.Settings.defaults() : {};
       this.eventLog = [];
       this.inbox = [];
+      // Achievements (engine/achievements.js): unlocks and their trackers.
+      this.achievements = { unlocked: {}, track: {}, fresh: [] };
     }
 
     /*
@@ -358,8 +360,8 @@
      * Ids are unique per generation, so regenerating from the same seed
      * would produce identical data but different ids.
      */
-    static newGame({ schoolId, dynastyName, coachFirstName, coachLastName, archetype, portrait, gender, appearance, trainingPhilosophy, racePhilosophy, startRole, age, hometown, almaMater, seed, world, customLeague, athleteSpec }) {
-      if (athleteSpec) return GameState.newAthleteGame({ dynastyName, seed, world, customLeague, spec: athleteSpec });
+    static newGame({ schoolId, dynastyName, coachFirstName, coachLastName, archetype, portrait, gender, appearance, trainingPhilosophy, racePhilosophy, startRole, age, hometown, almaMater, seed, world, customLeague, leagueId, athleteSpec }) {
+      if (athleteSpec) return GameState.newAthleteGame({ dynastyName, seed, world, customLeague, leagueId, spec: athleteSpec });
       const gs = new GameState();
       gs.dynastyName = dynastyName || `${coachLastName} Dynasty`;
       gs.dynastyId = GameState.newDynastyId();
@@ -371,6 +373,10 @@
       D.applyCustomLeague(gs.customLeague);
       gs.world = world || window.XCD.engine.WorldGenerator.generate(gs.seed);
       gs.world.hsStateYearFix = 1; // state titles carry the year the meet was raced
+      // League Editor: the saved league this dynasty follows (null = the
+      // device default), laid over the world before anything reads a name.
+      gs.leagueId = leagueId || null;
+      window.XCD.engine.LeagueEdits.applyGame(gs);
       gs.playerSchoolId = schoolId;
       gs.playerRole = startRole === 'Assistant' ? 'Assistant' : 'Head';
       gs.year = 2026;
@@ -482,9 +488,8 @@
      * program is CPU-run; the senior fall plays out while the world's college
      * season runs and staffs recruit the runner like anyone else.
      */
-    static newAthleteGame({ dynastyName, seed, world, customLeague, spec }) {
+    static newAthleteGame({ dynastyName, seed, world, customLeague, leagueId, spec }) {
       const gs = new GameState();
-      const AthleteCareer = window.XCD.engine.AthleteCareer;
       gs.dynastyName = dynastyName || `The ${spec.last || 'Runner'} Story`;
       gs.dynastyId = GameState.newDynastyId();
       gs.seed = seed >>> 0;
@@ -492,6 +497,10 @@
       D.applyCustomLeague(gs.customLeague);
       gs.world = world || window.XCD.engine.WorldGenerator.generate(gs.seed);
       gs.world.hsStateYearFix = 1; // state titles carry the year the meet was raced
+      // League Editor: the saved league this dynasty follows (null = the
+      // device default), laid over the world before anything reads a name.
+      gs.leagueId = leagueId || null;
+      window.XCD.engine.LeagueEdits.applyGame(gs);
       gs.playerSchoolId = null;
       gs.playerCoachId = null;
       gs.playerRole = 'Athlete';
@@ -501,11 +510,25 @@
       gs.history.records = gs.history.records || {};
       try { window.XCD.engine.Courses.registerRealCourses(gs); } catch (e) { /* non-fatal */ }
       window.XCD.engine.Legacy.seedInitialCoaches(gs);
-
       const rng = new window.XCD.core.SeededRNG((gs.seed ^ 0xA11CE) >>> 0);
       gs.world.recruits = {};
       window.XCD.engine.Recruiting.generateClass(gs, rng);
-      const rec = AthleteCareer.buildPlayerRecruit(gs, spec, new window.XCD.core.SeededRNG((gs.seed ^ 0xA7A7) >>> 0));
+      return GameState.installAthlete(gs, spec, rng);
+    }
+
+    /*
+     * Put a new runner in the player's seat at the start of a season (week
+     * 1): a brand-new Athlete Career, or a retired coach's next life in the
+     * same world (Careers.retireIntoAthlete, at the rollover). The year's
+     * recruiting class must already exist; the runner joins it.
+     */
+    static installAthlete(gs, spec, rng) {
+      const AthleteCareer = window.XCD.engine.AthleteCareer;
+      gs.world.hsStateYearFix = 1;
+      gs.playerSchoolId = null;
+      gs.playerCoachId = null;
+      gs.playerRole = 'Athlete';
+      const rec = AthleteCareer.buildPlayerRecruit(gs, spec, new window.XCD.core.SeededRNG((gs.seed ^ 0xA7A7 ^ (gs.year - 2026)) >>> 0));
       gs.playerAthleteId = rec.id;
       gs.athleteCareer = {
         version: 1,
@@ -728,6 +751,9 @@
         this.week = 1;
         this.year += 1;
         this.rolloverYear();
+        // A coach who chose to retire into an Athlete Career: the runner's
+        // senior fall starts now, in the same world.
+        if (this.pendingAthlete && !this.isAthlete()) window.XCD.engine.Careers.retireIntoAthlete(this);
         // Athlete Career: a graduate becomes an assistant coach (Phase 7).
         if (this.isAthlete() && window.XCD.engine.AthleteGrad) window.XCD.engine.AthleteGrad.afterRollover(this);
         // Athlete Career: a coaching change at the carousel opens a decision.
@@ -801,6 +827,10 @@
         Events.emit(this, 'recruit:signingDay', { offered });
       }
       if (Events) Events.emit(this, 'week:advanced', { year: this.year, week: this.week });
+      // Achievements unlock from the week's results (never blocks a week).
+      if (window.XCD.engine.Achievements) {
+        try { window.XCD.engine.Achievements.check(this); } catch (e) { /* best-effort */ }
+      }
     }
 
     rolloverYear() {
@@ -1053,6 +1083,8 @@
         assistantDeparture: this.assistantDeparture || null,
         // Athletes weighing whether to follow the player to a new head job.
         coachFollowers: this.coachFollowers || null,
+        // A coach retiring into a new Athlete Career at the rollover.
+        pendingAthlete: this.pendingAthlete || null,
         week1: this.week1,
         // First-season tutorial state (Update 15).
         tutorial: this.tutorial || null,
@@ -1060,10 +1092,14 @@
         // Custom League (Update 13): the imported spec that renamed divisions,
         // added conferences, and set meet/award names. Re-applied on load.
         customLeague: this.customLeague || null,
+        // League Editor: the saved league (device-wide names and colors) this
+        // dynasty follows; null = the device default, 'standard' = none.
+        leagueId: this.leagueId || null,
         // Groundwork (Code Review Oct 2026): settings, event log, inbox.
         settings: this.settings || null,
         eventLog: this.eventLog || [],
-        inbox: this.inbox || []
+        inbox: this.inbox || [],
+        achievements: this.achievements || null
       };
     }
 
@@ -1098,7 +1134,7 @@
       // purpose, so a "missing" name there is a choice, not a gap.
       const WG = window.XCD.engine.WorldGenerator;
       if (WG && WG.generateMissingSchools && !obj.customLeague) {
-        const added = WG.generateMissingSchools(Object.values(schools).map((s) => s.name), (obj.seed || 1) >>> 0);
+        const added = WG.generateMissingSchools(Object.values(schools).map((s) => (s.leagueBase ? s.leagueBase.name : s.name)), (obj.seed || 1) >>> 0);
         if (added.order.length) {
           Object.assign(schools, added.schools);
           Object.assign(coaches, added.coaches);
@@ -1214,6 +1250,7 @@
       // Tutorial state (Update 15): null for older saves — never shown to them.
       gs.tutorial = obj.tutorial || null;
       gs.athleteTutorial = obj.athleteTutorial || null;
+      gs.pendingAthlete = obj.pendingAthlete || null;
       // Saves from before the Week 1 administrative phase are grandfathered:
       // the in-progress season's checklist counts as complete (its schedule
       // still locks normally once Week 1 passes).
@@ -1234,6 +1271,7 @@
       window.XCD.engine.Settings.ensure(gs);
       gs.eventLog = Array.isArray(obj.eventLog) ? obj.eventLog : [];
       gs.inbox = Array.isArray(obj.inbox) ? obj.inbox : [];
+      gs.achievements = obj.achievements && typeof obj.achievements === 'object' ? obj.achievements : null;
 
       // Every dynasty owns a stable id (Phase 5). Pre-multi-save dynasties get
       // one derived deterministically from their seed + creation time, so a
@@ -1295,7 +1333,23 @@
       if (obj.__migratedDivisions) {
         gs.logNews('🏛 Your dynasty has joined the new three-division NCAA: Division II and Division III programs now compete alongside you, with their own conferences, regionals, and championships. Your program, roster, and history carried over intact.');
       }
+      // Real school colors: schools still in the colors the game once gave
+      // them by default move to their real ones (a link's teams are left as
+      // the link set them). Then the League Editor's saved league is applied.
+      const LE = window.XCD.engine.LeagueEdits;
+      gs.leagueId = obj.leagueId || null;
+      const claims = LE.linkClaims(gs.customLeague);
+      Object.values(gs.world.schools).forEach((s) => {
+        const own = s.leagueBase || s;
+        if (!claims.teams.has(own.name)) D.migrateSchoolColors(own);
+      });
+      LE.applyGame(gs);
       GameState.repairPlayerSeat(gs);
+      // Achievements: catch an older save up to what its history already
+      // shows, quietly (no news, no Inbox flood).
+      if (window.XCD.engine.Achievements) {
+        try { window.XCD.engine.Achievements.check(gs, { quiet: true }); } catch (e) { /* best-effort */ }
+      }
       return gs;
     }
 

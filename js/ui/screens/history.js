@@ -48,7 +48,7 @@
         <div class="actions">
           <div class="pill-tabs">
             ${athlete ? '' : `<button data-tab="career" class="${activeTab === 'career' ? 'active' : ''}">My Career</button>`}
-            <button data-tab="goat" class="${activeTab === 'goat' ? 'active' : ''}">🐐 GOAT Lists</button>
+            <button data-tab="goat" data-keep-emoji class="${activeTab === 'goat' ? 'active' : ''}">🐐 GOAT Lists</button>
             <button data-tab="boards" class="${activeTab === 'boards' ? 'active' : ''}">Leaderboards</button>
             <button data-tab="champions" class="${activeTab === 'champions' ? 'active' : ''}">Champions</button>
             <button data-tab="awards" class="${activeTab === 'awards' ? 'active' : ''}">Awards</button>
@@ -58,7 +58,7 @@
           </div>
         </div>
       </div>
-      <div id="hist-body"></div>`;
+      <div id="hist-body"${activeTab === 'goat' ? ' data-keep-emoji' : ''}></div>`;
 
     const body = container.querySelector('#hist-body');
     ({ career, goat, boards, champions, awards, records, legends, hof })[activeTab](game, body);
@@ -323,7 +323,7 @@
         ${rows.length ? UI.listGroup(rows.map((r, i) => UI.listRow({
           badge: i + 1, tone: rankTone(i),
           mine: r.schoolId === UI.homeId(game),
-          title: UI.personName(game, 'ath', r.athleteId, r.name, { link: false, prefix: r.generational ? '⭐ ' : '', extra: { gender: r.gender, schoolId: r.schoolId } }),
+          title: UI.personName(game, 'ath', r.athleteId, r.name, { link: false, prefix: r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '', extra: { gender: r.gender, schoolId: r.schoolId } }),
           tag: r.years === 'active' ? '● active' : Utils.escapeHtml(r.years || ''),
           sub: `${r.gender} • ${Utils.escapeHtml(r.school)} • ${honorBits([['NC', r.natTitles], ['AoY', r.aoyAwards], ['AA', r.allAmerican], ['Conf', r.confChamps], ['wins', r.wins]])}`,
           meta: `<span class="big">${r.score}</span><div class="small">legacy</div>`,
@@ -570,7 +570,7 @@
       allRows = GOAT.athletes(game);
       config = {
         columns: [
-          { key: 'name', label: 'Athlete', render: (r) => `${UI.personName(game, 'ath', r.athleteId, r.name, { link: false, prefix: r.generational ? '⭐ ' : '', extra: { gender: r.gender, schoolId: r.schoolId } })} <span style="color:var(--text-faint); font-size:11px;">${r.years === 'active' ? '●' : Utils.escapeHtml(r.years || '')}</span>` },
+          { key: 'name', label: 'Athlete', render: (r) => `${UI.personName(game, 'ath', r.athleteId, r.name, { link: false, prefix: r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '', extra: { gender: r.gender, schoolId: r.schoolId } })} <span style="color:var(--text-faint); font-size:11px;">${r.years === 'active' ? '●' : Utils.escapeHtml(r.years || '')}</span>` },
           { key: 'gender', label: '' },
           { key: 'school', label: 'School' },
           { key: 'natTitles', label: 'NC', numeric: true },
@@ -986,7 +986,7 @@
       const filtered = alumni.filter((a) => !q || a.name.toLowerCase().includes(q) || (a.school || '').toLowerCase().includes(q));
       list.innerHTML = filtered.length ? UI.listGroup(filtered.slice(0, 50).map((a, i) => UI.listRow({
         badge: UI.avatar(a, { size: 40, outfit: 'jersey' }), tone: a.generational ? 'gold' : 'muted',
-        title: `<span class="person-name">${a.generational ? '⭐ ' : ''}${Utils.escapeHtml(a.name)}</span>`,
+        title: `<span class="person-name">${a.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${Utils.escapeHtml(a.name)}</span>`,
         sub: `${a.gender} • ${Utils.escapeHtml(a.school)} '${String(a.gradYear).slice(2)}`,
         meta: `<span class="small">${a.badges.filter((b) => b.key !== 'generational').map((b) => `<span title="${b.label}: ${b.years.join(', ')}">${b.icon} ${b.years.join(' ')}</span>`).join(' ') || 'career winner'}</span>`,
         attrs: { alum: i }
@@ -1015,7 +1015,7 @@
     }
     const table = UI.renderSortableTable(tableEl, {
       columns: [
-        { key: 'name', label: 'Legend', render: (r) => UI.personName(game, 'ath', r.athleteId, r.name, { link: false, person: r, size: 24, prefix: r.generational ? '⭐ ' : '' }) },
+        { key: 'name', label: 'Legend', render: (r) => UI.personName(game, 'ath', r.athleteId, r.name, { link: false, person: r, size: 24, prefix: r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '' }) },
         { key: 'gender', label: '' },
         { key: 'school', label: 'School' },
         { key: 'wins', label: 'Wins', numeric: true, sortValue: (r) => r.stats.wins, render: (r) => r.stats.wins },

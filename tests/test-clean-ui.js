@@ -21,8 +21,13 @@ async function run() {
     const out = [];
     for (const n of UI.NAV_ITEMS) {
       UI.navigate(n.id);
-      await new Promise((r) => setTimeout(r, 60)); // Save / Load renders after reading saves
-      const h1 = document.querySelector('#screen-container .screen-header h1');
+      // Save / Load draws after reading the saves from storage, which can take
+      // a while on a busy machine: wait for the title rather than a fixed time.
+      let h1 = null;
+      for (let t = 0; t < 60 && !h1; t += 1) {
+        await new Promise((r) => setTimeout(r, 50));
+        h1 = document.querySelector('#screen-container .screen-header h1');
+      }
       out.push({ id: n.id, label: n.label, h1: h1 ? h1.textContent.trim() : null });
     }
     return out;
@@ -50,7 +55,7 @@ async function run() {
     const poll = document.querySelector('#screen-container table.data');
     const heads = poll ? [...poll.querySelectorAll('thead th')].map((th) => th.textContent.trim()) : [];
     UI.navigate('saves');
-    await new Promise((r) => setTimeout(r, 150));
+    for (let t = 0; t < 60 && !document.querySelector('[data-del]'); t += 1) await new Promise((r) => setTimeout(r, 50));
     const wrap = document.querySelector('#screen-container .table-wrap');
     const del = document.querySelector('[data-del]');
     return {

@@ -16,7 +16,7 @@ Update 13 already laid the groundwork in this repo:
 | Safe areas & touch | `css/main.css` | Notch/home-indicator insets, `100dvh` viewport, no tap flashes, fast taps |
 | Offline play | `sw.js` | Service worker that precaches the entire game |
 | Native shell config | `capacitor.config.json`, `package.json` | Capacitor iOS project definition |
-| Web bundle build | `scripts/build-www.js` (`npm run build:www`) | Copies the shippable files into `www/` for Capacitor |
+| Web bundle build | `scripts/build-www.js` (`npm run build:www`) | Builds `www/` for Capacitor: the scripts joined into one stripped `js/app.js`, plus css, assets and a service worker that precaches the bundle (`--no-bundle` copies the separate files) |
 
 Two ways to play on iPhone, in increasing order of effort:
 

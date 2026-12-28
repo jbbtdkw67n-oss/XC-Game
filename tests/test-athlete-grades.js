@@ -10,8 +10,9 @@
 //   - Money helps but isn't required: a tutor and exam prep rescue a runner
 //     who takes the reward, while a broke runner who studies 35% passes
 //   - Probation: the first college semester under 2.0 is probation (still
-//     eligible, a study plan floor of 35%, 25% with an academic coach); a
-//     second makes the runner ineligible; a 2.3 clears it
+//     eligible, a study plan floor of 35%, 25% with an academic coach, and a
+//     hit to the coach relationship told in the notice); a second makes the
+//     runner ineligible; a 2.3 clears it
 //   - Shop: exam prep is used up at the next exam; a laptop shows in the
 //     projection; the academic coach builds Academics
 //   - The pop-up shows a projected semester GPA and a warning per answer;
@@ -156,9 +157,17 @@ async function run() {
     // A failing fall: grades sink under a run of bad choices.
     S.mods.push({ kind: 'gpa', value: -1.6, until: 1e9, src: 'test' });
     AW.setBudget(g, { academics: 10, running: 60, social: 30 });
-    const relNow = () => { try { return X.engine.AthleteCoach.summary(g).rel; } catch (e) { return null; } };
-    const coachRel0 = relNow();
-    while (g.week <= D.ACADEMICS.FALL_POST_WEEK) { resolveAll(); g.advanceWeek(); }
+    // The coach relationship drifts every week (buy-in, the Top 7, good and
+    // bad moments), so a before/after across the whole fall says nothing
+    // about probation. Watch the week the grades post instead.
+    let relPre = null, relPost = null;
+    while (g.week <= D.ACADEMICS.FALL_POST_WEEK) {
+      resolveAll();
+      const posting = g.week === D.ACADEMICS.FALL_POST_WEEK;
+      if (posting) relPre = a.coachRelationship;
+      g.advanceWeek();
+      if (posting) relPost = a.coachRelationship;
+    }
     out.fall = A.history[A.history.length - 1];
     out.probation = !!A.probation;
     out.eligible = !A.ineligible;
@@ -169,8 +178,9 @@ async function run() {
     AW.applyPreset(g, 'runner');
     out.afterPreset = W.budget.academics;
     out.inbox = g.inbox.map((m) => m.title).filter((t) => /probation/i.test(t));
-    const coachRel1 = relNow();
-    out.relHit = coachRel0 != null && coachRel1 != null ? coachRel1 < coachRel0 : null;
+    out.coachHit = A.probation ? A.probation.coachHit : null;
+    out.relPre = relPre; out.relPost = relPost;
+    out.hitNoted = g.inbox.some((m) => /probation/i.test(m.title) && /coach relationship -\d/.test(m.body || ''));
     // An academic coach drops the floor to 25% and builds Academics.
     S.wallet.balance = 5000;
     const acad0 = a.academics;
@@ -203,7 +213,7 @@ async function run() {
   ok(prob.fall && prob.fall.level === 'college' && prob.fall.gpa < 2 && prob.probation && prob.eligible, 'a first failed college semester is probation, not ineligibility: ' + JSON.stringify(prob));
   ok(prob.floor === 35 && prob.floorBudget >= 35 && prob.afterSet === 35 && prob.afterPreset >= 35, 'probation holds academics at 35%: ' + JSON.stringify(prob));
   ok(prob.inbox.length >= 1, 'probation reaches the inbox: ' + JSON.stringify(prob.inbox));
-  ok(prob.relHit !== false, 'the coach relationship takes a hit: ' + prob.relHit);
+  ok(typeof prob.coachHit === 'number' && prob.coachHit <= -1 && prob.hitNoted, 'the coach relationship takes a hit, told in the notice: ' + JSON.stringify({ coachHit: prob.coachHit, noted: prob.hitNoted, pre: prob.relPre, post: prob.relPost }));
   ok(prob.bought && prob.coachedFloor === 25 && prob.coachedBudget === 25, 'an academic coach lowers the floor to 25%: ' + JSON.stringify(prob));
   ok(prob.acadUp, 'an academic coach builds Academics');
   ok(prob.spring && prob.spring.gpa < 2 && prob.ineligible === 'midterm', 'a second failed semester on probation makes the runner ineligible: ' + JSON.stringify(prob));

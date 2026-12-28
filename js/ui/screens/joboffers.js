@@ -136,7 +136,7 @@
           <div class="job-row-name" style="font-size:15px;">${Utils.escapeHtml(school.name)}</div>
           <div class="job-row-sub">${school.division || 'DI'} · ${Utils.escapeHtml(school.conference || '')}</div>
         </div>
-        ${ring(school.prestige, color, 38)}
+        ${UI.isMobile() ? UI.prestigeNum(school.prestige) : ring(school.prestige, color, 38)}
       </div>`;
   }
 
@@ -162,7 +162,7 @@
             </div>
           </div>
           ${chance}
-          ${ring(o.prestige, color, 44)}
+          ${UI.isMobile() ? UI.prestigeNum(o.prestige) : ring(o.prestige, color, 44)}
         </div>
         ${selected ? detailHtml(game, o, school) : ''}
       </div>`;
@@ -314,7 +314,7 @@
         </div>
         <div class="job-list" id="job-list">${listHtml(game)}</div>
         <div class="job-popup-foot">
-          <button class="btn danger pill" id="job-decline">✕ Turn Down Offers</button>
+          <button class="btn danger pill" id="job-decline">${UI.isMobile() ? 'Turn down all' : '✕ Turn Down Offers'}</button>
           <button class="btn primary pill" id="job-continue" ${selectedId ? '' : 'disabled'}>${Utils.escapeHtml(continueLabel(game))}</button>
           <button class="job-later" id="job-later">Decide later from the Dashboard</button>
         </div>

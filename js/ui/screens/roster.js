@@ -172,7 +172,7 @@
           <div class="m-title">${isCapt ? '⭐ ' : ''}${Utils.escapeHtml(a.fullName)}${a.isWalkOn ? ' <span style="color:var(--text-faint); font-size:10px;">WO</span>' : ''}
             <div class="m-sub">${a.classYear} • ${Utils.escapeHtml(a.hometownCity)}, ${a.hometownState} • ${status}${riskTag}</div>
           </div>
-          <div class="m-badge">${UI.ratingBadge(a.currentOverall)}
+          <div class="m-badge">${UI.ovrRing(a.currentOverall, "")}
             <div class="m-sub">POT ${Math.round(a.potential)}</div>
           </div>
         </div>
