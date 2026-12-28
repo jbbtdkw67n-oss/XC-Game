@@ -12,7 +12,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 104 });
 
   // 1) At dynasty start: named courses are registered (browsable) but hold NO
   //    records at all — and nothing is flagged as a seeded/historic mark.

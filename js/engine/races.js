@@ -1325,7 +1325,8 @@
       a.seasonRaces = (a.seasonRaces || 0) + 1;
       a.raceLog = a.raceLog || [];
       a.raceLog.unshift({ y: gameState.year, w: meet.week, m: meet.name, p: 'DNF', t: null, d: key, dnf: true });
-      if (a.raceLog.length > 8) a.raceLog.length = 8;
+      const cap = raceLogCap(gameState, a);
+      if (a.raceLog.length > cap) a.raceLog.length = cap;
       // Coming apart mid-race is exhausting and demoralizing.
       a.fatigue = Utils.clamp(a.fatigue + 10, 0, 100);
       a.raceLoad = Math.max(a.raceLoad || 0, raceIntensity);
@@ -1499,6 +1500,19 @@
     res.pollStamped = true;
   }
 
+  // How many recent races a runner's log keeps (each runner's "last races"
+  // on the player card). The player's own team and the Athlete Career
+  // runner keep 8; every other runner keeps 4, which halves the biggest
+  // field in the save. Nothing outside the player's team reads past the
+  // latest race, so the shorter log changes no results.
+  const RACE_LOG = { MINE: 8, OTHERS: 4 };
+  function raceLogCap(gameState, a) {
+    if (a.isPlayerAthlete || a.id === gameState.playerAthleteId) return RACE_LOG.MINE;
+    if (a.schoolId && (a.schoolId === gameState.playerSchoolId ||
+      (gameState.focusSchoolId && a.schoolId === gameState.focusSchoolId()))) return RACE_LOG.MINE;
+    return RACE_LOG.OTHERS;
+  }
+
   function applyRaceEffects(gameState, meet, gender, finishers, teamScores, distanceM) {
     const key = distKey(distanceM);
     const isChampionship = meet.type !== 'invite';
@@ -1510,7 +1524,8 @@
       a.seasonRaces = (a.seasonRaces || 0) + 1;
       a.raceLog = a.raceLog || [];
       a.raceLog.unshift({ y: gameState.year, w: meet.week, m: meet.name, p: f.place, t: f.time, d: key });
-      if (a.raceLog.length > 8) a.raceLog.length = 8;
+      const cap = raceLogCap(gameState, a);
+      if (a.raceLog.length > cap) a.raceLog.length = cap;
       if (f.place === 1) a.careerStats.wins += 1;
       if (f.place <= 5) a.careerStats.top5 += 1;
       const pr = a.careerStats.personalBests[key];
@@ -2390,6 +2405,8 @@
   }
 
   window.XCD.engine.Races = {
+    raceLogCap,
+    RACE_LOG,
     newSeason,
     processWeek,
     postWeekHousekeeping,

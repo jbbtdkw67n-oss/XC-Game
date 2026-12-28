@@ -30,7 +30,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   const page = await browser.newPage();
   const errors = [];
   wireErrors(page, errors);
-  await newDynasty(page);
+  await newDynasty(page, { seed: 137 });
   page.setDefaultTimeout(180000);
 
   // ---- 2) Avatars: polos, straps, face-safe hair, bright palettes ----

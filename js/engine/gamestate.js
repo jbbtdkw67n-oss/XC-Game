@@ -112,22 +112,27 @@
 
     // Recruits also carry per-school interest maps whose relationship /
     // interest values drift as long floats.
-    function compactRecruits(coll) {
-      const out = compactPeople(coll, M.Recruit.defaults());
-      Object.keys(out).forEach((id) => {
-        const r = out[id];
-        if (!r.interests || typeof r.interests !== 'object') return;
-        const ints = {};
-        Object.keys(r.interests).forEach((sid) => {
-          const st = r.interests[sid];
-          if (!st || typeof st !== 'object') { ints[sid] = st; return; }
-          const c = Object.assign({}, st);
-          if (typeof c.relationship === 'number') c.relationship = roundTo(c.relationship, 2);
-          if (typeof c.interest === 'number') c.interest = roundTo(c.interest, 2);
-          ints[sid] = c;
-        });
-        r.interests = ints;
+    function compactRecruit(rec, defaults) {
+      const r = compactPerson(rec, defaults || M.Recruit.defaults());
+      if (!r.interests || typeof r.interests !== 'object') return r;
+      const ints = {};
+      Object.keys(r.interests).forEach((sid) => {
+        const st = r.interests[sid];
+        if (!st || typeof st !== 'object') { ints[sid] = st; return; }
+        const c = Object.assign({}, st);
+        if (typeof c.relationship === 'number') c.relationship = roundTo(c.relationship, 2);
+        if (typeof c.interest === 'number') c.interest = roundTo(c.interest, 2);
+        ints[sid] = c;
       });
+      r.interests = ints;
+      return r;
+    }
+
+    function compactRecruits(coll) {
+      const out = {};
+      if (!coll) return out;
+      const defaults = M.Recruit.defaults();
+      Object.keys(coll).forEach((id) => { out[id] = compactRecruit(coll[id], defaults); });
       return out;
     }
 
@@ -242,7 +247,7 @@
       return dec(p.d);
     }
 
-    return { pack, unpack, isPacked, compactPeople, compactRecruits };
+    return { pack, unpack, isPacked, compactPerson, compactPeople, compactRecruit, compactRecruits };
   })();
 
   class GameState {
@@ -683,6 +688,9 @@
 
     // --- Game loop -------------------------------------------------
     advanceWeek() {
+      // Counts weeks played this session: a save streaming in pieces checks
+      // it and is dropped (then written again) if the week moved under it.
+      this._rev = (this._rev || 0) + 1;
       // Deterministic per-week RNG so simulated worlds are reproducible.
       const rng = new window.XCD.core.SeededRNG((this.seed + this.year * 53 + this.week * 7919) >>> 0);
 
@@ -1034,18 +1042,33 @@
 
     // --- Serialization ----------------------------------------------
     toJSON() {
+      const o = this.saveShell();
+      // People are saved lean (defaults omitted, drifting floats rounded);
+      // the model constructors restore every omitted field on load.
+      o.world = Object.assign({}, this.world, {
+        athletes: SaveCodec.compactPeople(this.world.athletes, M.Athlete.defaults()),
+        recruits: SaveCodec.compactRecruits(this.world.recruits)
+      });
+      // The permanent ledgers, tuple-packed (unpacked first thing on load).
+      if (this.history) o.history = SaveCodec.pack(this.history);
+      return o;
+    }
+
+    /*
+     * Everything a save holds, in save order, without copying anything:
+     * `world` and `history` are the live objects. toJSON() compacts the
+     * people and packs the history from this; SaveManager streams it piece
+     * by piece instead (see SAVE_PEOPLE for the collections it compacts).
+     * A new saved field goes here.
+     */
+    saveShell() {
       return {
         version: window.XCD.VERSION,
         saveVersion: GameState.SAVE_VERSION,
         dynastyName: this.dynastyName,
         dynastyId: this.dynastyId,
         seed: this.seed,
-        // People are saved lean (defaults omitted, drifting floats rounded);
-        // the model constructors restore every omitted field on load.
-        world: Object.assign({}, this.world, {
-          athletes: SaveCodec.compactPeople(this.world.athletes, M.Athlete.defaults()),
-          recruits: SaveCodec.compactRecruits(this.world.recruits)
-        }),
+        world: this.world,
         playerSchoolId: this.playerSchoolId,
         playerCoachId: this.playerCoachId,
         playerRole: this.playerRole,
@@ -1056,8 +1079,7 @@
         newsLog: this.newsLog,
         createdAt: this.createdAt,
         recruiting: this.recruiting,
-        // The permanent ledgers, tuple-packed (unpacked first thing on load).
-        history: this.history ? SaveCodec.pack(this.history) : this.history,
+        history: this.history,
         training: this.training,
         season: this.season,
         rankings: this.rankings,
@@ -1121,10 +1143,23 @@
       const coaches = {};
       Object.values(obj.world.coaches).forEach((c) => { coaches[c.id] = new M.Coach(c); });
       const athletes = {};
-      Object.values(obj.world.athletes).forEach((a) => { athletes[a.id] = new M.Athlete(a); });
+      // A save loaded in pieces may hand over people already built (see
+      // GameState.LOAD_PEOPLE), so a whole plain copy never sits beside them.
+      Object.values(obj.world.athletes).forEach((a) => { athletes[a.id] = a instanceof M.Athlete ? a : new M.Athlete(a); });
       const recruits = {};
-      Object.values(obj.world.recruits || {}).forEach((r) => { recruits[r.id] = new M.Recruit(r); });
+      Object.values(obj.world.recruits || {}).forEach((r) => { recruits[r.id] = r instanceof M.Recruit ? r : new M.Recruit(r); });
       gs.world = { schools, coaches, athletes, recruits, schoolOrder: obj.world.schoolOrder, seed: obj.world.seed, meetCalendar: obj.world.meetCalendar, hsStateYearFix: obj.world.hsStateYearFix };
+      // Race logs: runners outside the player's team keep their last 4 races
+      // (older saves kept 8 for everyone); trimmed once here, then at each race.
+      const Races = window.XCD.engine.Races;
+      if (Races && Races.raceLogCap) {
+        Object.values(athletes).forEach((a) => {
+          if (a.raceLog && a.raceLog.length > Races.RACE_LOG.OTHERS) {
+            const cap = Races.raceLogCap(gs, a);
+            if (a.raceLog.length > cap) a.raceLog.length = cap;
+          }
+        });
+      }
 
       // New real programs (e.g. the American Rivers Conference in Division
       // III) join older dynasties: any real school missing from the world is
@@ -1472,6 +1507,20 @@
 
   GameState.SAVE_VERSION = 5;
   GameState.SaveCodec = SaveCodec;
+  // The world collections a save compacts person by person (SaveManager
+  // streams them in batches; toJSON compacts them whole).
+  // Loading in pieces: each batch of these is built into people on arrival,
+  // when the save is the current version (older saves migrate as plain data
+  // first, in fromJSON).
+  GameState.LOAD_PEOPLE = {
+    athletes: (a) => new M.Athlete(a),
+    recruits: (r) => new M.Recruit(r)
+  };
+  // Each entry makes a compactor (the defaults are built once per save).
+  GameState.SAVE_PEOPLE = {
+    athletes: () => { const d = M.Athlete.defaults(); return (p) => SaveCodec.compactPerson(p, d); },
+    recruits: () => { const d = M.Recruit.defaults(); return (p) => SaveCodec.compactRecruit(p, d); }
+  };
 
   // A collision-resistant id for a brand-new dynasty (Phase 5).
   GameState.newDynastyId = function () {

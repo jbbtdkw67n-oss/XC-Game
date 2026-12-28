@@ -135,6 +135,15 @@ compaction) and about 0.3 s of `JSON.stringify`, both on the main thread. Next
 candidates: make `compactPeople` cheaper, or snapshot a season's unchanged
 data once.
 
+**Part 2 (built, version 16.14):** saves stream in pieces (`gzip-parts`:
+one gzipped line per batch, people compacted batch by batch, a pause every
+12 ms; a write the week moved under is dropped and redone), history is stored
+one record per section and rewritten only when its fingerprint changes, Sim To
+pauses between weeks, and runners outside the player's team keep 4 races. The
+autosave freeze at season 200 went from 3.1 s to 0.4 s (13.6 s → 1.4 s with a
+4× slower CPU), and an autosave writes about 11 MB at any age. Covered by
+`tests/test-save-pieces.js`.
+
 ### Measuring
 
 - `scripts/bench.js` (Chromium + Playwright) reports time per week, high

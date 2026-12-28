@@ -18,7 +18,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
   page.setDefaultTimeout(600000);
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 105 });
 
   // ---- 1) Curves are visible and distinct; the boost's shape ----
   const basics = await page.evaluate(() => {

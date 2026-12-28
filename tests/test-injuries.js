@@ -22,7 +22,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 12 });
 
   // ---- 1) The dev-mult curve: careers remember major injuries ----
   const curve = await page.evaluate(() => {
@@ -75,23 +75,33 @@ async function run() {
   const comeback = await page.evaluate((athId) => {
     const g = window.XCD.ui.state.game;
     const a = g.world.athletes[athId];
-    // Isolate the comeback curve: a brand-new injury rolled mid-rebuild is
-    // legitimate game behavior, but it isn't what this check measures.
+    // Isolate the comeback curve: a brand-new injury mid-rebuild is
+    // legitimate game behavior, but it isn't what this check measures. The
+    // injury slider at 0 stops training injuries; the rebuild weeks then run
+    // the weekly training pass (which owns the Recovering clock) without race
+    // day, since a DNF mishap in a meet can still hurt the runner.
     const S = window.XCD.engine.Settings;
+    const T = window.XCD.engine.Training;
     const injuryRate = S.get(g, 'injuryRate');
     S.set(g, 'injuryRate', 0);
     a.injury.weeksRemaining = 1;
-    g.advanceWeek();
+    g.advanceWeek(); // still injured on race day, so the runner sits the meet out
     const atReturn = { health: a.health, window: a.recentInjuryWeeks, injury: a.injury };
+    const ledger = (a.careerInjuries || []).length;
     let weeksToFull = 0;
-    while (a.health === 'Recovering' && weeksToFull < 12) { g.advanceWeek(); weeksToFull++; }
+    while (a.health === 'Recovering' && weeksToFull < 12) {
+      T.processWeek(g, new window.XCD.core.SeededRNG((g.seed + 101 * (weeksToFull + 1)) >>> 0));
+      weeksToFull++;
+    }
     S.set(g, 'injuryRate', injuryRate);
-    return { atReturn, weeksToFull, finalHealth: a.health };
+    return { atReturn, weeksToFull, finalHealth: a.health, newInjuries: (a.careerInjuries || []).length - ledger };
   }, layoff.id);
   ok(comeback.atReturn.health === 'Recovering', 'athletes must NOT return at peak form — expected Recovering, got ' + comeback.atReturn.health);
   ok(comeback.atReturn.injury === null, 'the injury itself should be healed at return');
   ok(comeback.atReturn.window >= 2, 'a real rebuilding window is required: ' + comeback.atReturn.window);
   ok(comeback.weeksToFull >= 2 && comeback.finalHealth === 'Healthy', 'several weeks of rebuilding before full strength: ' + JSON.stringify(comeback));
+  ok(comeback.newInjuries === 0 && comeback.weeksToFull === comeback.atReturn.window,
+    'the Recovering phase must last exactly its rebuilding window: ' + JSON.stringify(comeback));
   console.log('comeback:', JSON.stringify(comeback));
 
   // ---- 4) The world plays by the same rules: 3-season sim, CPU ledgers ----

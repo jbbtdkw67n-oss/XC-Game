@@ -20,7 +20,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 106 });
 
   const KEYS = ['trainingCenter', 'weightRoom', 'rehabCenter', 'indoorTrack', 'alumniCenter'];
 
