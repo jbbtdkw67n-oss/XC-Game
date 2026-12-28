@@ -141,7 +141,7 @@ async function run() {
     ok(s.noTeamQualifiers, `${gender}: no individual qualifier comes from a qualifying team`);
     ok(s.alFlag, `${gender}: at-large individuals are flagged on the regional results`);
   });
-  await page.evaluate(() => { window.XCD.ui.screens.rankings.openTab('selection'); window.XCD.ui.navigate('rankings'); });
+  await page.evaluate(() => window.XCD.ui.navigate('rankings', 'selection')); // deep link (screens reset to their default tab on arrival)
   await page.waitForSelector('.sel-tiles');
   const selUi = await page.evaluate(() => ({
     rows: document.querySelectorAll('#rank-body tbody tr').length,
@@ -173,7 +173,7 @@ async function run() {
   }));
   ok(inboxUi.items >= 3 && inboxUi.navBadge && Number(inboxUi.badge) === inbox.n, 'Inbox lists items with unread badges: ' + JSON.stringify(inboxUi));
   await page.click('[data-inbox-filter="results"]');
-  const onlyResults = await page.evaluate(() => [...document.querySelectorAll('.inbox-item-icon')].every((el) => /🏁|🏆|🎟/.test(el.textContent)));
+  const onlyResults = await page.evaluate(() => [...document.querySelectorAll('.inbox-item-icon')].every((el) => /#gi-(finish-flag|trophy|ticket)"/.test(el.innerHTML)));
   ok(onlyResults, 'Results filter shows only race/selection items');
   await page.click('#inbox-read-all');
   await page.waitForTimeout(80);

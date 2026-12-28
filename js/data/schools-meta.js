@@ -22,7 +22,7 @@
   D.SCHOOL_META = {
     // ---- ACC ----
     'Boston College': { colors: ['#8a100b', '#c9a54a'], mascot: 'Soaring Eagles' },
-    'California': { colors: ['#1a3d6d', '#f7c948'], mascot: 'Golden Bruins' },
+    'California': { colors: ['#003262', '#fdb515'], mascot: 'Golden Bruins' },
     'Clemson': { colors: ['#f56600', '#522d80'], mascot: 'Tigerpaws' },
     'Duke': { colors: ['#012b6d', '#ffffff'], mascot: 'Blue Devildogs' },
     'Florida State': { colors: ['#782f40', '#ceb888'], mascot: 'Seminoblues' },
@@ -106,7 +106,7 @@
     'Boise State': { colors: ['#0033a0', '#d64309'], mascot: 'Broncorunners' },
     'Air Force': { colors: ['#004a7f', '#b1b3b3'], mascot: 'Falconflyers' },
     'Wyoming': { colors: ['#492f24', '#ffc425'], mascot: 'Cowpokes' },
-    'Montana State': { colors: ['#003875', '#a2aaad'], mascot: 'Bobkittens' },
+    'Montana State': { colors: ['#003875', '#b9975b'], mascot: 'Bobkittens' },
     'Weber State': { colors: ['#4d2d6c', '#ffffff'], mascot: 'Wildkats' },
     'Iona': { colors: ['#7c2529', '#f1c400'], mascot: 'Gaelrunners' },
     'Butler': { colors: ['#13294b', '#a7a9ac'], mascot: 'Bulldawgs' },
@@ -124,21 +124,21 @@
     'Navy': { colors: ['#00205b', '#c5b783'], mascot: 'Midshipracers' },
     'Colgate': { colors: ['#821019', '#ffffff'], mascot: 'Raidguys' },
     'Bucknell': { colors: ['#003865', '#e87722'], mascot: 'Bisonbucks' },
-    'Lehigh': { colors: ['#472f92', '#a89968'], mascot: 'Mountainhawks' },
+    'Lehigh': { colors: ['#653819', '#ffffff'], mascot: 'Mountainhawks' },
     'Grand Canyon': { colors: ['#522398', '#ffffff'], mascot: 'Lopers' },
     // ---- DII / DIII running powers ----
     'Adams State': { colors: ['#006747', '#ffffff'], mascot: 'Grizzlybears' },
-    'Colorado Mines': { colors: ['#21314d', '#c7a854'], mascot: 'Oredigguys' },
+    'Colorado Mines': { colors: ['#21314d', '#a6a8ab'], mascot: 'Oredigguys' },
     'Grand Valley State': { colors: ['#0b5394', '#000000'], mascot: 'Lakerunners' },
     'Western Colorado': { colors: ['#8a1f2b', '#ffffff'], mascot: 'Mountaineerers' },
     'Chico State': { colors: ['#b30838', '#ffffff'], mascot: 'Wildkats' },
-    'North Central (IL)': { colors: ['#00205b', '#c8102e'], mascot: 'Cardinalbirds' },
-    'UW-La Crosse': { colors: ['#59113d', '#c0a875'], mascot: 'Eaglewings' },
+    'North Central (IL)': { colors: ['#a6192e', '#ffffff'], mascot: 'Cardinalbirds' },
+    'UW-La Crosse': { colors: ['#841617', '#a2aaad'], mascot: 'Eaglewings' },
     'MIT': { colors: ['#750014', '#8a8b8c'], mascot: 'Engineerunners' },
     'Williams': { colors: ['#4c2c92', '#ffd100'], mascot: 'Ephrunners' },
-    'Carleton': { colors: ['#002d62', '#ffffff'], mascot: 'Knightowls' },
+    'Carleton': { colors: ['#002d62', '#ffd100'], mascot: 'Knightowls' },
     'Pomona': { colors: ['#00449c', '#f47920'], mascot: 'Sagehens' },
-    'Wartburg': { colors: ['#f2a900', '#000000'], mascot: 'Knightriders' }
+    'Wartburg': { colors: ['#f47920', '#000000'], mascot: 'Knightriders' }
   };
 
   // Fallback palette: distinct, UI-safe [primary, secondary] pairs. Chosen so
@@ -184,10 +184,19 @@
     const meta = D.SCHOOL_META[name];
     if (meta) return meta;
     const h = hashName(name || 'School');
+    // Real colors (schools-colors.js) for every program not hand-set above;
+    // the hash palette only covers names neither table knows (custom teams).
+    const real = D.SCHOOL_COLORS && D.SCHOOL_COLORS[name];
     return {
-      colors: FALLBACK_PALETTE[h % FALLBACK_PALETTE.length],
+      colors: real || FALLBACK_PALETTE[h % FALLBACK_PALETTE.length],
       mascot: FALLBACK_MASCOTS[(h >>> 8) % FALLBACK_MASCOTS.length]
     };
+  };
+
+  // The colors a school got from the hash palette before real colors
+  // existed — how older saves are recognized for the color update.
+  D.legacyFallbackColors = function (name) {
+    return FALLBACK_PALETTE[hashName(name || 'School') % FALLBACK_PALETTE.length];
   };
 
   /*

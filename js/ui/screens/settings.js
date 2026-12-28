@@ -102,9 +102,88 @@
     </div>`;
   }
 
+  /* ---------------- Phone (the approved Settings mockup) ----------------
+   * League (the League Editor, on top so it's easy to find), then
+   * Difficulty (four presets), Fine-tune (each difficulty slider as a
+   * percentage) and Display (theme and text size). */
+  const PHONE_LABELS = {
+    recruitingCompetition: 'CPU recruiting', injuryRate: 'Injury frequency', hotSeatPatience: 'Hot seat patience',
+    cpuDevelopment: 'CPU athlete development', prestigeVolatility: 'Prestige volatility', transferPressure: 'Roster transfer pressure'
+  };
+  const TEXT_SIZES = [['Small', 0.9], ['Default', 1], ['Large', 1.15]];
+  function renderPhone(container, game) {
+    const schema = S().SCHEMA;
+    const preset = S().currentPreset(game);
+    const theme = S().get(game, 'theme');
+    const scale = S().get(game, 'textScale');
+    const pct = (v) => `${Math.round(v * 100)}%`;
+    const fill = (spec, v) => ((v - spec.min) / (spec.max - spec.min)) * 100;
+    container.innerHTML = `
+      <div class="screen-header">${UI.screenTitle('Settings')}</div>
+      ${leagueCardHtml(game)}
+      <section class="card ms-card">
+        <h2>Difficulty</h2>
+        <div class="ms-presets">${Object.entries(S().PRESETS).map(([k, p]) => `<button class="ms-preset${preset === k ? ' active' : ''}" data-preset="${k}" aria-pressed="${preset === k}" title="${Utils.escapeHtml(p.desc)}">${p.label}</button>`).join('')}</div>
+        <div class="ms-hint">${preset ? Utils.escapeHtml(S().PRESETS[preset].desc) : 'Custom: you have fine-tuned the sliders below.'}</div>
+      </section>
+      <section class="card ms-card">
+        <h2>Fine-tune</h2>
+        ${schema.filter((sp) => sp.group === 'difficulty').map((sp) => {
+          const v = S().get(game, sp.key);
+          return `<div class="ms-slider">
+            <div class="ms-slider-head"><label for="set-${sp.key}">${PHONE_LABELS[sp.key] || Utils.escapeHtml(sp.label)}</label><span data-set-value="${sp.key}">${pct(v)}</span></div>
+            <input type="range" class="ms-range" id="set-${sp.key}" data-set-key="${sp.key}" min="${sp.min}" max="${sp.max}" step="${sp.step}" value="${v}" style="--fill:${fill(sp, v)}%">
+          </div>`;
+        }).join('')}
+      </section>
+      <section class="card ms-card">
+        <h2>Display</h2>
+        <div class="ms-label">Theme</div>
+        <div class="ms-seg" role="group">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([k, l]) => `<button data-theme-choice="${k}" class="${theme === k ? 'active' : ''}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div>
+        <div class="ms-label">Text size</div>
+        <div class="ms-seg" role="group">${TEXT_SIZES.map(([l, v]) => `<button data-text-size="${v}" class="${Math.abs(scale - v) < 0.001 ? 'active' : ''}" aria-pressed="${Math.abs(scale - v) < 0.001}">${l}</button>`).join('')}</div>
+      </section>`;
+    wireLeagueCard(container);
+
+    container.querySelectorAll('[data-set-key]').forEach((input) => {
+      const key = input.dataset.setKey;
+      const spec = schema.find((x) => x.key === key);
+      input.addEventListener('input', () => {
+        const v = Number(input.value);
+        input.style.setProperty('--fill', `${fill(spec, v)}%`);
+        const out = container.querySelector(`[data-set-value="${key}"]`);
+        if (out) out.textContent = pct(v);
+      });
+      input.addEventListener('change', () => {
+        S().set(game, key, Number(input.value));
+        save(game);
+        renderPhone(container, game);
+      });
+    });
+    container.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+      S().applyPreset(game, b.dataset.preset);
+      UI.toast(`Difficulty set to ${S().PRESETS[b.dataset.preset].label}.`, 'success', 1800);
+      save(game);
+      renderPhone(container, game);
+    }));
+    container.querySelectorAll('[data-theme-choice]').forEach((b) => b.addEventListener('click', () => {
+      S().set(game, 'theme', b.dataset.themeChoice);
+      UI.applyDisplaySettings(game);
+      save(game);
+      UI.renderShell();
+    }));
+    container.querySelectorAll('[data-text-size]').forEach((b) => b.addEventListener('click', () => {
+      S().set(game, 'textScale', Number(b.dataset.textSize));
+      UI.applyDisplaySettings(game);
+      save(game);
+      renderPhone(container, game);
+    }));
+  }
+
   function render(container) {
     const game = UI.state.game;
     S().ensure(game);
+    if (UI.isMobile()) { renderPhone(container, game); return; }
     const schema = S().SCHEMA;
     const preset = S().currentPreset(game);
     const theme = S().get(game, 'theme');
@@ -128,6 +207,7 @@
           ${difficulty.map((s) => sliderHtml(game, s)).join('')}
         </div>
         <div class="set-side">
+          ${leagueCardHtml(game)}
           <div class="card set-card">
             ${groupHead('display')}
             <div class="set-row">
@@ -143,6 +223,7 @@
           </div>
         </div>
       </div>`;
+    wireLeagueCard(container);
 
     // Live slider feedback; commit on release.
     container.querySelectorAll('[data-set-key]').forEach((input) => {
@@ -190,6 +271,37 @@
   function groupHead(group) {
     const g = GROUP_TITLES[group];
     return `<div class="set-group-head"><span class="set-group-icon">${g.icon}</span><div><h2>${g.title}</h2><div class="set-group-sub">${g.sub}</div></div></div>`;
+  }
+
+  /* ---------------- League (League Editor entry) ---------------- */
+  // The League Editor's saved leagues apply across dynasties; this card opens
+  // the editor and says what this dynasty uses (and its link, if it has one).
+  function leagueCardHtml(game) {
+    const LE = window.XCD.engine.LeagueEdits;
+    const id = LE.leagueIdFor(game);
+    const league = id === LE.STANDARD ? null : LE.get(id);
+    const spec = game.customLeague;
+    const linkLine = spec
+      ? `${Utils.escapeHtml(spec.name || 'League link')} · loaded when this dynasty started`
+      : 'None · chosen when a New Dynasty starts';
+    return `<section class="card ms-card le-card set-card" id="set-league">
+      <h2>League</h2>
+      <button type="button" class="le-nav" id="set-league-editor">
+        <span class="le-ic">🏛</span>
+        <span class="le-txt"><span class="le-name">League Editor</span>
+        <span class="le-sub">${league ? `${Utils.escapeHtml(league.name)} · ${Utils.escapeHtml(LE.summary(league.edits))}` : 'This dynasty uses the standard names'}</span></span>
+        <span class="le-chev">›</span>
+      </button>
+      <div class="ms-hint">Names, colors and awards you set there are saved on this device and apply to every dynasty that uses that league, this one included.</div>
+      <div class="le-nav static">
+        <span class="le-ic">🔗</span>
+        <span class="le-txt"><span class="le-name">This dynasty's league link</span><span class="le-sub">${linkLine}</span></span>
+      </div>
+    </section>`;
+  }
+  function wireLeagueCard(container) {
+    const b = container.querySelector('#set-league-editor');
+    if (b) b.addEventListener('click', () => UI.navigate('leagueEditor'));
   }
 
   async function save(game) {

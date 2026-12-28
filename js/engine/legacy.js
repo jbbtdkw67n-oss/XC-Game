@@ -143,7 +143,7 @@
       ['natChamp', '🏆', 'National Champion'],
       ['natRunnerUp', '🥈', 'National Runner-Up'],
       ['allAmerican', '🇺🇸', 'All-American'],
-      ['regChamp', '🗺', 'Regional Champion'],
+      ['regChamp', ':trophy-regional:', 'Regional Champion'],
       ['confChamp', '🥇', 'Conference Champion'],
       ['allConference', '🏅', 'All-Conference'],
       // Nike Cross Nationals prep honors (Update 5, Part 9) — permanent, and
@@ -171,7 +171,8 @@
     // The ledger remembers genuine careers, not every all-conference
     // season: All-Americans, champions, generational talents, repeat
     // all-conference runners, and prolific winners.
-    const notable = athlete.generational ||
+    // Athlete Career: the player's own runner is always remembered.
+    const notable = athlete.isPlayerAthlete || athlete.generational ||
       (hy.allAmerican && hy.allAmerican.length) ||
       (hy.natChamp && hy.natChamp.length) ||
       (hy.confChamp && hy.confChamp.length) ||
@@ -190,6 +191,9 @@
       gradYear: gameState.year,
       generational: !!athlete.generational,
       genProfile: athlete.genProfile || null,
+      // A built face (the Athlete Career runner) stays the same face on
+      // every profile after graduation; everyone else's is drawn from the name.
+      appearance: athlete.appearance && athlete.appearance.skin !== undefined ? Object.assign({}, athlete.appearance, { gender: athlete.gender }) : undefined,
       badges: Legacy.badgesFor(athlete),
       // The full career accolade ledger travels into the alumni record, so a
       // graduated athlete's profile still shows every division/conference honor.
@@ -419,7 +423,8 @@
     if (entry.reason) {
       const map = {
         fired: 'Fired', retired: 'Retired', released: 'Let go',
-        left: 'Left for another program', promoted: 'Promoted away', faded: 'Left the profession'
+        left: 'Left for another program', promoted: 'Promoted away', faded: 'Left the profession',
+        parted: 'Parted ways', resigned: 'Resigned', dismissed: 'Dismissed', pro: 'Left for the pros'
       };
       return { label: map[entry.reason] || entry.reason };
     }
@@ -427,7 +432,8 @@
     const reg = (gameState.history.coachRegistry || []).slice().reverse().find((r) =>
       (entry.coachId && r.coachId === entry.coachId) || r.name === entry.name);
     if (reg && Math.abs((reg.year || 0) - entry.endYear) <= 1) {
-      return { label: reg.reason === 'retired' ? 'Retired' : reg.reason === 'faded' ? 'Left the profession' : 'Let go' };
+      return { label: reg.reason === 'retired' ? 'Retired' : reg.reason === 'faded' ? 'Left the profession'
+        : reg.reason === 'pro' ? 'Left for the pros' : 'Let go' };
     }
     // A later stint elsewhere: they left for another job.
     const live = entry.coachId && gameState.getCoach && gameState.getCoach(entry.coachId);
@@ -458,6 +464,7 @@
       careerRecord: { ...coach.careerRecord },
       winPct: coach.winPct,
       stints: (coach.stints || []).map((s) => ({ ...s, endYear: s.endYear || gameState.year })),
+      seatLog: coach.seatLog ? { ...coach.seatLog } : undefined,
       trainingPhilosophy: coach.trainingPhilosophy || 'balanced',
       racePhilosophy: coach.racePhilosophy || 'even',
       coachAccolades: (coach.coachAccolades || []).slice(),
@@ -513,6 +520,138 @@
         coach.careerRecord.top25 = (coach.careerRecord.top25 || 0) + t25;
       }
     });
+
+    Legacy.recordFinalRanks(gameState);
+  };
+
+  /* ---------------- Final polls (season-by-season results) ----------- *
+   * Once a year at awards week every program's season is stamped for good:
+   *   history.finalRanks[year][schoolId] =
+   *     [rankM, rankW, coachId, natPlaceM, natPlaceW, divisionIndex]
+   * rankM/rankW — its place in its own division's final poll (which, after
+   * the NCAA meet, mirrors the nationals finish); coachId — the head coach
+   * who led that season; natPlaceM/W — its team place at the NCAA
+   * Championships (0 = did not qualify); divisionIndex — 0 DI, 1 DII,
+   * 2 DIII. Trailing zeros are dropped, so a typical DI program that missed
+   * nationals stores just [rankM, rankW, coachId]. Program and coach profiles
+   * read it for their season-by-season results.
+   */
+  const DIV_KEYS = ['DI', 'DII', 'DIII'];
+
+  Legacy.recordFinalRanks = function (gameState) {
+    const rankings = gameState.rankings || {};
+    const H = gameState.history;
+    const rank = { M: {}, W: {} };
+    ['M', 'W'].forEach((g) => (rankings[g] || []).forEach((r) => { rank[g][r.schoolId] = r.rank || 0; }));
+    // This season's NCAA team places, per gender (every division's nationals).
+    const nat = { M: {}, W: {} };
+    const season = gameState.season;
+    if (season && season.year === gameState.year) {
+      (season.byWeek[season.nationalWeek] || []).forEach((id) => {
+        const meet = season.meets[id];
+        if (!meet || meet.type !== 'national') return;
+        ['M', 'W'].forEach((g) => {
+          const res = meet.results && meet.results[g];
+          (res ? res.teamScores : []).forEach((t) => { nat[g][t.schoolId] = t.place; });
+        });
+      });
+    }
+    const year = {};
+    Object.values(gameState.world.schools).forEach((school) => {
+      const divIdx = Math.max(0, DIV_KEYS.indexOf(school.division || 'DI'));
+      const row = [rank.M[school.id] || 0, rank.W[school.id] || 0, school.coachId || null,
+        nat.M[school.id] || 0, nat.W[school.id] || 0, divIdx];
+      while (row.length > 3 && !row[row.length - 1]) row.pop();
+      year[school.id] = row;
+    });
+    H.finalRanks = H.finalRanks || {};
+    H.finalRanks[gameState.year] = year;
+  };
+
+  // A program's stamped season: { M, W, natM, natW, coachId, division }, or
+  // null when that season was never stamped (in progress, or an old save).
+  Legacy.finalRanksFor = function (gameState, schoolId, year) {
+    const yr = ((gameState.history || {}).finalRanks || {})[year];
+    const row = yr && yr[schoolId];
+    if (!row) return null;
+    return {
+      M: row[0] || null, W: row[1] || null, coachId: row[2] || null,
+      natM: row[3] || null, natW: row[4] || null,
+      division: DIV_KEYS[row[5] || 0] || 'DI'
+    };
+  };
+
+  // Was this program part of that season's stamped poll? False only when the
+  // year was stamped and the program is missing (it joined the world later).
+  Legacy.programInSeason = function (gameState, schoolId, year) {
+    const yr = ((gameState.history || {}).finalRanks || {})[year];
+    return !yr || !!yr[schoolId];
+  };
+
+  /*
+   * One program's season, per squad:
+   *   { year, recorded, coachId, division,
+   *     M: { rank, natPlace, conf, reg, nat }, W: { … } }
+   * rank — final poll place (null when not recorded); natPlace — NCAA team
+   * finish (null when it missed nationals or wasn't recorded); conf / reg /
+   * nat — whether that squad won the conference, regional, or national team
+   * title. Titles match the championship metadata by school id, falling back
+   * to the program's name that season (`name`) for records written before
+   * ids were stamped — the realignment-safe rule the coach profile uses.
+   */
+  Legacy.programSeason = function (gameState, schoolId, year, name) {
+    const H = gameState.history || {};
+    const genderOf = (key) => (key.endsWith('M') ? 'M' : 'W');
+    const won = { M: { conf: false, reg: false, nat: false }, W: { conf: false, reg: false, nat: false } };
+    // National keys are 'M'/'W' (DI) or 'DII-M' etc.; the gender is the suffix.
+    Object.entries((H.nationalChampions || {})[year] || {}).forEach(([key, c]) => {
+      if (c && (c.teamId ? c.teamId === schoolId : c.team === name)) won[genderOf(key)].nat = true;
+    });
+    const titles = (plain, meta, field) => {
+      const metaYr = (meta || {})[year] || {};
+      if (Object.values(metaYr).some((m) => m && m.schoolId)) {
+        Object.entries(metaYr).forEach(([key, m]) => {
+          if (m && m.schoolId === schoolId) won[m.gender || genderOf(key)][field] = true;
+        });
+      } else {
+        Object.entries((plain || {})[year] || {}).forEach(([key, n]) => {
+          if (n === name) won[genderOf(key)][field] = true;
+        });
+      }
+    };
+    titles(H.regionalChampions, H.regChampMeta, 'reg');
+    titles(H.conferenceChampions, H.confChampMeta, 'conf');
+    const fr = Legacy.finalRanksFor(gameState, schoolId, year);
+    const squad = (g) => Object.assign({
+      rank: fr ? fr[g] : null,
+      // A national champion finished first even in seasons never stamped.
+      natPlace: fr ? fr[g === 'M' ? 'natM' : 'natW'] : (won[g].nat ? 1 : null)
+    }, won[g]);
+    return {
+      year: Number(year), recorded: !!fr,
+      coachId: fr ? fr.coachId : null, division: fr ? fr.division : null,
+      M: squad('M'), W: squad('W')
+    };
+  };
+
+  // Every finished season on record, oldest first: years with a stamped
+  // final poll or any team championship, before the current year — plus the
+  // current year once its final poll is stamped (the offseason after awards).
+  Legacy.completedSeasonYears = function (gameState) {
+    const H = gameState.history || {};
+    const years = new Set();
+    [H.finalRanks, H.nationalChampions, H.regionalChampions, H.conferenceChampions].forEach((m) => {
+      Object.keys(m || {}).forEach((y) => years.add(Number(y)));
+    });
+    const now = gameState.year;
+    const nowDone = !!(H.finalRanks || {})[now];
+    return [...years].filter((y) => !isNaN(y) && (y < now || (y === now && nowDone))).sort((a, b) => a - b);
+  };
+
+  // Is this season finished? Every earlier year is; the current one only
+  // once its final poll has been stamped at awards week.
+  Legacy.seasonFinished = function (gameState, year) {
+    return year < gameState.year || (year === gameState.year && !!((gameState.history || {}).finalRanks || {})[year]);
   };
 
   /* ---------------- Permanent coach registry ------------------------- *
@@ -642,7 +781,7 @@
         const g = key.endsWith('W') ? "women's" : "men's";
         if (rec.teamId === sid || rec.team === name) {
           natCount += 1;
-          push(year, '🏆', natCount === 1
+          push(year, ':trophy-national:', natCount === 1
             ? `Won the program's first National Championship (${g}).`
             : `Won the ${g} National Championship — title #${natCount}.`);
         }
@@ -660,7 +799,7 @@
         confCount += 1;
         const conf = key.slice(0, key.lastIndexOf('-'));
         const g = key.endsWith('-W') ? "women's" : "men's";
-        push(year, '🏅', confCount === 1
+        push(year, ':trophy-conference:', confCount === 1
           ? `Won the program's first conference championship (${conf}, ${g}).`
           : `Won the ${conf} ${g} title — conference championship #${confCount}.`);
       });
@@ -671,7 +810,7 @@
       Object.keys(slate).forEach((key) => {
         if (slate[key] !== name) return;
         const g = key.endsWith('-W') ? "women's" : "men's";
-        push(year, '🗺', `Won the ${key.slice(0, key.lastIndexOf('-'))} ${g} regional championship.`);
+        push(year, ':trophy-regional:', `Won the ${key.slice(0, key.lastIndexOf('-'))} ${g} regional championship.`);
       });
     });
 

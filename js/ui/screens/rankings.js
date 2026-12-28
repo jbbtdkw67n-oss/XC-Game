@@ -13,7 +13,12 @@
   // combined across divisions — exactly one division is shown at a time.
   let activeDiv = null; // null | 'DI' | 'DII' | 'DIII'
 
-  function arrow(r) {
+  // Poll movement for the standings being viewed: a Region or Conference
+  // tab compares the team's place in THAT group with last week's place in
+  // it — never the national-poll change.
+  function arrow(r, scope) {
+    if (scope === 'region') return UI.rankMove(r.regionRank, r.prevRegionRank);
+    if (scope === 'conference') return UI.rankMove(r.confRank, r.prevConfRank);
     return UI.rankMove(r.rank, r.prevRank);
   }
 
@@ -30,7 +35,7 @@
     const champ = season && season.championships && season.championships[division];
     const sel = champ && champ.selection && champ.selection[gender];
     const name = (sid) => Utils.escapeHtml((game.getSchool(sid) || {}).name || '?');
-    const mineStyle = (sid) => (sid === game.playerSchoolId ? 'style="background:var(--accent-soft);"' : '');
+    const mineStyle = (sid) => (sid === UI.homeId(game) ? 'style="background:var(--accent-soft);"' : '');
     const g = gender === 'M' ? "Men's" : "Women's";
     const divLabel = window.XCD.data.divisionFor(division).label;
     const explainer = `<div class="kolas-explainer">
@@ -42,13 +47,13 @@
 
     if (sel) {
       const pts = (n) => `<span class="kolas-pts">${n}</span>`;
-      const myAuto = sel.auto.find((p) => p.schoolId === game.playerSchoolId);
-      const myAl = sel.atLarge.find((p) => p.schoolId === game.playerSchoolId);
-      const myOut = sel.firstOut.find((p) => p.schoolId === game.playerSchoolId);
+      const myAuto = sel.auto.find((p) => p.schoolId === UI.homeId(game));
+      const myAl = sel.atLarge.find((p) => p.schoolId === UI.homeId(game));
+      const myOut = sel.firstOut.find((p) => p.schoolId === UI.homeId(game));
       const status = myAuto ? '<span class="sel-status in">✅ You qualified automatically</span>'
         : myAl ? `<span class="sel-status in">🎟 At-large bid #${myAl.pick} — ${myAl.points} Kolas pts</span>`
         : myOut ? `<span class="sel-status bubble">😬 First team out — ${myOut.points} Kolas pts</span>`
-        : (game.getPlayerSchool().division || 'DI') === division ? '<span class="sel-status out">Not selected</span>' : '';
+        : ((UI.homeSchool(game) || {}).division || '') === division ? '<span class="sel-status out">Not selected</span>' : '';
       const byRegion = {};
       sel.auto.forEach((p) => { (byRegion[p.region || '—'] = byRegion[p.region || '—'] || []).push(p); });
       return `
@@ -103,10 +108,10 @@
     // Before the field is set: the At-Large Watch.
     const board = Races.kolasBoard(game, gender, division, 50);
     if (!board.rows.length) return '<div style="color:var(--text-dim);">No poll yet — the At-Large Watch starts once teams have raced.</div>' + explainer;
-    const me = board.rows.find((r) => r.schoolId === game.playerSchoolId);
+    const me = board.rows.find((r) => r.schoolId === UI.homeId(game));
     let resume = '';
-    if ((game.getPlayerSchool().division || 'DI') === division) {
-      const k = Races.kolasPoints(game, gender, game.playerSchoolId, board.field);
+    if (UI.homeSchool(game) && (UI.homeSchool(game).division || 'DI') === division) {
+      const k = Races.kolasPoints(game, gender, UI.homeId(game), board.field);
       const wins = k.vs.filter((x) => x.w).sort((a, b) => b.w - a.w);
       const losses = k.vs.filter((x) => x.l).sort((a, b) => b.l - a.l);
       resume = `<div class="kolas-resume">
@@ -123,20 +128,47 @@
       <div style="color:var(--text-dim); font-size:12.5px; margin:6px 0 10px;">Projected field = the current poll's top ${board.size}. Kolas points = wins this season over those teams. Final bids are decided after regionals.</div>
       ${resume}
       <div class="table-wrap"><table class="data">
-        <thead><tr><th class="col-rank">Poll</th><th class="col-grow">Team</th><th class="num" title="Wins over projected-field teams">Kolas</th><th class="num">L</th><th></th></tr></thead>
+        <thead><tr><th class="col-rank">Poll</th><th class="col-grow">Team</th><th class="num" title="Wins over projected-field teams">Kolas</th><th class="num">L</th><th class="hide-mobile"></th></tr></thead>
         <tbody>${board.rows.map((r) => `<tr class="clickable" data-school="${r.schoolId}" ${mineStyle(r.schoolId)}>
-          <td>#${r.rank}</td><td><strong>${name(r.schoolId)}</strong></td>
+          <td>#${r.rank}</td><td><strong>${name(r.schoolId)}</strong>${r.inField ? ' <span class="sel-in-tag mobile-only">IN</span>' : ''}</td>
           <td class="num"><span class="kolas-pts">${r.points}</span></td><td class="num">${r.losses}</td>
-          <td>${r.inField ? '<span class="sel-in-tag">IN</span>' : ''}</td></tr>`).join('')}</tbody>
+          <td class="hide-mobile">${r.inField ? '<span class="sel-in-tag">IN</span>' : ''}</td></tr>`).join('')}</tbody>
       </table></div>
       ${explainer}`;
+  }
+
+  // Where the player's program stands, above every tab: each squad's place
+  // in the division poll, then both squads in the conference and the region.
+  function standingTiles(game, school, playerDiv) {
+    const short = { DI: 'D1', DII: 'D2', DIII: 'D3' }[playerDiv] || playerDiv;
+    const row = { M: UI.pollRow(game, school.id, 'M'), W: UI.pollRow(game, school.id, 'W') };
+    const poll = (g) => {
+      const r = row[g];
+      const label = g === 'M' ? "Men's Poll" : "Women's Poll";
+      return `<div class="stat-tile clickable" data-rank-goto="national:${g}">
+        <div class="label">${label}</div>
+        <div class="value">${r ? `#${r.rank} ${UI.rankMove(r.rank, r.prevRank)}` : 'NR'}</div>
+        <div class="sub">${r ? `of ${r.divisionSize} in ${short}` : 'polls publish after the first meets'}</div>
+      </div>`;
+    };
+    const pair = (label, key, goto, sub) => `<div class="stat-tile clickable" data-rank-goto="${goto}">
+        <div class="label">${label}</div>
+        <div class="value">${['M', 'W'].map((g) => `<span class="tile-pair">${g} ${row[g] && row[g][key] ? `#${row[g][key]}` : '—'}</span>`).join('')}</div>
+        <div class="sub">${sub}</div>
+      </div>`;
+    return `
+      <div class="grid cols-4" style="margin-bottom:16px;">
+        ${poll('M')}${poll('W')}
+        ${pair(Utils.escapeHtml(school.conference), 'confRank', 'conference', 'conference standing')}
+        ${pair(`${Utils.escapeHtml(window.XCD.data.ncaaRegionFor(school))} Region`, 'regionRank', 'region', 'regional standing')}
+      </div>`;
   }
 
   function render(container) {
     const game = UI.state.game;
     const R = game.rankings;
-    const school = game.getPlayerSchool();
-    const playerDiv = school.division || 'DI';
+    const school = UI.homeSchool(game);
+    const playerDiv = (school && school.division) || 'DI';
     // The division currently being viewed (defaults to the player's).
     const viewDiv = activeDiv || playerDiv;
 
@@ -163,9 +195,18 @@
           </div>
         </div>
       </div>
+      ${school ? standingTiles(game, school, playerDiv) : ''}
       <div class="card" id="rank-body"></div>`;
 
     const body = container.querySelector('#rank-body');
+    container.querySelectorAll('[data-rank-goto]').forEach((tile) => {
+      tile.addEventListener('click', () => {
+        const [tab, gender] = tile.dataset.rankGoto.split(':');
+        activeTab = tab; activeDiv = null;
+        if (gender) activeGender = gender;
+        render(container);
+      });
+    });
 
     if (activeTab === 'selection') {
       body.innerHTML = selectionHtml(game, viewDiv, activeGender);
@@ -187,20 +228,20 @@
       body.innerHTML = list.length ? `
         ${preseason ? '<div style="color:var(--text-dim); font-size:12.5px; margin-bottom:10px;">📊 <strong>Preseason projections</strong> — favorites by returning ability, fitness, and expected development. Real rankings publish once racing begins.</div>' : ''}
         <div class="table-wrap"><table class="data">
-          <thead><tr><th class="col-rank">Rank</th><th class="col-grow">Runner</th><th class="hide-mobile">Class</th><th>School</th><th class="num">${preseason ? 'Projection' : 'Best Pace/km'}</th><th class="num hide-mobile">${preseason ? '' : 'Wins'}</th></tr></thead>
+          <thead><tr><th class="col-rank">Rank</th><th class="col-grow">Runner</th><th class="hide-mobile">Class</th><th class="hide-mobile">School</th><th class="num">${preseason ? 'Projection' : 'Best Pace/km'}</th><th class="num hide-mobile">${preseason ? '' : 'Wins'}</th></tr></thead>
           <tbody>
             ${list.map((r) => `
-              <tr class="clickable" data-ath="${r.athleteId}" ${r.schoolId === game.playerSchoolId ? 'style="background:var(--accent-soft);"' : ''}>
+              <tr class="clickable" data-ath="${r.athleteId}" ${r.schoolId === UI.homeId(game) ? 'style="background:var(--accent-soft);"' : ''}>
                 <td class="col-rank"><strong>#${r.rank}</strong></td>
-                <td class="col-grow">${UI.avatar(game.getAthlete(r.athleteId) || { name: r.name, gender: activeGender }, { size: 22 })} <strong>${r.generational ? '⭐ ' : ''}${Utils.escapeHtml(r.name)}</strong></td>
+                <td class="col-grow">${UI.avatar(game.getAthlete(r.athleteId) || { name: r.name, gender: activeGender }, { size: 22 })} <strong>${r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${Utils.escapeHtml(r.name)}</strong><div class="cell-sub mobile-only rk-ind-sub">${Utils.escapeHtml(r.school)} · ${Utils.escapeHtml(r.classYear || '')}</div></td>
                 <td class="hide-mobile">${r.classYear}</td>
-                <td class="clickable-school" data-school="${r.schoolId}" style="cursor:pointer;">${Utils.escapeHtml(r.school)}</td>
+                <td class="clickable-school hide-mobile" data-school="${r.schoolId}" style="cursor:pointer;">${Utils.escapeHtml(r.school)}</td>
                 <td class="num">${preseason ? r.proj : window.XCD.engine.Races.formatTime(r.pace)}</td>
                 <td class="num hide-mobile">${preseason ? '' : r.wins}</td>
               </tr>`).join('')}
           </tbody>
         </table></div>`
-        : '<div style="color:var(--text-dim);">No race results yet this season — rankings publish after the first meets.</div>';
+        : '<div class="note-card">No race results yet this season. Rankings publish after the first meets.</div>';
     } else {
       const divLabel = window.XCD.data.divisionFor(viewDiv).label;
       // Every poll is scoped to the SELECTED division (never combined).
@@ -210,7 +251,7 @@
       // they only make sense within the player's division, so when the user is
       // browsing another division those tabs fall back to that division's
       // national poll (rankings pools are never mixed across divisions).
-      const relative = viewDiv === playerDiv;
+      const relative = !!school && viewDiv === playerDiv;
       if (activeTab === 'region' && relative) {
         const myRegion = window.XCD.data.ncaaRegionFor(school);
         rows = rows.filter((r) => (r.ncaaRegion || r.region) === myRegion);
@@ -219,26 +260,36 @@
         rows = rows.filter((r) => r.conference === school.conference);
         heading = `${school.conference} Standings`;
       } else {
-        rows = rows.slice(0, 25); // national polls show the Top 25
+        // National polls show the Top 25, and the player's own program below
+        // it when it sits outside.
+        const mine = viewDiv === playerDiv ? rows.find((r) => r.schoolId === UI.homeId(game)) : null;
+        rows = rows.slice(0, 25);
+        if (mine && mine.rank > 25) rows.push(mine);
         if (!relative && (activeTab === 'region' || activeTab === 'conference')) {
           heading = `${divLabel} National Poll`;
         }
       }
+      // Region/Conference standings rank (and show movement) within that
+      // group; the fallback national poll uses the division poll's own.
+      const tabRelative = relative && (activeTab === 'region' || activeTab === 'conference');
       body.innerHTML = `
         <h2>${heading} — Week ${R.computedWeek}</h2>
         <div class="table-wrap"><table class="data">
           <thead><tr><th class="col-rank">Rank</th><th class="col-grow">Team</th><th class="hide-mobile">Conference</th><th class="hide-mobile">Region</th><th class="num">Score</th></tr></thead>
           <tbody>
             ${rows.map((r, i) => `
-              <tr class="clickable" data-school="${r.schoolId}" ${r.schoolId === game.playerSchoolId ? 'style="background:var(--accent-soft);"' : ''}>
-                <td class="col-rank"><strong>#${activeTab === 'national' ? r.rank : i + 1}</strong>${arrow(r)}${activeTab !== 'national' ? ` <span style="color:var(--text-faint); font-size:11px;">div #${r.rank}</span>` : ''}</td>
-                <td class="col-grow"><strong>${Utils.escapeHtml(r.name)}</strong>${UI.isMobile() ? `<div style="font-size:11px; color:var(--text-faint); font-weight:400;">${Utils.escapeHtml(r.conference)}</div>` : ''}</td>
+              <tr class="clickable" data-school="${r.schoolId}" ${r.schoolId === UI.homeId(game) ? 'style="background:var(--accent-soft);"' : ''}>
+                <td class="col-rank"><strong>#${tabRelative ? i + 1 : r.rank}</strong>${arrow(r, tabRelative ? activeTab : 'national')}${activeTab !== 'national' ? ` <span style="color:var(--text-faint); font-size:11px;">div #${r.rank}</span>` : ''}</td>
+                <td class="col-grow"><span class="school-cell">${UI.kitSwatch(game.getSchool(r.schoolId) || { name: r.name }, 18)}<span><strong>${Utils.escapeHtml(r.name)}</strong>${r.schoolId === UI.homeId(game) ? ' <span style="color:var(--accent);">★</span>' : ''}${UI.isMobile() ? `<div style="font-size:11px; color:var(--text-faint); font-weight:400;">${Utils.escapeHtml(r.conference)}</div>` : ''}</span></span></td>
                 <td class="hide-mobile">${Utils.escapeHtml(r.conference)}</td>
                 <td class="hide-mobile">${Utils.escapeHtml(r.ncaaRegion || r.region)}</td>
                 <td class="num">${r.score}</td>
               </tr>`).join('')}
           </tbody>
-        </table></div>`;
+        </table></div>
+        <div class="foot-note">${tabRelative
+          ? 'Ranked within this group, with each team\'s division poll rank beside it. Movement is against last week\'s standing in the same group.'
+          : 'The Top 25 of the division poll, built from results and head-to-head finishes this season. Your program is always shown.'} Click a team for its program profile.</div>`;
     }
 
     // Universal profile navigation (Update 4, Part 4): every row opens a profile.
@@ -269,5 +320,14 @@
   // Deep link from the Inbox (e.g. Selection Day → the Selection tab).
   function openTab(tab) { activeTab = tab; activeDiv = null; }
 
-  UI.screens.rankings = { render, openTab, selectionHtml };
+  // Back to the screen's load-in defaults (tabs, sub-tabs, toggles, filters).
+  // Called by the shell whenever the player navigates INTO this screen, so
+  // leaving a tab and coming back always lands on its default view.
+  function reset() {
+    activeTab = 'national';
+    activeGender = 'M';
+    activeDiv = null;
+  }
+
+  UI.screens.rankings = { render, reset, openTab, selectionHtml };
 })();

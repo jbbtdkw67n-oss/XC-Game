@@ -45,8 +45,42 @@
 
   // Squad Form card (Update 25, Stage 3): Base, Sharpening vs its ceiling,
   // Staleness, the season's one peak, and a form-by-week chart.
+  /*
+   * Training approaches (high-mileage rework): there is no single right way
+   * to train. Three roads all reach a fast November — this card lays them
+   * out, with the rules of thumb that hold for every one of them, and how
+   * many of the squad can carry real volume.
+   */
+  function approachesGuideHtml(game, gender) {
+    const T = TE();
+    const women = gender === 'W';
+    const roster = game.getRoster(game.playerSchoolId, gender).filter((a) => !a.injury);
+    const bigAt = women ? 85 : 100;
+    const durable = roster.filter((a) => T.safeMileage(a) >= bigAt).length;
+    const low = women ? '~45-50' : '~55';
+    const normal = women ? '~60' : '~75';
+    const road = (icon, title, body) => `<div style="padding:8px 0; border-top:1px solid var(--border);"><strong>${icon} ${title}</strong><div style="color:var(--text-dim); margin-top:2px;">${body}</div></div>`;
+    return `
+      <details class="card approaches-guide" id="approaches-guide" style="margin-bottom:16px; font-size:13px;">
+        <summary style="cursor:pointer; font-weight:700;">🧭 Training approaches — no single right way to train</summary>
+        <div style="margin-top:8px; color:var(--text-dim);">There is no one right way to train. Pick the road that fits your runners — or mix them runner by runner with individual mileage.</div>
+        ${road('🏗️', 'Aerobic base — high volume', `Build each runner up over a few weeks toward their durable limit (🎯 Ideal Mileage). The biggest development there is — in season, at the taper, and next summer. The cost: legs race a little flat until the taper, and only durable runners can carry it. <strong>${durable} of your ${roster.length} healthy runners</strong> can handle ${bigAt}+ mi/wk right now.`)}
+        ${road('⚡', 'Speed on fresh legs — low volume', `Run ${low} mi/wk with intervals, speed, and race simulations every week. The sharpest squad all regular season — wins, poll points, invitations — with a low injury risk, which makes it a good home for fragile talent. The price: with no base under it, the same work goes <strong>stale</strong> by championship season, so November is harder and the engine grows slowest. Down weeks and recovery weeks slow the staleness.`)}
+        ${road('⚖️', 'The balanced middle', `Program-normal volume (${normal} mi/wk) with plans that fit each phase: solid all season, never the extreme of either.`)}
+        <div style="padding:8px 0 0; border-top:1px solid var(--border);"><strong>Rules of thumb for every approach</strong>
+          <ul style="margin:4px 0 0; padding-left:18px; color:var(--text-dim);">
+            <li><strong>Base early, sharpen late:</strong> volume and long runs in summer and September; race-specific work (intervals, speed, simulations) in October. The phase banner above shows what fits this week.</li>
+            <li><strong>Taper once:</strong> about a 30% cut with a quality session the week before your target race (the Championship taper preset). It is worth more on race day than any training block.</li>
+            <li><strong>Ramp, don't jump:</strong> raise miles about 20% a week at most — the body adapts to what it has carried, not what you ask of it.</li>
+            <li><strong>Respect the red numbers:</strong> miles past a runner's durable limit break bodies down. Down weeks clear the fatigue when it piles up.</li>
+          </ul>
+        </div>
+      </details>`;
+  }
+
   function squadFormHtml(game, school, gender) {
-    const f = TE().squadForm(game, school, gender);
+    const T = TE();
+    const f = T.squadForm(game, school, gender);
     if (!f) return '';
     const CAL = D.CALENDAR;
     const wk = game.week;
@@ -69,7 +103,8 @@
     else verdict = 'Building — threshold work raises the ceiling, intervals sharpen into it.';
     // The absorption bank (user request): when there's real work waiting and
     // the squad is tired, a Down Week cashes it in without touching the peak.
-    if (f.absorb >= 2 && f.fatigue >= 50 && wk <= CAL.NATIONAL_WEEK) verdict += ` ${f.absorb.toFixed(1)} training points are waiting to be absorbed — a 🛌 Down Week sheds fatigue and lands about half of them, without spending your peak.`;
+    const absorbWks = f.absorbWeeks || 0;
+    if (absorbWks >= 2 && f.fatigue >= 45 && wk <= CAL.NATIONAL_WEEK) verdict += ` About ${absorbWks.toFixed(1)} weeks of training are waiting to be absorbed — a 🛌 Down Week sheds fatigue and lands about half of it, without spending your peak.`;
 
     // Form-by-week chart (this season).
     const log = (school.formLog && school.formLog.year === game.year && school.formLog[gender]) || [];
@@ -79,7 +114,7 @@
     const line = (key) => log.map((r, i) => `${i ? 'L' : 'M'}${x(r.w).toFixed(1)},${y(r[key]).toFixed(1)}`).join(' ');
     const marks = [[CAL.CONFERENCE_WEEK, 'C'], [CAL.REGIONAL_WEEK, 'R'], [CAL.NATIONAL_WEEK, 'N']]
       .map(([w, l]) => `<line x1="${x(w)}" x2="${x(w)}" y1="6" y2="${H - 6}" class="form-mark"/><text x="${x(w)}" y="${H}" class="form-mark-t">${l}</text>`).join('');
-    const peaks = log.filter((r) => r.peak >= 4).map((r) => `<text x="${x(r.w)}" y="${y(r.form) - 4}" class="form-peak">⚡</text>`).join('');
+    const peaks = log.filter((r) => r.peak >= 4).map((r) => `<use href="#gi-bolt" x="${x(r.w) - 5}" y="${y(r.form) - 14}" width="10" height="10" class="form-peak"/>`).join('');
     const chart = log.length >= 2 ? `
       <svg viewBox="0 0 ${W} ${H}" class="form-chart" role="img" aria-label="Squad form by week">
         ${marks}
@@ -98,7 +133,8 @@
             <div class="form-row"><span class="k" title="Built by volume, threshold, and long runs. Slow to build, slow to fade. Sets the sharpening ceiling.">Base</span>${UI.meter(f.base)}<strong>${Math.round(f.base)}</strong></div>
             <div class="form-row"><span class="k" title="Race readiness from intervals, speed, race sims, and racing. Fast to build, fast to fade. Capped by Base.">Sharpening</span>${sharpBar}<strong>${Math.round(f.sharp)}<small> / ${Math.round(f.ceiling)}</small></strong></div>
             <div class="form-row"><span class="k" title="Sharp work held too long goes flat. Easy and recovery weeks clear it.">Staleness</span>${UI.meter(f.stale * 2.5, f.stale >= 20 ? 'red' : f.stale >= 9 ? 'yellow' : 'green')}<strong>${staleWord}</strong></div>
-            <div class="form-row"><span class="k" title="Training waiting to be absorbed: above ~45 fatigue part of each week's gains is banked, and it lands as fatigue comes down — a little in a normal week, half in a recovery or Down Week. Left too long, it fades.">Absorbing</span>${UI.meter(Math.min(100, f.absorb * 25), f.absorb >= 2 ? 'yellow' : 'green')}<strong>${f.absorb.toFixed(1)}<small> pts</small></strong></div>
+            <div class="form-row form-absorb"><span class="k" title="Training waiting to be absorbed, in weeks of this squad's own gains (full bar ≈ ${T.ABSORB.FULL_WEEKS} weeks). Above ~${T.ABSORB.FROM} fatigue part of each week's gains is banked — more the deeper the fatigue — and it lands as fatigue comes down: a little in a normal week, half in a recovery or Down Week. Left too long, it fades.">Absorbing</span>${UI.meter(Math.min(100, absorbWks / T.ABSORB.FULL_WEEKS * 100), absorbWks >= T.ABSORB.FULL_WEEKS ? 'yellow' : 'green')}<strong title="${f.absorb.toFixed(2)} pts per runner banked${f.banked > 0 ? ` · +${f.banked.toFixed(2)} this week` : ''}${f.landed > 0 ? ` · ${f.landed.toFixed(2)} landed this week` : ''}">${absorbWks.toFixed(1)}<small> wk</small></strong></div>
+            <div class="form-absorb-note">${f.banked > 0 ? `+${f.banked.toFixed(2)} pts banked last week` : f.fatigue < T.ABSORB.FROM ? `Banks once fatigue passes ${T.ABSORB.FROM} (now ${Math.round(f.fatigue)})` : 'Nothing banked last week'}${f.landed > 0 ? ` · ${f.landed.toFixed(2)} landed` : ''}</div>
             <div class="form-taper">${taper}</div>
             <div class="form-verdict">${verdict}</div>
           </div>
@@ -125,7 +161,7 @@
       <div class="card" style="border-left:3px solid var(--accent);">
         <h3>📋 Head Coach Controls Training</h3>
         <p style="color:var(--text-dim);">You are the <strong>recruiting coordinator</strong> at ${Utils.escapeHtml(school.name)}. Weekly training, workouts, mileage, race scheduling, and race strategy are set by head coach
-        <strong>${head ? Utils.escapeHtml(head.fullName) : 'the staff'}</strong>${philo.label ? ` (${philo.icon || ''} ${Utils.escapeHtml(philo.label)} philosophy)` : ''}.
+        <strong>${head ? Utils.escapeHtml(head.fullName) : 'the staff'}</strong>${philo.label ? ` (<span data-keep-emoji>${philo.icon || ''}</span> ${Utils.escapeHtml(philo.label)} philosophy)` : ''}.
         Your job is to build the best recruiting classes in the country — do that well and you'll earn head-coaching offers of your own.</p>
         ${philo.label ? UI.philosophyTradeoffs(philo, { compact: true }) : ''}
       </div>
@@ -240,6 +276,8 @@
         <div id="mileage-hint" style="font-size:12.5px; color:var(--text-dim);"></div>
       </div>
 
+      ${approachesGuideHtml(game, activeGender)}
+
       ${UI.sectionLabel('Athletes')}
       <div class="card" style="margin-bottom:16px;">
         <h2>Squad Monitor</h2>
@@ -262,10 +300,10 @@
             <div class="m-card">
               <div class="m-head clickable" data-ath="${a.id}">
                 ${UI.avatar(a, { size: 40 })}
-                <div class="m-title">${Utils.escapeHtml(a.fullName)}${a.isWalkOn ? ' <span style="color:var(--text-faint); font-size:10px;">WO</span>' : ''}${a.generational ? ' ⭐' : ''}
+                <div class="m-title">${Utils.escapeHtml(a.fullName)}${a.isWalkOn ? ' <span style="color:var(--text-faint); font-size:10px;">WO</span>' : ''}${a.generational ? ' <span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span>' : ''}
                   <div class="m-sub">${a.classYear} • Ready ${ready} • ${status}</div>
                 </div>
-                <div class="m-badge">${UI.ratingBadge(a.currentOverall)}
+                <div class="m-badge">${UI.ovrRing(a.currentOverall, "")}
                   <div class="m-sub" style="color:${(a.seasonDev || 0) > 0 ? 'var(--success)' : 'var(--text-faint)'};">${(a.seasonDev || 0) > 0 ? '+' + a.seasonDev : 'Δ —'}</div>
                 </div>
               </div>
@@ -304,7 +342,7 @@
               const overVolume = miles > safe;
               return `
               <tr>
-                <td class="clickable col-grow" data-ath="${a.id}" style="cursor:pointer;">${UI.avatar(a, { size: 22 })} <strong>${Utils.escapeHtml(a.fullName)}</strong>${a.isWalkOn ? ' <span style="color:var(--text-faint); font-size:10px;">WO</span>' : ''}${a.generational ? ' <span title="Generational Recruit">⭐</span>' : ''}</td>
+                <td class="clickable col-grow" data-ath="${a.id}" style="cursor:pointer;">${UI.avatar(a, { size: 22 })} <strong>${Utils.escapeHtml(a.fullName)}</strong>${a.isWalkOn ? ' <span style="color:var(--text-faint); font-size:10px;">WO</span>' : ''}${a.generational ? ' <span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span>' : ''}</td>
                 <td>${a.classYear}</td>
                 <td class="num">${UI.ratingBadge(a.currentOverall)}</td>
                 <td class="num" style="color:${(a.seasonDev || 0) > 0 ? 'var(--success)' : 'var(--text-faint)'};">${(a.seasonDev || 0) > 0 ? '+' + a.seasonDev : a.seasonDev || '—'}</td>
@@ -359,7 +397,14 @@
     const preview = () => {
       const meta = TE().planMetaFor(game.training[activeGender]);
       const miles = game.training.mileage[activeGender];
-      const mMeta = TE().mileageMeta(miles);
+      // Volume effects are per runner now (adaptation, durable limit): show
+      // the squad average at each runner's own miles.
+      const healthy = roster.filter((a) => !a.injury);
+      const metas = (healthy.length ? healthy : [null]).map((a) => a
+        ? TE().mileageMeta(game.training.mileageOverrides[a.id] ?? miles, a.chronicMileage, a)
+        : TE().mileageMeta(miles));
+      const avgOf = (k) => Utils.average(metas.map((m) => m[k]));
+      const mMeta = { fitnessMult: avgOf('fitnessMult'), injuryMult: avgOf('injuryMult'), devMult: avgOf('devMult') };
       const toneColor = { good: 'var(--success)', warn: 'var(--warning)', bad: 'var(--danger)' }[meta.quality.tone];
       const devAttrs = Object.entries(meta.attrWeights)
         .filter(([k]) => ATTR_LABELS[k])
@@ -418,7 +463,7 @@
         else if (realTaper && sf && sf.peakUsed) msg = `📉 Taper miles: ${miles} mi vs ~${avgChronic} mi — your peak is already spent this season, so this only sheds fatigue (and Base fades).`;
         else if (taper && planMeta.qualityDays < 1) msg = `🛌 Recovery week: ${miles} mi with no quality session — fatigue sheds and your peak is saved for later.`;
         else if (taper) msg = `📉 Lighter week: ${miles} mi vs ~${avgChronic} mi recent load — fatigue sheds. (A real taper is about a 30% cut — the Championship taper preset.)`;
-        else if (miles >= heavyAt) msg = `🔥 Heavy volume: maximum aerobic development, but fatigue and injury risk climb — only ${women ? 'exceptionally durable women survive weeks this big (the ceiling sits below the men\'s)' : `durable athletes survive ${miles} miles`}.`;
+        else if (miles >= heavyAt) msg = `🔥 Heavy volume: the biggest development there is — now, at the taper, and next summer — for runners durable enough to carry it and built up to it over a few weeks. Legs race a little flat until the taper; anyone past their durable limit breaks down${women ? ' (women\'s ceiling sits below the men\'s)' : ''}.`;
         else if (miles >= strongAt) msg = `Strong aerobic block: real Stamina/Threshold gains at a manageable cost.`;
         else if (miles <= lowAt) msg = `⚡ Low volume: fresh and sharp with better speed work — but endurance and long-term fitness will stagnate.`;
         else msg = `Moderate volume: balanced development and recovery.`;
@@ -465,13 +510,10 @@
       const prog = game.training.mileage[activeGender];
       let touched = 0;
       roster.forEach((a) => {
-        const isFrosh = a.classYear === 'Freshman';
-        if (p.filter === 'freshmen' && !isFrosh) return;
         let v;
-        if (p.absolute !== undefined) v = p.absolute;
-        else if (p.scale !== undefined) v = Math.round(prog * p.scale);
+        if (p.scale !== undefined) v = Math.round(prog * p.scale);
         else {
-          // Delta presets (+10 / −10, freshmen) nudge each runner from their
+          // Delta presets (+10 / −10) nudge each runner from their
           // CURRENT effective load, so quick ±10 taps stack and individual
           // overrides are adjusted rather than wiped.
           const current = game.training.mileageOverrides[a.id] !== undefined
@@ -585,5 +627,12 @@
     container.querySelector('#g-w').addEventListener('click', () => { activeGender = 'W'; render(container); });
   }
 
-  UI.screens.training = { render };
+  // Back to the screen's load-in defaults (tabs, sub-tabs, toggles, filters).
+  // Called by the shell whenever the player navigates INTO this screen, so
+  // leaving a tab and coming back always lands on its default view.
+  function reset() {
+    activeGender = 'M';
+  }
+
+  UI.screens.training = { render, reset };
 })();

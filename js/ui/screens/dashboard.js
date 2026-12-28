@@ -9,8 +9,9 @@
   /*
    * Annual program expectations (Update 5, Part 5; reworked by user
    * request): the athletic department's target finish for each squad, set
-   * fresh every preseason from last season's finish, the preseason poll,
-   * roster talent, and program prestige (Coaching.expectedFinish). The goals
+   * fresh every preseason, led by roster talent and the preseason poll, then
+   * last season's finish, with program prestige a minor factor
+   * (Coaching.expectedFinish). The goals
    * follow the target, so a breakthrough raises next year's bar and a
    * rebuild lowers it. Returns { text, detail }.
    */
@@ -36,8 +37,8 @@
     const r = (g, k) => (p[g][k] ? '#' + p[g][k] : '—');
     const last = p.M.lastRank || p.W.lastRank
       ? `last season's finish (${r('M', 'lastRank')} / ${r('W', 'lastRank')})`
-      : 'last season (no finish on record yet, so prestige stands in)';
-    const detail = `Set this preseason from ${last}, the preseason poll (${r('M', 'pollRank')} / ${r('W', 'pollRank')}), roster talent (${r('M', 'talentRank')} / ${r('W', 'talentRank')}) and program prestige (${school.prestige}). Men / women. Beat the target and the seat cools; fall well short and it heats.`;
+      : 'no finish on record yet, so talent and the poll carry its share';
+    const detail = `Set this preseason mostly from roster talent (${r('M', 'talentRank')} / ${r('W', 'talentRank')}) and the preseason poll (${r('M', 'pollRank')} / ${r('W', 'pollRank')}), then ${last}, with program prestige (${school.prestige}) a small factor. Men / women. Beat the target and the seat cools; fall well short and it heats.`;
 
     // Once the season is graded (final poll after Nationals): the verdict.
     // Before that: how the bar moved from last season's target.
@@ -262,8 +263,69 @@
     const seatColor = seat.key === 'hot' ? 'var(--danger)' : seat.key === 'warm' ? 'var(--warning)' : 'var(--success)';
     const isAsst = game.isAssistant();
 
+    // iPhone Home (approved mockup): the program at a glance, this week's
+    // race, and one-tap tiles to every screen you use weekly. Desktop keeps
+    // its header; both read the same game data.
+    const mobileHome = (() => {
+      if (!UI.isMobile()) return '';
+      const Inbox = window.XCD.engine.Inbox;
+      const unread = Inbox ? Inbox.unread(game).length : 0;
+      const f = game.weeklyFlow || {};
+      const pts = game.recruiting && typeof game.recruiting.pointsLeft === 'number' ? game.recruiting.pointsLeft : null;
+      let where = '';
+      let teams = '';
+      if (nextMeet) {
+        try {
+          const ci = window.XCD.engine.Scheduling.courseInfo(game, nextMeet);
+          where = nextMeet.type === 'national' ? [ci.venue || ci.course, ci.location].filter(Boolean).join(' · ') : [ci.hostName, ci.location].filter(Boolean).join(' · ');
+        } catch (e) { where = ''; }
+        if (nextMeet.schoolIds) teams = `${nextMeet.schoolIds.length} teams`;
+      }
+      const now = nextMeet && nextMeet.week === game.week;
+      const tile = (id, icon, label, badge) => `<button class="m-hub-tile" data-hub="${id}">${UI.lineIcon(icon, 21)}<span>${label}</span>${badge ? `<span class="m-hub-badge">${badge}</span>` : ''}</button>`;
+      return `
+      <div class="mobile-only m-home">
+        <section class="card m-id">
+          <span class="m-id-mark">${UI.kitSwatch(school, 32)}</span>
+          <div class="m-id-text">
+            <div class="m-id-name">${Utils.escapeHtml(school.name)}</div>
+            <div class="m-id-sub">${Utils.escapeHtml(school.conference)} · ${isAsst ? 'Asst.' : 'Coach'} ${Utils.escapeHtml(coach.fullName)} · Season ${game.career.seasons + 1}</div>
+          </div>
+          <div class="m-id-seat" title="${Utils.escapeHtml(isAsst ? 'Build top recruiting classes to earn head-coach offers.' : seat.desc)}">
+            <div class="m-id-k">${isAsst ? 'REP' : 'JOB'}</div>
+            <div class="m-id-v" style="color:${isAsst ? 'var(--text)' : seatColor};">${isAsst ? Math.round(coach.reputation || 0) : Utils.escapeHtml(seat.label)}</div>
+          </div>
+        </section>
+        ${nextMeet ? `
+        <section class="card m-raceweek${now ? ' now' : ''}">
+          <div class="m-rw-top">
+            <span class="m-rw-kicker">${now ? 'Race week' : 'Next race'} · Week ${nextMeet.week}</span>
+            <span class="m-rw-tag">${UI.meetSpeedTag(nextMeet)}${UI.weatherKnown(game, nextMeet) ? ` · ${nextMeet.conditions.tempF}°F` : ''}</span>
+          </div>
+          <div class="m-rw-name">${Utils.escapeHtml(nextMeet.name)}</div>
+          <div class="m-rw-sub">${[where, teams].filter(Boolean).map(Utils.escapeHtml).join(' · ')}</div>
+          <div class="m-rw-actions">
+            <button class="btn small" data-hub="roster">Top 7 lineup</button>
+            <button class="btn small" data-hub="schedule">Schedule</button>
+            ${now ? '<button class="btn small" data-hub="racecenter">Race Center</button>' : ''}
+          </div>
+        </section>` : ''}
+        <div class="m-hub">
+          ${tile('roster', 'users', 'Roster')}
+          ${tile('training', 'pulse', 'Training', !isAsst && !f.trainingConfirmed ? '!' : '')}
+          ${tile('recruiting', 'target', 'Recruiting', !f.recruitingDone && pts ? pts : '')}
+          ${tile('schedule', 'cal', 'Schedule')}
+          ${tile('rankings', 'bars', 'Rankings')}
+          ${tile('inbox', 'inbox', 'Inbox', unread ? (unread > 99 ? '99+' : unread) : '')}
+          ${tile('school', 'bldg', 'Program')}
+          ${tile('news', 'news', 'News')}
+        </div>
+      </div>`;
+    })();
+
     container.innerHTML = `
-      <div class="screen-header">
+      ${mobileHome}
+      <div class="screen-header${UI.isMobile() ? ' desktop-only' : ''}">
         ${UI.screenTitle('Dashboard', `${Utils.escapeHtml(school.name)} Cross Country · ${game.year} season`)}
         <div class="actions">
           <span class="phase-pill" style="padding:5px 14px;">
@@ -323,10 +385,10 @@
             const seatEmpty = !(game.getPlayerSchool().assistantId && game.getCoach(game.getPlayerSchool().assistantId));
             return row(staffDone, 'Settle the staff',
               seatEmpty
-                ? '<span style="color:var(--warning);">your assistant left — hire a replacement from the pool (Manage Staff on My Program)</span>'
-                : 'keep your assistant or make your one offseason hire (Manage Staff on My Program)',
+                ? '<span style="color:var(--warning);">your assistant left: hire a replacement from the staff market (My Program → Staff)</span>'
+                : 'keep your assistant or make your one offseason hire from the staff market (My Program → Staff)',
               seatEmpty
-                ? '<button class="btn small" id="w1-staff-go">Go to My Program</button>'
+                ? '<button class="btn small" id="w1-staff-go">Open Staff Market</button>'
                 : '<button class="btn small primary" id="w1-staff">Keep Current Staff</button>');
           })()}
           ${row(t.setupConfirmed, 'Confirm season setup',
@@ -413,9 +475,9 @@
           <h2 style="margin:0 0 4px;">📣 Assistant Coach Vacancy</h2>
           <div style="color:var(--text-dim); font-size:13px; line-height:1.5;">
             ${line} Losing a coordinator matters — recruiting pull, development, and chemistry all
-            change until you hire a replacement. Build a new hire from the pool on My Program.
+            change until you hire a replacement from the staff market: applicants, free agents, and coaches on other staffs.
           </div>
-          <button class="btn small primary" id="btn-go-hire-asst" style="margin-top:10px;">Go to My Program →</button>
+          <button class="btn small primary" id="btn-go-hire-asst" style="margin-top:10px;">Open Staff Market →</button>
         </div>`;
       })()}
       ${UI.followersCard ? UI.followersCard(game) : ''}
@@ -445,7 +507,7 @@
               <td class="num hide-mobile">$${o.budget ? (o.budget / 1000).toFixed(0) + 'k' : '—'}</td>
               <td class="num hide-mobile">${o.facilities ?? '—'}</td>
               <td class="num hide-mobile">${o.bestRank ? '#' + o.bestRank : '—'}</td>
-              <td class="num hide-mobile">${o.natTitles || 0}🏆</td>
+              <td class="num hide-mobile">${o.natTitles || 0}:trophy-national:</td>
               <td class="num">${direct
                 ? '<span style="color:var(--success); font-weight:700;" title="They came to you — the job is yours to take">Offer</span>'
                 : `<span style="color:${iColor}; font-weight:700;" title="The school's interest in you — your chance of landing the job if you apply. They may go another direction.">${interest}%</span>`}</td>
@@ -460,11 +522,29 @@
               ? `Your recruiting has earned you head-coaching offers. Accept one to run your own program — you'll take full control of training, scheduling, and race strategy — stay an assistant, or wait (offers hold until Week ${game.jobOffers.expiresWeek}).`
               : `Every open chair in the country, all divisions. <strong>Interest</strong> is each school's interest in you — the chance they hire you if you apply. Fail the roll and they go another direction (final for the cycle). The market moves weekly and closes after Week ${game.jobOffers.expiresWeek}.`}
           </div>
-          <div class="table-wrap" style="max-height:340px; overflow-y:auto;"><table class="data">
+          ${UI.isMobile() ? `<div class="m-jobs">${game.jobOffers.offers.map((o) => {
+            const direct = promo || o.assistantRole;
+            const interest = o.interest ?? o.repFit ?? 50;
+            const iColor = interest >= 60 ? 'var(--success)' : interest >= 30 ? 'var(--warning)' : 'var(--danger)';
+            const kindCls = o.kind === 'Dream job' || o.kind === 'Jump to DI' || o.kind === 'Elite assistant post' ? 'r-elite' : o.kind === 'Step up' || o.kind === 'Bigger assistant job' ? 'r-great' : o.kind === 'Lateral move' ? 'r-avg' : 'r-poor';
+            const action = o.rejected
+              ? '<span class="m-job-gone">Went another way</span>'
+              : direct
+                ? `<button class="btn small primary" data-accept="${o.schoolId}">Accept</button>`
+                : `<button class="btn small primary" data-apply="${o.schoolId}" data-interest="${interest}">Apply</button>`;
+            return `<div class="m-job${o.rejected ? ' gone' : ''}">
+              <div class="m-job-main"><b>${Utils.escapeHtml(o.schoolName)}</b>
+                <span><span class="rating ${kindCls}" style="font-size:10px;">${o.kind}</span> ${o.division} · ${Utils.escapeHtml(o.conference || '')} · Prestige ${o.prestige}</span></div>
+              <div class="m-job-odds" style="color:${direct ? 'var(--success)' : iColor};">${direct ? 'Offer' : `${interest}%`}<small>${direct ? 'yours' : 'interest'}</small></div>
+              ${action}
+            </div>`;
+          }).join('')}</div>` : ''}
+          <div class="table-wrap desktop-only" style="max-height:340px; overflow-y:auto;"><table class="data">
             <thead><tr><th class="col-grow">School</th><th>Div</th><th class="hide-mobile">Conf</th><th class="num">Prestige</th><th class="num hide-mobile">Budget</th><th class="num hide-mobile">Facilities</th><th class="num hide-mobile">Recent</th><th class="num hide-mobile">Titles</th><th class="num">Interest</th><th></th></tr></thead>
             <tbody>${rows}</tbody>
           </table></div>
-          <div style="margin-top:10px; display:flex; gap:8px;">
+          <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn small primary" id="btn-open-jobs" title="Compare every open chair with your program, with filters">Open the Job Board</button>
             <button class="btn small danger" id="btn-decline-offers">Stay Loyal (${promo ? 'Decline All' : 'Close the Market'})</button>
             <button class="btn small" id="btn-wait-offers">Wait — Decide Later</button>
           </div>
@@ -536,6 +616,7 @@
           </div>`).join('') || '<div style="color:var(--text-dim);">No news yet.</div>'}
       </div>`;
 
+    container.querySelectorAll('[data-hub]').forEach((b) => b.addEventListener('click', () => UI.navigate(b.dataset.hub)));
     if (UI.wireInboxCard) UI.wireInboxCard(container, game);
     container.querySelectorAll('[data-ath]').forEach((tr) => {
       tr.addEventListener('click', () => UI.showPlayerCard(game.getAthlete(tr.dataset.ath), game));
@@ -553,7 +634,7 @@
     if (reportBtn) reportBtn.addEventListener('click', () => { markReviewed(); showOffseasonReport(game); render(container); });
 
     const hireAsstBtn = container.querySelector('#btn-go-hire-asst');
-    if (hireAsstBtn) hireAsstBtn.addEventListener('click', () => UI.navigate('school'));
+    if (hireAsstBtn) hireAsstBtn.addEventListener('click', () => UI.navigate('school', 'staff'));
     const followersBtn = container.querySelector('[data-open-followers]');
     if (followersBtn) followersBtn.addEventListener('click', () => UI.showFollowersPopup(game));
 
@@ -579,7 +660,7 @@
       UI.toast('Staff settled for the season.', 'success');
       render(container);
     });
-    w1('#w1-staff-go', () => UI.navigate('school'));
+    w1('#w1-staff-go', () => UI.navigate('school', 'staff'));
     w1('#w1-confirm', () => {
       game.week1.setupConfirmed = true;
       UI.toast('Season setup confirmed — Week 2 is unlocked. Good luck out there.', 'success');
@@ -650,6 +731,8 @@
       UI.toast('You recommit to the program.', 'success');
       render(container);
     });
+    const jobsBtn = container.querySelector('#btn-open-jobs');
+    if (jobsBtn) jobsBtn.addEventListener('click', () => UI.showJobOffersPopup(game));
     const waitBtn = container.querySelector('#btn-wait-offers');
     if (waitBtn) waitBtn.addEventListener('click', () => {
       UI.toast(`Offers stay open until Week ${game.jobOffers.expiresWeek}. Take your time.`, 'info');

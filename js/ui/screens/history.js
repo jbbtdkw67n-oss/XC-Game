@@ -16,6 +16,8 @@
   const YEARS_PAGE = 8; // Champions/Awards show this many seasons at a time
   let champShown = YEARS_PAGE;
   let awardShown = YEARS_PAGE;
+  const CAREER_PAGE = 5; // My Career shows this many seasons at a time
+  let careerShown = CAREER_PAGE;
   let goatSub = 'athletes';   // GOAT Lists sub-page
   const goatFilters = { query: '', division: '', gender: '', status: '' }; // Update 12: GOAT list filters
   let boardSub = 'programs';  // Leaderboards sub-page
@@ -36,14 +38,17 @@
 
   function render(container) {
     const game = UI.state.game;
+    // Athlete Career: no coaching career yet, so My Career is a coach-only tab.
+    const athlete = !!(game.isAthlete && game.isAthlete());
+    if (athlete && activeTab === 'career') activeTab = 'goat';
 
     container.innerHTML = `
       <div class="screen-header">
         ${UI.screenTitle('History', 'Your career and the record of the sport')}
         <div class="actions">
           <div class="pill-tabs">
-            <button data-tab="career" class="${activeTab === 'career' ? 'active' : ''}">My Career</button>
-            <button data-tab="goat" class="${activeTab === 'goat' ? 'active' : ''}">🐐 GOAT Lists</button>
+            ${athlete ? '' : `<button data-tab="career" class="${activeTab === 'career' ? 'active' : ''}">My Career</button>`}
+            <button data-tab="goat" data-keep-emoji class="${activeTab === 'goat' ? 'active' : ''}">🐐 GOAT Lists</button>
             <button data-tab="boards" class="${activeTab === 'boards' ? 'active' : ''}">Leaderboards</button>
             <button data-tab="champions" class="${activeTab === 'champions' ? 'active' : ''}">Champions</button>
             <button data-tab="awards" class="${activeTab === 'awards' ? 'active' : ''}">Awards</button>
@@ -53,7 +58,7 @@
           </div>
         </div>
       </div>
-      <div id="hist-body"></div>`;
+      <div id="hist-body"${activeTab === 'goat' ? ' data-keep-emoji' : ''}></div>`;
 
     const body = container.querySelector('#hist-body');
     ({ career, goat, boards, champions, awards, records, legends, hof })[activeTab](game, body);
@@ -63,25 +68,52 @@
     });
   }
 
+  // Athlete Career (Phase 7): the coach started this dynasty as a runner.
+  function runningCareer(game) {
+    const g = game.athleteCareer && game.athleteCareer.graduation;
+    if (!g || !g.done || !g.runner) return '';
+    const r = g.runner;
+    const h = r.honors || {};
+    const cs = r.careerStats || {};
+    const honors = [h.natChamp ? `${h.natChamp}× NCAA champion` : '', h.allAmerican ? `${h.allAmerican}× All-American` : '',
+      h.confChamp ? `${h.confChamp}× conference champion` : '', h.allConference ? `${h.allConference}× All-Conference` : ''].filter(Boolean);
+    const first = r.stops && r.stops[0] ? r.stops[0].startYear : null;
+    return `${UI.sectionLabel('Running Career')}
+      <div class="card">
+        ${UI.listGroup([UI.listRow({
+          badge: UI.avatar({ gender: r.gender, appearance: r.appearance, firstName: r.first, lastName: r.last, id: r.athleteId }, { size: 40 }),
+          tone: h.natChamp ? 'gold' : h.allAmerican ? 'good' : 'accent',
+          title: `<span class="person-name">${Utils.escapeHtml(r.name)}</span>`,
+          tag: Utils.escapeHtml((r.stops || []).map((x) => x.school).join(' → ')),
+          sub: `${first ? `${first}–${g.startYear - 1} · ` : ''}peak ${r.peak || r.overall || '—'} OVR · ${cs.races || 0} races, ${cs.wins || 0} wins${honors.length ? ` · ${honors.join(', ')}` : ''}`,
+          meta: g.points ? `<div class="big" style="font-size:13px;">🏆 ${g.points}</div><div class="sub">points carried</div>` : '',
+          attrs: { runner: r.athleteId }
+        })], { scroll: false })}
+      </div>`;
+  }
+
   function career(game, el) {
     const c = game.career;
     const coach = game.getPlayerCoach();
-    const school = game.getPlayerSchool();
+    const school = UI.homeSchool(game);
     const summaries = game.history.seasonSummaries || {};
-    const years = Object.keys(summaries).sort((a, b) => b - a);
+    // A runner-turned-coach's résumé starts with the coaching (Phase 7).
+    const grad = game.athleteCareer && game.athleteCareer.graduation;
+    const years = Object.keys(summaries).filter((y) => !(grad && grad.done) || Number(y) >= grad.startYear).sort((a, b) => b - a);
 
     el.innerHTML = `
       <div class="grid cols-4" style="margin-bottom:16px;">
         <div class="stat-tile"><div class="label">Seasons</div><div class="value">${c.seasons}</div><div class="sub">at ${Utils.escapeHtml(school.name)}</div></div>
-        <div class="stat-tile"><div class="label">Conference Titles</div><div class="value">${c.conferenceTitles}</div></div>
+        <div class="stat-tile"><div class="label">Conference Titles</div><div class="value">${c.conferenceTitles}</div><div class="sub">${(c.stops || []).length} coaching stop${(c.stops || []).length === 1 ? '' : 's'}</div></div>
         <div class="stat-tile"><div class="label">National Titles</div><div class="value">${c.nationalTitles}</div><div class="sub">${c.podiums} podiums</div></div>
         <div class="stat-tile"><div class="label">Nationals Trips</div><div class="value">${c.nationalsAppearances}</div><div class="sub">best finish: ${c.bestFinish ? Utils.ordinal(c.bestFinish) : '—'}</div></div>
       </div>
+      ${runningCareer(game)}
       ${(game.history.playerCareers || []).length ? `
-        <div class="card" style="margin-bottom:16px; border-left:3px solid var(--gold, #d4a017);">
-          <h2>🏛 Dynasty Lineage — ${game.history.playerCareers.length + 1} coach${game.history.playerCareers.length ? 'es' : ''}</h2>
-          <div style="color:var(--text-dim); font-size:12.5px; margin-bottom:8px;">
-            Every coach who has led this dynasty. Retired careers are sealed in the record books forever.
+        ${UI.sectionLabel('Dynasty Lineage')}
+        <div class="card">
+          <div class="note-card" style="font-size:12.5px; margin-bottom:8px;">
+            ${game.history.playerCareers.length + 1} coaches have led this dynasty. Retired careers are sealed in the record books forever.
           </div>
           ${UI.listGroup([
             ...game.history.playerCareers.map((p, i) => UI.listRow({
@@ -99,36 +131,75 @@
           ], { scroll: false })}
         </div>` : ''}
       ${(c.stops || []).length ? `
-        <div class="card" style="margin-bottom:16px;">
-          <h2>Coaching Stops</h2>
-          ${UI.listGroup(c.stops.map((s, i) => UI.listRow({
-            badge: '🏫', tone: 'muted',
-            title: Utils.escapeHtml(s.school),
-            meta: `${s.startYear}${i < c.stops.length - 1 ? '–' + (c.stops[i + 1].startYear - 1) : '–present'}`
-          })), { scroll: false })}
+        ${UI.sectionLabel('Coaching Stops')}
+        <div class="card">
+          ${UI.listGroup(c.stops.map((s, i) => {
+            const end = i < c.stops.length - 1 ? c.stops[i + 1].startYear - 1 : null;
+            const span = end ? Math.max(1, end - s.startYear + 1) : Math.max(1, game.year - s.startYear + 1);
+            return UI.listRow({
+              badge: '🏫', tone: end ? 'muted' : 'accent', mine: !end,
+              title: Utils.escapeHtml(s.school),
+              tag: `${s.role === 'Assistant' ? 'Assistant coach' : 'Head coach'}${s.fired ? ' · after being let go' : ''}`,
+              sub: `${span} season${span === 1 ? '' : 's'}`,
+              meta: `<div class="big" style="font-size:14px;">${s.startYear}–${end || 'present'}</div>`,
+              clickable: false
+            });
+          }).reverse(), { scroll: false })}
         </div>` : ''}
       ${c.awards.length ? `
-        <div class="card" style="margin-bottom:16px;">
-          <h2>Personal Honors</h2>
+        ${UI.sectionLabel('Personal Honors')}
+        <div class="card">
           ${UI.listGroup(c.awards.map((a) => UI.listRow({
-            badge: '🏅', tone: 'gold', title: Utils.escapeHtml(a)
+            badge: '🏅', tone: 'gold', title: Utils.escapeHtml(a), clickable: false
           })), { scroll: false })}
         </div>` : ''}
-      <div class="card">
-        <h2>Season-by-Season</h2>
-        ${years.length ? years.map((year) => {
-          const rows = summaries[year];
-          const champ = (game.history.nationalChampions || {})[year];
-          return `
-            <h3 style="margin-top:12px;">${year} ${champ ? `— Natl champs: ${Utils.escapeHtml(champ.M?.team || '?')} (M), ${Utils.escapeHtml(champ.W?.team || '?')} (W)` : ''}</h3>
-            ${rows.length ? `<div class="table-wrap"><table class="data">
-              <thead><tr><th class="col-rank">Wk</th><th class="col-grow">Meet</th><th></th><th class="num">Place</th><th class="num">Field</th></tr></thead>
-              <tbody>${rows.map((r) => `
-                <tr><td>${r.week}</td><td>${Utils.escapeHtml(r.meet)}</td><td>${r.gender}</td>
-                <td class="num">${Utils.ordinal(r.place)}</td><td class="num">${r.teams}</td></tr>`).join('')}
-              </tbody></table></div>` : '<div style="color:var(--text-dim);">No completed meets.</div>'}`;
-        }).join('') : '<div style="color:var(--text-dim);">Complete a season and your résumé builds here.</div>'}
-      </div>`;
+      ${UI.sectionLabel('Season-by-Season')}
+      ${years.length ? years.slice(0, careerShown).map((year) => {
+        // One row per meet: the men's and women's finish side by side, in
+        // the order the season was run.
+        const meets = [];
+        (summaries[year] || []).forEach((r) => {
+          let m = meets.find((x) => x.week === r.week && x.meet === r.meet);
+          if (!m) { m = { week: r.week, meet: r.meet, teams: r.teams }; meets.push(m); }
+          m[r.gender] = r.place;
+          m.teams = Math.max(m.teams || 0, r.teams || 0);
+        });
+        meets.sort((x, y) => x.week - y.week);
+        const champ = (game.history.nationalChampions || {})[year];
+        const best = (m) => Math.min(m.M || 999, m.W || 999);
+        const wins = meets.reduce((n, m) => n + (m.M === 1 ? 1 : 0) + (m.W === 1 ? 1 : 0), 0);
+        const place = (g, p) => p ? `<span class="career-place${p === 1 ? ' win' : p <= 3 ? ' pod' : ''}">${g} ${Utils.ordinal(p)}</span>` : '';
+        return `
+          <div class="card career-season">
+            <div class="kit-head">
+              <div>
+                <h3 style="margin:0;">${year} Season</h3>
+                <div class="kit-sub">${meets.length} meet${meets.length === 1 ? '' : 's'}${wins ? ` · ${wins} team win${wins === 1 ? '' : 's'}` : ''}${champ ? ` · national champions: ${Utils.escapeHtml(champ.M?.team || '?')} (M), ${Utils.escapeHtml(champ.W?.team || '?')} (W)` : ''}</div>
+              </div>
+            </div>
+            ${meets.length ? UI.listGroup(meets.map((m) => UI.listRow({
+              badge: `<span style="font-size:11.5px; font-weight:800;">W${m.week}</span>`,
+              tone: best(m) === 1 ? 'gold' : best(m) <= 3 ? 'good' : 'muted',
+              title: Utils.escapeHtml(m.meet),
+              sub: `${m.teams} team${m.teams === 1 ? '' : 's'}`,
+              meta: `${place('M', m.M)}${place('W', m.W)}`,
+              clickable: false
+            })), { scroll: false }) : '<div class="note-card" style="margin-top:8px;">No completed meets.</div>'}
+          </div>`;
+      }).join('') + (years.length > careerShown
+        ? `<div style="text-align:center; margin-top:12px;"><button class="btn" id="career-more">Show more (${years.length - careerShown} earlier season${years.length - careerShown === 1 ? '' : 's'})</button></div>` : '')
+      : '<div class="card note-card">Complete a season and your résumé builds here.</div>'}`;
+
+    const more = el.querySelector('#career-more');
+    if (more) more.addEventListener('click', () => { careerShown += CAREER_PAGE; career(game, el); });
+
+    // Your own running career opens the runner's alumni profile.
+    el.querySelectorAll('[data-runner]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const rec = (game.history.alumni || []).find((x) => x.athleteId === row.dataset.runner);
+        if (rec) UI.showLegendCard(rec, game);
+      });
+    });
 
     // A retired predecessor's full historical profile, forever.
     el.querySelectorAll('[data-lineage]').forEach((row) => {
@@ -251,8 +322,8 @@
         </div>
         ${rows.length ? UI.listGroup(rows.map((r, i) => UI.listRow({
           badge: i + 1, tone: rankTone(i),
-          mine: r.schoolId === game.playerSchoolId,
-          title: UI.personName(game, 'ath', r.athleteId, r.name, { link: false, prefix: r.generational ? '⭐ ' : '', extra: { gender: r.gender, schoolId: r.schoolId } }),
+          mine: r.schoolId === UI.homeId(game),
+          title: UI.personName(game, 'ath', r.athleteId, r.name, { link: false, prefix: r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '', extra: { gender: r.gender, schoolId: r.schoolId } }),
           tag: r.years === 'active' ? '● active' : Utils.escapeHtml(r.years || ''),
           sub: `${r.gender} • ${Utils.escapeHtml(r.school)} • ${honorBits([['NC', r.natTitles], ['AoY', r.aoyAwards], ['AA', r.allAmerican], ['Conf', r.confChamps], ['wins', r.wins]])}`,
           meta: `<span class="big">${r.score}</span><div class="small">legacy</div>`,
@@ -333,7 +404,7 @@
       list.innerHTML = filtered.length ? UI.listGroup(filtered.slice(0, 40).map((c, i) => UI.listRow({
         badge: UI.avatar(c, { size: 40, outfit: 'polo' }), tone: (c.careerRecord.nationalTitles > 0 ? 'gold' : 'muted'), mine: c.isPlayer,
         title: `<span class="person-name">${Utils.escapeHtml(c.name)}</span>${c.isPlayer ? ' (You)' : ''}`,
-        sub: `${Utils.escapeHtml(c.reputationLabel || '')} • ${c.reason === 'retired' ? `retired ${c.year}, age ${c.age}` : `left the profession ${c.year}`}<br>${(c.stints || []).map((s) => `${Utils.escapeHtml(s.school)} '${String(s.startYear).slice(2)}–'${String(s.endYear).slice(2)}`).join(' → ')}`,
+        sub: `${Utils.escapeHtml(c.reputationLabel || '')} • ${c.reason === 'retired' ? `retired ${c.year}, age ${c.age}` : c.reason === 'pro' ? `left for the pros ${c.year}` : `left the profession ${c.year}`}<br>${(c.stints || []).map((s) => `${Utils.escapeHtml(s.school)} '${String(s.startYear).slice(2)}–'${String(s.endYear).slice(2)}`).join(' → ')}`,
         meta: `<span class="small">${c.careerRecord.seasons || 0} seasons<br>${c.careerRecord.nationalTitles} natl · ${c.careerRecord.conferenceTitles} conf · ${c.careerRecord.allAmericans || 0} AAs</span>`,
         attrs: { reg: i }
       })), { scroll: false }) : '<div style="color:var(--text-dim); font-size:13px;">No matches.</div>';
@@ -355,7 +426,7 @@
           Programs rise and fall throughout history.
         </div>
         ${rows.length ? UI.listGroup(rows.map((r, i) => UI.listRow({
-          badge: i + 1, tone: rankTone(i), mine: r.schoolId === game.playerSchoolId,
+          badge: i + 1, tone: rankTone(i), mine: r.schoolId === UI.homeId(game),
           title: Utils.escapeHtml(r.name),
           tag: `${DIV_LABELS[r.division] || r.division}`,
           sub: `${Utils.escapeHtml(r.conference)} • ${honorBits([['NC', r.natTitles], ['RU', r.natRunnerUp], ['Conf', r.confTitles], ['Top25', r.top25], ['apps', r.natApps]])}`,
@@ -382,7 +453,7 @@
           not just legendary programs.
         </div>
         ${rows.length ? UI.listGroup(rows.map((r, i) => UI.listRow({
-          badge: i + 1, tone: rankTone(i), mine: r.schoolId === game.playerSchoolId,
+          badge: i + 1, tone: rankTone(i), mine: r.schoolId === UI.homeId(game),
           title: `${r.year} ${Utils.escapeHtml(r.school)}`,
           tag: `${r.gender} • ${DIV_LABELS[r.division] || r.division}`,
           sub: `<span class="clickable" data-team-coach="${i}">${r.coachName ? UI.personName(game, 'coach', r.coachId, r.coachName, { link: false, size: 18 }) : '—'}</span> • OVR ${r.teamOverall} · Perf ${r.teamPerformance}${r.margin != null ? ` · margin ${r.margin}` : ''}`,
@@ -499,7 +570,7 @@
       allRows = GOAT.athletes(game);
       config = {
         columns: [
-          { key: 'name', label: 'Athlete', render: (r) => `${UI.personName(game, 'ath', r.athleteId, r.name, { link: false, prefix: r.generational ? '⭐ ' : '', extra: { gender: r.gender, schoolId: r.schoolId } })} <span style="color:var(--text-faint); font-size:11px;">${r.years === 'active' ? '●' : Utils.escapeHtml(r.years || '')}</span>` },
+          { key: 'name', label: 'Athlete', render: (r) => `${UI.personName(game, 'ath', r.athleteId, r.name, { link: false, prefix: r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '', extra: { gender: r.gender, schoolId: r.schoolId } })} <span style="color:var(--text-faint); font-size:11px;">${r.years === 'active' ? '●' : Utils.escapeHtml(r.years || '')}</span>` },
           { key: 'gender', label: '' },
           { key: 'school', label: 'School' },
           { key: 'natTitles', label: 'NC', numeric: true },
@@ -611,7 +682,7 @@
             <div class="honor-col">
               <div class="mini-label">${g === 'M' ? 'Men' : 'Women'}</div>
               <div class="honor-row">
-                ${UI.honorTeam(game, '🏆 Team Champion', rec.team, rec.teamId, coachLine(teamCoach, rec.coachId))}
+                ${UI.honorTeam(game, ':trophy-national: Team Champion', rec.team, rec.teamId, coachLine(teamCoach, rec.coachId))}
                 ${UI.honorAthlete(game, '🥇 Individual Champion', { athleteId: rec.individualId, name: rec.individual, school: rec.individualSchool, schoolId: rec.individualSchoolId }, g,
                   `${Utils.escapeHtml(rec.individualSchool || '')}${timeTxt}`)}
               </div>
@@ -638,7 +709,7 @@
             const champName = m ? m.school : r[`${rg}-${g}`];
             if (!champName || (!m && (schoolDiv[champName] || 'DI') !== champDiv)) return '<span style="color:var(--text-faint);">—</span>';
             const coach = coachFor(champName, year, m && m.coach, m && m.schoolId);
-            return `<strong>${Utils.escapeHtml(champName)}</strong>${coach ? `<div class="cell-sub">${coachLine(coach, m && m.coachId)}</div>` : ''}`;
+            return `:trophy-regional: <strong>${Utils.escapeHtml(champName)}</strong>${coach ? `<div class="cell-sub">${coachLine(coach, m && m.coachId)}</div>` : ''}`;
           };
           const indivCell = (rg, g) => {
             const rec = ri[`${rg}-${g}`];
@@ -666,7 +737,7 @@
             if (!champName) return '<span style="color:var(--text-faint);">—</span>';
             const m = cm[`${name}-${g}`];
             const coach = coachFor(champName, year, m && m.coach, m && m.schoolId);
-            return `<strong>${Utils.escapeHtml(champName)}</strong>${coach ? `<div class="cell-sub">${coachLine(coach, m && m.coachId)}</div>` : ''}`;
+            return `:trophy-conference: <strong>${Utils.escapeHtml(champName)}</strong>${coach ? `<div class="cell-sub">${coachLine(coach, m && m.coachId)}</div>` : ''}`;
           };
           const indivCell = (name, g) => {
             const rec = ci[`${name}-${g}`];
@@ -915,7 +986,7 @@
       const filtered = alumni.filter((a) => !q || a.name.toLowerCase().includes(q) || (a.school || '').toLowerCase().includes(q));
       list.innerHTML = filtered.length ? UI.listGroup(filtered.slice(0, 50).map((a, i) => UI.listRow({
         badge: UI.avatar(a, { size: 40, outfit: 'jersey' }), tone: a.generational ? 'gold' : 'muted',
-        title: `<span class="person-name">${a.generational ? '⭐ ' : ''}${Utils.escapeHtml(a.name)}</span>`,
+        title: `<span class="person-name">${a.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${Utils.escapeHtml(a.name)}</span>`,
         sub: `${a.gender} • ${Utils.escapeHtml(a.school)} '${String(a.gradYear).slice(2)}`,
         meta: `<span class="small">${a.badges.filter((b) => b.key !== 'generational').map((b) => `<span title="${b.label}: ${b.years.join(', ')}">${b.icon} ${b.years.join(' ')}</span>`).join(' ') || 'career winner'}</span>`,
         attrs: { alum: i }
@@ -944,7 +1015,7 @@
     }
     const table = UI.renderSortableTable(tableEl, {
       columns: [
-        { key: 'name', label: 'Legend', render: (r) => UI.personName(game, 'ath', r.athleteId, r.name, { link: false, person: r, size: 24, prefix: r.generational ? '⭐ ' : '' }) },
+        { key: 'name', label: 'Legend', render: (r) => UI.personName(game, 'ath', r.athleteId, r.name, { link: false, person: r, size: 24, prefix: r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : '' }) },
         { key: 'gender', label: '' },
         { key: 'school', label: 'School' },
         { key: 'wins', label: 'Wins', numeric: true, sortValue: (r) => r.stats.wins, render: (r) => r.stats.wins },
@@ -961,5 +1032,23 @@
     el.querySelector('#hof-search').addEventListener('input', (e) => table.setQuery(e.target.value));
   }
 
-  UI.screens.history = { render };
+  // Back to the screen's load-in defaults (tabs, sub-tabs, toggles, filters).
+  // Called by the shell whenever the player navigates INTO this screen, so
+  // leaving a tab and coming back always lands on its default view.
+  function reset() {
+    activeTab = 'career';
+    careerShown = CAREER_PAGE;
+    champDiv = 'DI';
+    champYear = '';
+    awardDiv = 'DI';
+    awardYear = '';
+    champShown = YEARS_PAGE;
+    awardShown = YEARS_PAGE;
+    goatSub = 'athletes';
+    boardSub = 'programs';
+    Object.assign(goatFilters, { query: '', division: '', gender: '', status: '' });
+    Object.assign(boardFilters, { query: '', division: '', conference: '' });
+  }
+
+  UI.screens.history = { render, reset };
 })();
