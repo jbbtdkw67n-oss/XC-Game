@@ -138,10 +138,32 @@
       UI.navigate('dashboard');
       return null;
     }
+    if (UI.state.simming) return null; // one sim at a time
     const startYear = game.year;
     const startWeek = game.week;
     const mark = Events().mark(game);
-    const result = Sim().advanceUntil(game, target, { stopOn: o.stopOn });
+    // The sim pauses after every week: a progress card covers the screen
+    // (so nothing changes mid-sim) with a Stop button that ends the run
+    // cleanly at the end of the current week.
+    const info = Sim().describeTarget(game, target);
+    const total = Math.max(1, (info && info.weeks) || 1);
+    let stop = false;
+    let card = null;
+    let result;
+    UI.state.simming = true;
+    try {
+      result = await Sim().advanceUntilAsync(game, target, {
+        stopOn: o.stopOn,
+        shouldStop: () => stop,
+        onWeek: (done) => {
+          if (!card) card = progressCard(game, target, () => { stop = true; });
+          card.update(done, total, game);
+        }
+      });
+    } finally {
+      UI.state.simming = false;
+      if (card) card.remove();
+    }
     let raced = false;
     if (o.runRace && result.reason === 'target' && Sim().playerRacesThisWeek(game)) {
       const wk = game.week;
@@ -174,6 +196,40 @@
     return result;
   };
 
+  // The card shown while a sim runs: where it's going, a bar, the current
+  // date, and Stop. It sits above everything, so taps can't reach the
+  // screen underneath until the sim ends.
+  function progressCard(game, target, onStop) {
+    const t = Sim().TARGETS[target] || { label: `Week ${target}` };
+    const el = document.createElement('div');
+    el.id = 'sim-progress';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML = `
+      <div class="sim-progress-card">
+        <div class="sim-progress-title">Simulating to ${Utils.escapeHtml(t.label)}…</div>
+        <div class="sim-progress-bar"><span style="width:0%"></span></div>
+        <div class="sim-progress-sub"></div>
+        <button class="btn" id="sim-progress-stop">Stop</button>
+      </div>`;
+    document.body.appendChild(el);
+    const bar = el.querySelector('.sim-progress-bar span');
+    const sub = el.querySelector('.sim-progress-sub');
+    const btn = el.querySelector('#sim-progress-stop');
+    btn.addEventListener('click', () => {
+      onStop();
+      btn.disabled = true;
+      btn.textContent = 'Stopping…';
+    });
+    return {
+      update(done, total, g) {
+        bar.style.width = `${Math.min(100, Math.round(done / total * 100))}%`;
+        sub.textContent = `${Utils.formatDate(g.week, g.year)} · week ${Math.min(done, total)} of ${total}`;
+      },
+      remove() { el.remove(); }
+    };
+  }
+
   function reasonHtml(game, target, result) {
     const t = Sim().TARGETS[target] || { label: `Week ${target}` };
     if (result.reason === 'target') {
@@ -186,6 +242,9 @@
     }
     if (result.reason === 'event') {
       return { tone: 'warn', icon: '✋', title: 'Stopped early — something needs you', body: `The sim paused before ${t.label}. Handle it, then sim again.` };
+    }
+    if (result.reason === 'stopped') {
+      return { tone: 'muted', icon: '⏹', title: 'You stopped the sim', body: `Stopped at ${Utils.formatDate(game.week, game.year)}. Sim again whenever you're ready.` };
     }
     if (result.reason === 'athleteDecision' && result.hold) {
       return { tone: 'warn', icon: '✋', title: result.hold.title, body: result.hold.body };

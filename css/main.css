@@ -3363,3 +3363,19 @@ html[data-theme="light"] .ach-tile.unlocked .ach-name { color: #8a6100; }
 
 /* "Show more" under a paged list (UI.renderSortableTable pageSize) */
 .table-more { display: flex; align-items: center; gap: 10px; padding: 10px 2px 2px; color: var(--text-faint); font-size: 12px; }
+
+/* ---------- Sim progress (the sim pauses after every week) ---------- */
+#sim-progress {
+  position: fixed; inset: 0; z-index: 990; display: flex; align-items: center; justify-content: center;
+  background: rgba(6, 8, 12, 0.55); padding: 16px;
+}
+html[data-theme="light"] #sim-progress { background: rgba(30, 41, 59, 0.38); }
+.sim-progress-card {
+  width: 320px; max-width: 100%; background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: 14px; box-shadow: var(--shadow-pop); padding: 16px; text-align: center; zoom: var(--ui-zoom, 1);
+}
+.sim-progress-title { font-weight: 800; font-size: 15px; margin-bottom: 12px; }
+.sim-progress-bar { height: 8px; border-radius: 4px; background: var(--bg-inset); overflow: hidden; }
+.sim-progress-bar span { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.12s linear; }
+.sim-progress-sub { color: var(--text-dim); font-size: 12.5px; margin: 8px 0 12px; font-variant-numeric: tabular-nums; }
+.sim-progress-card .btn { min-width: 120px; }
