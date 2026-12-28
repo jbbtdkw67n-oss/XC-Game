@@ -207,7 +207,7 @@ async function run() {
   // ---- 7) Athlete Career ----
   const ath = await page.evaluate(() => {
     const X = window.XCD, AC = X.engine.AthleteCareer, A = X.engine.Achievements;
-    const spec = AC.defaultSpec(); spec.stars = 2; spec.sandbox = true;
+    const spec = AC.defaultSpec(); spec.stars = 1; spec.sandbox = true;
     const g = X.engine.GameState.newGame({ athleteSpec: spec, seed: 12 });
     X.ui.state.game = g;
     const nav = X.ui.navItemsFor(g).some((n) => n.id === 'achievements');
@@ -223,14 +223,13 @@ async function run() {
       { year: 2005, type: 'natChampIndiv', division: 'DI' },
       { year: 2005, type: 'natChampTeam', division: 'DI' }
     ]);
-    r.isWalkOn = true;
     const got = A.check(g);
     const coachGot = Object.keys(A.unlocked(g)).filter((id) => id.startsWith('c_'));
     return { nav, none, got, coachGot };
   });
   ok(ath.nav, 'the athlete menu must list Achievements');
   ok(!ath.none.length, 'a brand-new runner has nothing unlocked: ' + ath.none.join(','));
-  ['a_aa_three', 'a_four_aa', 'a_ncaa', 'a_repeat', 'a_double', 'a_wire', 'a_team', 'a_nxn', 'a_walkon', 'a_underdog'].forEach((id) =>
+  ['a_aa_three', 'a_four_aa', 'a_ncaa', 'a_repeat', 'a_double', 'a_wire', 'a_team', 'a_nxn', 'a_one_star', 'a_underdog'].forEach((id) =>
     ok(ath.got.includes(id), `${id} must unlock from the runner's record: ` + ath.got.join(',')));
   ok(!ath.coachGot.length, 'a runner earns no coach achievements: ' + ath.coachGot.join(','));
 
@@ -254,6 +253,18 @@ async function run() {
     return { cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length, fits: tile.getBoundingClientRect().right <= window.innerWidth + 1 };
   });
   ok(phone.cols === 1 && phone.fits, 'on a phone the tiles stack in one column and fit: ' + JSON.stringify(phone));
+  // Phones swap emoji for line icons and drop the ones they have none for;
+  // achievement icons must survive that on both tabs.
+  const blank = [];
+  for (const tab of ['athlete', 'coach']) {
+    await page.click(`[data-ach-tab="${tab}"]`);
+    await page.waitForTimeout(100);
+    blank.push(...await page.evaluate(() => [...document.querySelectorAll('.ach-tile')]
+      .filter((t) => { const ic = t.querySelector('.ach-icon'); return !ic || !(ic.querySelector('svg, img') || ic.textContent.trim()); })
+      .map((t) => t.textContent.trim().slice(0, 30))));
+  }
+  const mobile = await page.evaluate(() => !!(window.XCD.ui.isMobile && window.XCD.ui.isMobile()));
+  ok(mobile && !blank.length, 'every achievement keeps its icon on a phone: ' + JSON.stringify({ mobile, blank }));
 
   ok(!errors.length, 'no page errors: ' + errors.slice(0, 3).join(' | '));
   await browser.close();

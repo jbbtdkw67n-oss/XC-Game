@@ -58,7 +58,7 @@ history, quietly.
 - 🧵 Wire to Wire: win NXN, then the NCAA title
 - 🤝 Banner Raiser: score for an NCAA team champion
 - 🏅 Double Gold: the individual and team titles in the same race
-- 🚶 Nobody Recruited Me: walk on and become an All-American
+- 🚶 Nobody Recruited Me: start as a one-star recruit and become an All-American
 - 🎓 Scholar-Athlete: Academic All-American with a 3.70 college GPA
 - ⚡ Fastest Ever: a national record in a college race
 - 📱 Household Name: 500,000 followers
