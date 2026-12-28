@@ -158,6 +158,68 @@ async function run() {
       ok(nats.got.includes(id), `${id} must unlock from the nationals results: ` + nats.got.join(',')));
   } else ok(false, 'the player squad must reach nationals results to test nationals unlocks');
 
+  // ---- 4b) Perfect Season, and the coach-ledger goals the sections above
+  //          don't reach ----
+  const more = await page.evaluate(() => {
+    const X = window.XCD, g = X.ui.state.game, A = X.engine.Achievements, H = g.history;
+    // Perfect Season: every meet the men ran is a win, nationals included —
+    // but not while one invitational is a loss.
+    const run = Object.values(g.season.meets).filter((m) => m.results && m.results.M &&
+      m.results.M.teamScores.some((t) => t.schoolId === g.playerSchoolId));
+    const setPlace = (m, place) => {
+      const ts = m.results.M.teamScores;
+      const mine = ts.find((t) => t.schoolId === g.playerSchoolId);
+      ts.forEach((t) => { if (t !== mine && t.place === place) t.place = mine.place; });
+      mine.place = place;
+    };
+    run.forEach((m) => setPlace(m, 1));
+    const loser = run.find((m) => m.type !== 'national');
+    if (loser) setPlace(loser, 2);
+    const perfectEarly = A.check(g).includes('c_perfect');
+    if (loser) setPlace(loser, 1);
+    const perfect = A.check(g).includes('c_perfect');
+    // The Long Climb: the first job was in DIII (a DI title is on the books).
+    const c = g.getPlayerCoach();
+    const climbEarly = A.check(g).includes('c_climb');
+    c.stints[0].division = 'DIII';
+    const climb = A.check(g).includes('c_climb');
+    // Redemption Arc: fired in 1991, titles after it.
+    g.career.pendingFiring = { fromId: g.playerSchoolId, year: 1991 };
+    const redemption = A.check(g).includes('c_redemption');
+    g.career.pendingFiring = null;
+    // Coach of the Decade and All-America Factory: counted, then earned.
+    c.careerRecord.natCOY = 2; c.careerRecord.allAmericans = 99;
+    const early = A.check(g);
+    const coyP = A.progress(g, A.BY_ID.c_coy), aaP = A.progress(g, A.BY_ID.c_aa100);
+    c.careerRecord.natCOY = 3; c.careerRecord.allAmericans = 100;
+    const counted = A.check(g);
+    // Signing Day Kings: the division's #1 class.
+    // (Only classes signed while you held the job count, so this season's.)
+    const realClass = H.recruitingClasses[g.year];
+    H.recruitingClasses[1995] = [{ rank: 1, divisionRank: 1, division: 'DI', schoolId: g.playerSchoolId }];
+    H.recruitingClasses[g.year] = [{ rank: 4, divisionRank: 2, division: 'DI', schoolId: g.playerSchoolId }];
+    const class2 = A.check(g).includes('c_class1');
+    H.recruitingClasses[g.year] = [{ rank: 1, divisionRank: 1, division: 'DI', schoolId: g.playerSchoolId }];
+    const class1 = A.check(g).includes('c_class1');
+    if (realClass) H.recruitingClasses[g.year] = realClass; else delete H.recruitingClasses[g.year];
+    delete H.recruitingClasses[1995];
+    // Full Circle: a coach who graduated from your Athlete Career in 1991
+    // and won titles after.
+    g.athleteCareer = { phase: 'coach', graduation: { done: true, y: 1991, runner: { accolades: [] } }, stops: [] };
+    const circle = A.check(g).includes('a_full_circle');
+    g.athleteCareer = null;
+    return { raced: run.length, perfectEarly, perfect, climbEarly, climb, redemption,
+      earlyCoy: early.includes('c_coy'), earlyAA: early.includes('c_aa100'), coyP, aaP,
+      coy: counted.includes('c_coy'), aa: counted.includes('c_aa100'), class2, class1, circle };
+  });
+  ok(more.raced >= 5 && !more.perfectEarly && more.perfect, 'Perfect Season: one loss keeps it locked; winning every meet unlocks it: ' + JSON.stringify(more));
+  ok(!more.climbEarly && more.climb, 'The Long Climb needs the first job to be in Division III: ' + JSON.stringify(more));
+  ok(more.redemption, 'Redemption Arc unlocks with a title after a firing');
+  ok(!more.earlyCoy && !more.earlyAA && more.coyP.have === 2 && more.aaP.have === 99 && more.coy && more.aa,
+    'Coach of the Decade and All-America Factory count up and unlock at 3 and 100: ' + JSON.stringify(more));
+  ok(!more.class2 && more.class1, "Signing Day Kings needs the division's #1 class (not #2), signed at your school");
+  ok(more.circle, 'Full Circle unlocks for a graduated runner who wins a title as a coach');
+
   // ---- 5) Save round trip; an older save catches up quietly ----
   const trip = await page.evaluate(() => {
     const X = window.XCD;
@@ -196,7 +258,7 @@ async function run() {
   }));
   ok(ui1.title === 'Achievements', 'page title: ' + ui1.title);
   ok(ui1.tiles === 22 && ui1.activeTab === 'coach', 'a coach opens on the Coach tab with 22 tiles: ' + JSON.stringify(ui1));
-  ok(ui1.unlocked >= 8 && ui1.firstUnlocked && ui1.meters >= 3, 'unlocked tiles first, counted goals show meters: ' + JSON.stringify(ui1));
+  ok(ui1.unlocked >= 8 && ui1.firstUnlocked && ui1.meters >= 1, 'unlocked tiles first, counted goals show meters: ' + JSON.stringify(ui1));
   await page.click('[data-ach-tab="athlete"]');
   const ui2 = await page.evaluate(() => ({
     tiles: document.querySelectorAll('.ach-tile').length,
@@ -224,13 +286,28 @@ async function run() {
       { year: 2005, type: 'natChampTeam', division: 'DI' }
     ]);
     const got = A.check(g);
+    // State title and national record (from the runner's milestones), fame,
+    // and Scholar-Athlete (Academic All-American plus a 3.70 GPA).
+    const ac = g.athleteCareer;
+    ac.milestones = (ac.milestones || []).concat([{ key: 'hs:state:2026', title: 'STATE CHAMPION' }, { key: 'nr:8k:2005', title: 'NATIONAL RECORD' }]);
+    ac.social = Object.assign(ac.social || {}, { followers: 499999, peakFollowers: 499999 });
+    r.accolades.push({ year: 2005, type: 'academicAllAmerican', division: 'DI' });
+    ac.graduation = { done: false, runner: { gpa: 3.6, accolades: [] } };
+    const mid = A.check(g);
+    const fameP = A.progress(g, A.BY_ID.a_famous);
+    ac.social.peakFollowers = 500000;
+    g.achievements.track.gpa = null; ac.graduation.runner.gpa = 3.7;
+    const got2 = A.check(g);
     const coachGot = Object.keys(A.unlocked(g)).filter((id) => id.startsWith('c_'));
-    return { nav, none, got, coachGot };
+    return { nav, none, got, mid, fameP, got2, coachGot };
   });
   ok(ath.nav, 'the athlete menu must list Achievements');
   ok(!ath.none.length, 'a brand-new runner has nothing unlocked: ' + ath.none.join(','));
   ['a_aa_three', 'a_four_aa', 'a_ncaa', 'a_repeat', 'a_double', 'a_wire', 'a_team', 'a_nxn', 'a_one_star', 'a_underdog'].forEach((id) =>
     ok(ath.got.includes(id), `${id} must unlock from the runner's record: ` + ath.got.join(',')));
+  ok(ath.mid.includes('a_state') && ath.mid.includes('a_record'), 'a state title and a national record unlock from milestones: ' + ath.mid.join(','));
+  ok(!ath.mid.includes('a_famous') && ath.fameP.have === 499999 && ath.got2.includes('a_famous'), 'Household Name unlocks at 500,000 followers, not 499,999');
+  ok(!ath.mid.includes('a_scholar') && ath.got2.includes('a_scholar'), 'Scholar-Athlete needs a 3.70 GPA (3.60 is not enough)');
   ok(!ath.coachGot.length, 'a runner earns no coach achievements: ' + ath.coachGot.join(','));
 
   await page.evaluate(() => { window.XCD.ui.navigate('achievements'); });
