@@ -41,6 +41,7 @@
  *   jobs:newOpening     (schoolId, name, division)         careers.js evolveJobMarket
  *   jobs:promotionOffer (schoolId, name)                   careers.js (assistant out-rates head coach)
  *   achievement:unlocked (id, name, mode)                  achievements.js
+ *   career:retiredToAthlete (retired, runner)             careers.js (a coach retires into an Athlete Career)
  */
 (function () {
   const Utils = window.XCD.core.Utils;

@@ -47,7 +47,7 @@ history, quietly.
 - 🧠 Coach of the Decade: national Coach of the Year three times
 - 🇺🇸 All-America Factory: 100 career All-Americans
 - ✍️ Signing Day Kings: your division's #1 recruiting class
-- 🚶 Diamond in the Rough: coach a walk-on to All-America
+- 💎 Diamond in the Rough: coach a one-star recruit to All-America
 - 🏛 Dynasty: 10 team national titles
 
 **Athlete Mode**
@@ -58,14 +58,27 @@ history, quietly.
 - 🧵 Wire to Wire: win NXN, then the NCAA title
 - 🤝 Banner Raiser: score for an NCAA team champion
 - 🏅 Double Gold: the individual and team titles in the same race
-- 🚶 Nobody Recruited Me: walk on and become an All-American
+- 🚶 Nobody Recruited Me: start as a one-star recruit and become an All-American
 - 🎓 Scholar-Athlete: Academic All-American with a 3.70 college GPA
 - ⚡ Fastest Ever: a national record in a college race
 - 📱 Household Name: 500,000 followers
 - 🐕 Two Stars, One Crown: a two-star (or lower) recruit wins the NCAA title
 - 🔄 Full Circle: graduate, become a coach, win a team national title
 
-### Speed pass
+### Retire into an Athlete Career
+Retiring no longer has to mean a new coach. In the offseason, **My Program →
+🏁 Retire** offers two paths:
+- **🧢 New coach**: the succession you know, with any program open.
+- **🏃 Start over as a runner**: create a high-school senior in the athlete
+  creator. Your coach finishes the year (My Program shows the coming
+  retirement, with *Keep Coaching* to call it off). When the new season
+  begins, the coaching career goes into the record books, your old program
+  hires a new head coach, and your runner's senior fall starts in the same
+  world, with every program, rival and record still there. Use ⏩ Sim → Next
+  Season to get there right away.
+Coaching achievements stay earned; the runner's athlete achievements count
+only what that runner does.
+
 Measured on a cloud machine in Chromium, so use the before/after, not the
 absolute numbers.
 - **Release bundle.** `npm run build:www` now joins the game's 106 scripts

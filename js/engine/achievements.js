@@ -160,12 +160,10 @@
     const addAcc = (x) => { if (x && x.type) t.acc[`${x.year}|${x.type}|${x.division || ''}`] = 1; };
     if (a) {
       (a.accolades || []).forEach(addAcc);
-      if (a.isWalkOn) t.walkOn = true;
       if (a.nxn && a.nxn.champion) t.acc[`${a.nxn.champion}|nxnChampion|`] = 1;
     }
     const snap = ac.graduation && ac.graduation.runner;
     if (snap) (snap.accolades || []).forEach(addAcc);
-    if (ac.contract && ac.contract.scholarship && ac.contract.scholarship.type === 'walkon') t.walkOn = true;
     const so = ac.social;
     if (so) t.peakFollowers = Math.max(t.peakFollowers || 0, so.peakFollowers || 0, so.followers || 0);
     // College GPA while it can be read (a graduate's comes from the snapshot).
@@ -355,14 +353,16 @@
       }
     },
     {
-      id: 'c_walkon_aa', icon: '🚶', name: 'Diamond in the Rough',
-      desc: 'Coach a walk-on to All-America honors.',
+      id: 'c_one_star_aa', icon: '💎', name: 'Diamond in the Rough',
+      desc: 'Coach a one-star recruit to All-America honors.',
       seasonal: true,
+      // Star ratings stay on a runner after they enroll; runners who were
+      // never recruited (the starting rosters) carry none and don't count.
       test: (gs) => myNationals(gs).some(({ meet, res }) =>
         res.finishers.slice(0, aaCount(meet.division || 'DI')).some((f) => {
           if (f.schoolId !== gs.playerSchoolId) return false;
           const a = gs.world.athletes[f.athleteId];
-          return !!(a && a.isWalkOn);
+          return !!(a && a.starRating === 1);
         }))
     },
     {
@@ -426,9 +426,12 @@
       }
     },
     {
-      id: 'a_walkon', icon: '🚶', name: 'Nobody Recruited Me',
-      desc: 'Join a team as a walk-on and become an All-American.',
-      test: (gs) => !!state(gs).track.walkOn && accOf(gs, 'allAmerican').length > 0
+      id: 'a_one_star', icon: '🚶', name: 'Nobody Recruited Me',
+      desc: 'Start as a one-star recruit and become an All-American.',
+      test: (gs) => {
+        const spec = gs.athleteCareer && gs.athleteCareer.spec;
+        return !!(spec && !spec.generational && spec.stars === 1 && accOf(gs, 'allAmerican').length > 0);
+      }
     },
     {
       id: 'a_scholar', icon: '🎓', name: 'Scholar-Athlete',
