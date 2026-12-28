@@ -7,7 +7,8 @@
 //   - Coach unlocks from real ledgers: titles in each division, Triple
 //     Crown, Clean Sweep, Three-Peat, Dynasty progress; nationals-day ones
 //     (Magnificent Seven, One-Two Punch, Double Gold, Pack Attack,
-//     Cinderella, Diamond in the Rough); a generational signing
+//     Cinderella, Diamond in the Rough: a one-star All-American); a
+//     generational signing
 //   - An unlock writes news + an Inbox item and is toasted once
 //   - Athlete unlocks from the runner's accolades (AA in all three
 //     divisions, four-time AA, NCAA champion, Back-to-Back, Double Gold,
@@ -141,8 +142,8 @@ async function run() {
     if (!meet || !meet.results || !meet.results.M) return { skipped: true };
     const res = meet.results.M;
     const roster = g.getPlayerSchool().rosterM.slice(0, 7);
-    roster.forEach((id) => { const a = g.world.athletes[id]; if (a) a.isWalkOn = false; });
-    if (g.world.athletes[roster[3]]) g.world.athletes[roster[3]].isWalkOn = true;
+    roster.forEach((id) => { const a = g.world.athletes[id]; if (a) a.starRating = 3; });
+    if (g.world.athletes[roster[3]]) g.world.athletes[roster[3]].starRating = 1;
     // Our seven take the first seven places; we win with 15 points.
     const ours = roster.map((id, i) => ({ athleteId: id, schoolId: g.playerSchoolId, place: i + 1, name: 'R' + i }));
     res.finishers = ours.concat(res.finishers.filter((f) => f.schoolId !== g.playerSchoolId));
@@ -153,7 +154,7 @@ async function run() {
     return { got };
   });
   if (!nats.skipped) {
-    ['c_seven_aa', 'c_one_two', 'c_podium_sweep', 'c_double_gold', 'c_pack', 'c_cinderella', 'c_walkon_aa'].forEach((id) =>
+    ['c_seven_aa', 'c_one_two', 'c_podium_sweep', 'c_double_gold', 'c_pack', 'c_cinderella', 'c_one_star_aa'].forEach((id) =>
       ok(nats.got.includes(id), `${id} must unlock from the nationals results: ` + nats.got.join(',')));
   } else ok(false, 'the player squad must reach nationals results to test nationals unlocks');
 

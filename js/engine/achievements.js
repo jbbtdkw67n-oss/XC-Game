@@ -355,14 +355,16 @@
       }
     },
     {
-      id: 'c_walkon_aa', icon: '🚶', name: 'Diamond in the Rough',
-      desc: 'Coach a walk-on to All-America honors.',
+      id: 'c_one_star_aa', icon: '💎', name: 'Diamond in the Rough',
+      desc: 'Coach a one-star recruit to All-America honors.',
       seasonal: true,
+      // Star ratings stay on a runner after they enroll; runners who were
+      // never recruited (the starting rosters) carry none and don't count.
       test: (gs) => myNationals(gs).some(({ meet, res }) =>
         res.finishers.slice(0, aaCount(meet.division || 'DI')).some((f) => {
           if (f.schoolId !== gs.playerSchoolId) return false;
           const a = gs.world.athletes[f.athleteId];
-          return !!(a && a.isWalkOn);
+          return !!(a && a.starRating === 1);
         }))
     },
     {

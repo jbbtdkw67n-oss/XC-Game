@@ -47,7 +47,7 @@ history, quietly.
 - 🧠 Coach of the Decade: national Coach of the Year three times
 - 🇺🇸 All-America Factory: 100 career All-Americans
 - ✍️ Signing Day Kings: your division's #1 recruiting class
-- 🚶 Diamond in the Rough: coach a walk-on to All-America
+- 💎 Diamond in the Rough: coach a one-star recruit to All-America
 - 🏛 Dynasty: 10 team national titles
 
 **Athlete Mode**
