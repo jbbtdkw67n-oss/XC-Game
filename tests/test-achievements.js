@@ -87,7 +87,13 @@ async function run() {
       H.nationalChampions[y][key] = { team: 'X', teamId: g.playerSchoolId, division: div, coachId: me };
     };
     add(1990, 'DIII-M', 'DIII');
+    // An unlock must not touch the id stream (counter + Math.random) that
+    // later runners' ids, and so their personal noise, come from.
+    const U = window.XCD.core.Utils;
+    const before = U.generateId('probe').split('_')[1];
     const a1 = A.check(g);
+    const after = U.generateId('probe').split('_')[1];
+    const idStreamKept = parseInt(after, 36) === parseInt(before, 36) + 1;
     add(1991, 'DII-W', 'DII');
     add(1992, 'M', 'DI'); add(1992, 'W', 'DI');
     add(1993, 'M', 'DI'); add(1994, 'M', 'DI');
@@ -108,8 +114,9 @@ async function run() {
     const p14 = A.progress(g, A.BY_ID.c_nats_streak);
     for (let y = 1975; y < 1990; y++) row(y, 3);
     const a5 = A.check(g);
-    return { a1, a2, a3, a4, a5, p14, dyn, inbox, news, fresh: (g.achievements.fresh || []).length };
+    return { idStreamKept, a1, a2, a3, a4, a5, p14, dyn, inbox, news, fresh: (g.achievements.fresh || []).length };
   });
+  ok(coach.idStreamKept, 'announcing an unlock must not advance the shared id stream');
   ok(coach.a1.includes('c_title_d3') && coach.a1.length === 1, 'one DIII title unlocks only the DIII achievement: ' + coach.a1.join(','));
   ['c_title_d2', 'c_title_d1', 'c_triple_crown', 'c_sweep', 'c_threepeat'].forEach((id) =>
     ok(coach.a2.includes(id), `${id} must unlock from the title ledger: ` + coach.a2.join(',')));

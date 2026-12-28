@@ -512,9 +512,22 @@
     return fresh;
   }
 
+  // Announcing never touches the simulation. Every news line, Inbox item and
+  // event normally takes a fresh id from Utils.generateId, which advances a
+  // counter and draws Math.random; later runners' ids come from the same
+  // stream and seed their personal noise (rapport, natural levels), so one
+  // extra id would quietly change everything after it. Unlock notices use
+  // fixed ids instead.
+  function withFixedIds(tag, fn) {
+    const U = window.XCD.core.Utils;
+    const orig = U.generateId;
+    U.generateId = (prefix = 'id') => `${prefix}_ach_${tag}`;
+    try { fn(); } finally { U.generateId = orig; }
+  }
+
   function announce(gs, ids) {
     const s = state(gs);
-    ids.forEach((id) => {
+    ids.forEach((id) => withFixedIds(`${id}_${gs.year}`, () => {
       const def = BY_ID[id];
       s.fresh.push(id);
       if (s.fresh.length > 40) s.fresh.splice(0, s.fresh.length - 40);
@@ -525,7 +538,7 @@
       }
       const Events = window.XCD.engine.Events;
       if (Events && Events.emit) Events.emit(gs, 'achievement:unlocked', { id, name: def.name, mode: def.mode });
-    });
+    }));
   }
 
   function unlocked(gs) { return state(gs).unlocked; }
