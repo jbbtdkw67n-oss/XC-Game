@@ -790,6 +790,7 @@
     { id: 'portal', label: 'Portal', icon: '🔄', group: 'team' },
     { id: 'school', label: 'My Program', icon: '🏫', group: 'program' },
     { id: 'shop', label: 'Shop', icon: '🛒', group: 'program' },
+    { id: 'achievements', label: 'Achievements', icon: '🏆', group: 'program' },
     { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league' },
     { id: 'news', label: 'News', icon: '📰', group: 'league' },
     { id: 'history', label: 'History', icon: '🏛', group: 'league' },
@@ -814,6 +815,7 @@
     { id: 'athcoach', label: 'Coach', icon: '🧢', group: 'team' },
     { id: 'athpoints', label: 'Dynasty Points', icon: '⭐', group: 'program' },
     { id: 'athgrad', label: 'Graduation', icon: '🎓', group: 'program' },
+    { id: 'achievements', label: 'Achievements', icon: '🏆', group: 'program' },
     { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league', short: 'Polls' },
     { id: 'news', label: 'News', icon: '📰', group: 'league' },
     { id: 'history', label: 'History', icon: '🏛', group: 'league' },
@@ -1209,6 +1211,8 @@
     // Save / Load included, still works.
     try {
       screen.render(wrapper);
+      // Achievements unlocked by the last advance get their toast now.
+      if (UI.announceAchievements) UI.announceAchievements(game);
     } catch (err) {
       console.error(err);
       const where = String((err && err.stack) || '').split('\n').slice(0, 4).map((l) => l.trim()).join('\n');

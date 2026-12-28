@@ -27,7 +27,7 @@
     'athlete:injured': 'team', 'staff:assistantLeft': 'career', 'season:started': 'team', 'portal:opened': 'team',
     'recruit:committed': 'recruiting', 'recruit:decommitted': 'recruiting', 'recruit:signingDay': 'recruiting',
     'jobs:marketOpened': 'career', 'jobs:newOpening': 'career', 'jobs:promotionOffer': 'career', 'career:hotSeat': 'career', 'career:fired': 'career',
-    'race:completed': 'results', 'nationals:selection': 'results'
+    'race:completed': 'results', 'nationals:selection': 'results', 'achievement:unlocked': 'career'
   };
   const FILTERS = [
     { key: 'all', label: 'All' }, { key: 'action', label: 'Needs action' }, { key: 'unread', label: 'Unread' },

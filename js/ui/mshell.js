@@ -112,7 +112,7 @@
     roster: 'users', athroster: 'users', training: 'pulse', recruiting: 'target', athrecruit: 'target',
     portal: 'repeat', school: 'bldg', shop: 'bag', rankings: 'bars', news: 'news', history: 'clock',
     courses: 'flag', world: 'globe', settings: 'gear', saves: 'save', athlete: 'user', athclass: 'list',
-    athlife: 'dollar', athcoach: 'whistle', athpoints: 'star', athgrad: 'cap'
+    athlife: 'dollar', athcoach: 'whistle', athpoints: 'star', athgrad: 'cap', achievements: 'trophy'
   };
   UI.navLineIcon = (id, size) => UI.lineIcon(NAV_ICON[id] || 'chev', size);
 

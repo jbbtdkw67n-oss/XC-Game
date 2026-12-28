@@ -350,6 +350,8 @@
       this.settings = window.XCD.engine.Settings ? window.XCD.engine.Settings.defaults() : {};
       this.eventLog = [];
       this.inbox = [];
+      // Achievements (engine/achievements.js): unlocks and their trackers.
+      this.achievements = { unlocked: {}, track: {}, fresh: [] };
     }
 
     /*
@@ -809,6 +811,10 @@
         Events.emit(this, 'recruit:signingDay', { offered });
       }
       if (Events) Events.emit(this, 'week:advanced', { year: this.year, week: this.week });
+      // Achievements unlock from the week's results (never blocks a week).
+      if (window.XCD.engine.Achievements) {
+        try { window.XCD.engine.Achievements.check(this); } catch (e) { /* best-effort */ }
+      }
     }
 
     rolloverYear() {
@@ -1074,7 +1080,8 @@
         // Groundwork (Code Review Oct 2026): settings, event log, inbox.
         settings: this.settings || null,
         eventLog: this.eventLog || [],
-        inbox: this.inbox || []
+        inbox: this.inbox || [],
+        achievements: this.achievements || null
       };
     }
 
@@ -1245,6 +1252,7 @@
       window.XCD.engine.Settings.ensure(gs);
       gs.eventLog = Array.isArray(obj.eventLog) ? obj.eventLog : [];
       gs.inbox = Array.isArray(obj.inbox) ? obj.inbox : [];
+      gs.achievements = obj.achievements && typeof obj.achievements === 'object' ? obj.achievements : null;
 
       // Every dynasty owns a stable id (Phase 5). Pre-multi-save dynasties get
       // one derived deterministically from their seed + creation time, so a
@@ -1318,6 +1326,11 @@
       });
       LE.applyGame(gs);
       GameState.repairPlayerSeat(gs);
+      // Achievements: catch an older save up to what its history already
+      // shows, quietly (no news, no Inbox flood).
+      if (window.XCD.engine.Achievements) {
+        try { window.XCD.engine.Achievements.check(gs, { quiet: true }); } catch (e) { /* best-effort */ }
+      }
       return gs;
     }
 
