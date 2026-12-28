@@ -342,7 +342,7 @@ Each fix was checked with a probe or a test, listed below. Items not fixed, and 
 ### A2 / A3 — walk-on build-up
 - **What changed** (CPU programs only; the player's roster is never touched):
   1. At rollover, before the roster trim, walk-ons outside a squad's top 10 leave when the squad is above 14 (recorded as alumni). They are no longer cut onto the summer market, where DII/DIII programs picked them up.
-  2. Division I squads short of 14 claim the best-fitting scholarship runners other DI programs just cut, before walk-ons are generated. This is option 2 from A2. The other cuts go to the DII/DIII summer window as before.
+  2. Division I squads short of 14 claim the best-fitting scholarship runners other DI programs just cut, before walk-ons are generated. This is option 2 from A2. Only DI depth is claimed: a cut rated at or above the typical DIII 7th man (the median 7th-best across DII and DIII squads, whichever is lower, per gender, recomputed each summer) always goes to the DII/DIII summer window, where they can start. All other cuts go to the summer window as before.
   3. When a transfer or a cut runner joins a squad above 14, a surplus walk-on outside the top 10 makes room.
 - **Not done:** option 1 from A2 (counting fall-portal departures in `signingTarget`). I tried it and measured no effect. Portal departures are known only from week 16, three weeks before Signing Day, too late to change a class. I reverted it.
 - **Checked (4 seasons, same seed; "before" is the 24-cap commit `fbd43b5`, run the same way):**
@@ -357,7 +357,19 @@ Each fix was checked with a probe or a test, listed below. Items not fixed, and 
   | DI scholarship runners now on DII/DIII rosters | 1,366 | 663 |
 
   Runs of the same code vary by about 7% (ID order affects some sorts), so small differences mean little. The big ones are well outside that.
-- **Trade-off to review:** the DI backfill keeps about half of the scholarship runners who used to drop to DII/DIII (1,366 → 663). DII/DIII still get a steady flow, but a thinner one. If you want more drop-downs back, the knob is the backfill: for example, let short DI squads claim only cuts below their own level, or cap claims at one per squad.
+- **Follow-up (your call after the first version):** the first version of the backfill kept 88–99% of DI cuts in DI, including the ones good enough to start lower down. Before the fix, 93–102 DI cuts a year landed in a DII/DIII top 7; that version left 0. I added the drop-down bar described in step 2 above.
+- **Checked with the bar (3 summers, same seed):**
+
+  | | Before the fix | First version | With the bar |
+  |---|---|---|---|
+  | DI cuts sent to DII/DIII each summer | 440–560 | 5–69 | 136–168 |
+  | Typical rating of those cuts | 38–40 | 25–30 | 48–49 |
+  | Landing in a DII/DIII top 7 | 93–102 | 0 | 56–78 |
+  | Claimed by short DI squads | 0 | 509–533 | 424–446 |
+  | Left the sport | 24–39 | 0–3 | 2–5 |
+
+  The runners who still start lower down are now a larger share of a much smaller group. The old flow also sent hundreds of depth runners down, and some of them started on weak DIII teams.
+- **Cuts that find no roster:** a cut gets weeks 1–3 of the summer market. When the window closes, the game tries once more to place them on any non-player team with room (DII/DIII squads under 20) whose level is within 30 of theirs. If none fits, or on an 8% chance to walk away, they leave the sport: recorded as an alumnus, removed from the world, and counted in the window-close news line. In every traced summer the close-of-window placement placed nobody, so in practice a cut the market doesn't sign leaves the sport. Almost all who left were rated 20–30.
 
 ### G1 / G2 / G3 — phone layout
 - **G1:** On phones, the Save/Load table moves the school under the dynasty name. Load / Rename / Delete now sit inside the card (buttons at 268–345 px, card edge at 376 px; before, they ran to 386 px and were clipped).

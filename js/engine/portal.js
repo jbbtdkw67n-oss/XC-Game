@@ -1645,8 +1645,32 @@
   // DI squads under 14 take the best-fitting DI scholarship cuts (never a
   // walk-on cut, never into a program the player runs). Returns the cuts
   // still unplaced.
+  //
+  // Only DI depth is claimed: a cut good enough to run in a typical DII or
+  // DIII top 7 goes to the summer window instead, where they'll actually
+  // race. The bar is the typical 7th-best runner of the weaker of the two
+  // divisions (the median across squads, per gender), so it tracks the
+  // world as it strengthens.
+  function dropDownBar(gameState) {
+    const sevenths = { DII: { M: [], W: [] }, DIII: { M: [], W: [] } };
+    Object.values(gameState.world.schools).forEach((s) => {
+      const d = sevenths[s.division || 'DI'];
+      if (!d) return;
+      ['M', 'W'].forEach((g) => {
+        const r = s[g === 'M' ? 'rosterM' : 'rosterW'].map((id) => gameState.world.athletes[id])
+          .filter(Boolean).map((a) => a.currentOverall).sort((x, y) => y - x);
+        if (r.length >= 7) d[g].push(r[6]);
+      });
+    });
+    const median = (xs) => { const v = xs.slice().sort((x, y) => x - y); return v.length ? v[v.length >> 1] : Infinity; };
+    const bar = (g) => Math.min(median(sevenths.DII[g]), median(sevenths.DIII[g]));
+    return { M: bar('M'), W: bar('W') };
+  }
+
   function backfillDIFromCuts(gameState, cuts) {
-    let pool = cuts.filter((c) => !c.athlete.isWalkOn && (c.from.division || 'DI') === 'DI');
+    const bar = dropDownBar(gameState);
+    let pool = cuts.filter((c) => !c.athlete.isWalkOn && (c.from.division || 'DI') === 'DI' &&
+      c.athlete.currentOverall < bar[c.athlete.gender]);
     if (!pool.length) return cuts;
     const placed = new Set();
     const assistant = gameState.isAssistant && gameState.isAssistant();
