@@ -322,7 +322,7 @@
 
       // Week 1 Administrative Phase (spec Part 2, Section 15): the season-
       // setup checklist a head coach completes before Week 2 unlocks —
-      // review progression, finalize the roster (DI: 14 per squad),
+      // review progression, finalize the roster (DI 14, DII/DIII 24 per squad),
       // finalize the schedule (permanently locked afterward), settle the
       // staff, and confirm the season setup. Reset every rollover.
       this.week1 = GameState.freshWeek1();
@@ -623,14 +623,14 @@
       };
     }
 
-    // Division I programs carry at most 14 athletes per squad; DII/DIII
-    // rosters are unlimited.
+    // Division I programs carry at most 14 athletes per squad; Division II
+    // and III at most 24 (D.rosterLimitFor).
     static get DI_ROSTER_LIMIT() { return 14; }
 
     // Squad sizes vs the limit for the player's program.
     rosterLimitStatus() {
       const school = this.getPlayerSchool();
-      const limit = (school && (school.division || 'DI') === 'DI') ? GameState.DI_ROSTER_LIMIT : Infinity;
+      const limit = school ? D.rosterLimitFor(school) : GameState.DI_ROSTER_LIMIT;
       const M = school ? school.rosterM.length : 0;
       const W = school ? school.rosterW.length : 0;
       return { limit, M, W, over: M > limit || W > limit };
@@ -919,12 +919,13 @@
       //     progresses or regresses between seasons.
       window.XCD.engine.Training.offseasonDevelopment(this, rng);
 
-      // 2c) Division I roster limits (spec Part 2, Section 15): CPU programs
-      //     over 14 per squad make intelligent cuts; cut athletes move on
-      //     through the portal to programs with room. The player's own cuts
-      //     are a Week 1 checklist task, never automated.
+      // 2c) Roster limits (spec Part 2, Section 15): CPU programs over their
+      //     division's limit (DI 14, DII/DIII 24 per squad) make intelligent
+      //     cuts; cut athletes move on through the portal to programs with
+      //     room. The player's own cuts are a Week 1 checklist task, never
+      //     automated.
       const trimmed = window.XCD.engine.Portal.trimRosters(this, rng);
-      if (trimmed) this.logNews(`Roster deadline: Division I programs trim to 14 per squad — ${trimmed} athletes move on.`);
+      if (trimmed) this.logNews(`Roster deadline: programs trim to their limits (14 per squad in Division I, 24 in Divisions II and III) — ${trimmed} athletes move on.`);
 
       // 2d) A new season brings a fresh Week 1 administrative checklist.
       this.week1 = GameState.freshWeek1();

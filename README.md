@@ -2606,7 +2606,10 @@ Week 1 becomes the season's front office (spec Part 2, Section 15).
   history, transfer risk, and stats all on hand for the decision. Cut
   athletes enter the portal and land at programs with room (a few walk
   away). **CPU Division I programs make the same intelligent cuts every
-  rollover**; DII and DIII rosters stay unlimited.
+  rollover**. DII and DIII programs carry at most **24 athletes per
+  squad** under the same rules (CPU trims at the rollover — walk-ons go
+  first — a Week 1 cut task for the player, and the summer window never
+  pushes a squad past 24).
 
 ## Version 7.5 — Live Team Score Projection Overhaul
 

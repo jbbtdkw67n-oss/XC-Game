@@ -374,7 +374,7 @@
           ${row(t.rosterConfirmed, 'Finalize roster',
             rl.limit === Infinity
               ? `M ${rl.M} · W ${rl.W} — no roster limit in your division`
-              : `M ${rl.M}/${rl.limit} · W ${rl.W}/${rl.limit}${rl.over ? ' — <span style="color:var(--danger);">over the Division I limit, make cuts on the Roster screen</span>' : ''}`,
+              : `M ${rl.M}/${rl.limit} · W ${rl.W}/${rl.limit}${rl.over ? ` — <span style="color:var(--danger);">over the ${window.XCD.data.divisionFor(game.getPlayerSchool()).label} limit, make cuts on the Roster screen</span>` : ''}`,
             rl.over
               ? '<button class="btn small" id="w1-roster-go">Go to Roster</button>'
               : '<button class="btn small primary" id="w1-roster">Confirm Roster</button>')}
@@ -648,7 +648,7 @@
     });
     w1('#w1-roster', () => {
       const rl = game.rosterLimitStatus();
-      if (rl.over) { UI.toast('Your roster is over the Division I limit — make cuts first.', 'error'); return; }
+      if (rl.over) { UI.toast(`Your roster is over the ${window.XCD.data.divisionFor(game.getPlayerSchool()).label} limit — make cuts first.`, 'error'); return; }
       game.week1.rosterConfirmed = true;
       UI.toast('Roster finalized.', 'success');
       render(container);

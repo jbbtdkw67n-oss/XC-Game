@@ -134,8 +134,8 @@
       a.eligibilityRemaining <= 1 || a.classYear === 'Graduate').length;
     const returning = roster.length - leaving;
     // Genuine open spots under the roster ceiling. DI is the hard 14; the
-    // uncapped lower divisions aim for a healthy squad a hair deeper (they
-    // don't trim, so this is where their rosters naturally settle).
+    // lower divisions (limit 24) aim for a healthy squad a hair deeper —
+    // this is where their rosters naturally settle, well under the limit.
     const ceiling = div === 'DI' ? 14 : 15;
     const openSpots = Math.max(0, ceiling - returning);
 

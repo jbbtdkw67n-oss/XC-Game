@@ -300,6 +300,11 @@ async function run() {
   await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
     while (g.week < window.XCD.data.RECRUITING.SIGNING_WEEK) g.advanceWeek();
+    // Weeks advanced off-screen never showed their pop-ups: an NXN result
+    // earned in them (it depends on the seed's path) would otherwise open
+    // ahead of the Signing Day pop-up checked below.
+    const nxn = window.XCD.engine.AthleteRecruiting.state(g).nxn;
+    if (nxn && nxn.place) nxn.seen = true;
     // Settle any off-course decision (Phase 4) so Advance goes to signing.
     const L = window.XCD.engine.AthleteLife;
     const p = L && L.pendingView(g);

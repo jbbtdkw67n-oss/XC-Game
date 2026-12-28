@@ -357,6 +357,13 @@
     if (!entry) return { ok: false, message: 'Not in the portal.' };
     if (entry.destination) return { ok: false, message: 'Already committed elsewhere.' };
     if (entry.fromSchoolId === gameState.playerSchoolId) return { ok: false, message: "That's your own player." };
+    if (portal.summer && points > 0) {
+      const mine = gameState.getPlayerSchool();
+      const athlete = gameState.getAthlete(athleteId);
+      if (mine && athlete && !hasRoom(mine, athlete)) {
+        return { ok: false, message: `Your ${athlete.gender === 'M' ? "men's" : "women's"} squad is at the ${rosterLimit(mine)}-athlete roster limit.` };
+      }
+    }
 
     const p = ensurePlayerPoints(gameState);
     const a = gameState.getAthlete(athleteId);
@@ -934,10 +941,17 @@
   function pursuitScore(prof, a, quality, rng, summer) {
     const school = prof.school;
     const need = prof.per[a.gender];
-    // Roster space is a hard gate: DI programs at the limit (returners +
+    // Roster space is a hard gate: programs at their mark (returners +
     // already-committed transfers) sit the market out for that gender.
-    const spots = ((school.division || 'DI') === 'DI' ? DI_ROSTER_LIMIT : 18)
-      - need.returning - need.pending;
+    // DII/DIII aim for 18, well under their 24 limit. In the summer window
+    // the seniors are still on the roster (the season hasn't started) and a
+    // summer transfer joins the roster the moment they commit, so the whole
+    // current squad counts and nothing is double-counted as pending.
+    const div = school.division || 'DI';
+    const mark = div === 'DI' ? DI_ROSTER_LIMIT : Math.min(LOWER_DIV_TARGET, rosterLimit(school));
+    const spots = summer
+      ? mark - (need.returning + need.leaving)
+      : mark - need.returning - need.pending;
     if (spots <= 0) return -1;
 
     // Summer window (Update 11): lower divisions aggressively evaluate every
@@ -1266,7 +1280,7 @@
     // A DII/DIII player works the summer market on transfer points too.
     if (gameState.getPlayerSchool() && (gameState.getPlayerSchool().division || 'DI') !== 'DI') ensurePlayerPoints(gameState);
     const impact = cuts.filter(({ athlete }) => athlete.currentOverall >= 55).length;
-    gameState.logNews(`☀️ SUMMER WINDOW: the transfer portal reopens for Division II and III — ${entries.length} Division I roster cuts hit the market${impact ? ` (${impact} rated 55+ overall)` : ''}.`);
+    gameState.logNews(`☀️ SUMMER WINDOW: the transfer portal reopens for Division II and III — ${entries.length} roster cuts hit the market${impact ? ` (${impact} rated 55+ overall)` : ''}.`);
   }
 
   // Move a summer transfer onto their new roster immediately — it's the
@@ -1276,6 +1290,9 @@
     const to = gameState.getSchool(entry.destination);
     if (!a || !to) return false;
     const key = a.gender === 'M' ? 'rosterM' : 'rosterW';
+    // Never past the roster limit: the athlete stays on the market and the
+    // close of the window places them somewhere with room.
+    if (!hasRoom(to, a)) { entry.destination = null; entry.decidedWeek = null; return false; }
     to[key].push(a.id);
     a.schoolId = to.id;
     a.morale = 72;
@@ -1331,7 +1348,10 @@
 
       // Rolling commitments across the window; everyone decides at the end.
       if (!final && !rng.bool(0.3)) return;
-      const ranked = rankedOffers(gameState, entry, a, fromSchool);
+      // Only suitors that still have room under their roster limit — offers
+      // went out before others committed, so a squad may have filled since.
+      const ranked = rankedOffers(gameState, entry, a, fromSchool).filter((o) => hasRoom(gameState.getSchool(o.sid), a));
+      if (!ranked.length) return; // the close of the window places them
       if (!final && ranked[0].appeal < 45) return;
       const choice = chooseSuitor(gameState, ranked, rng, 3);
       entry.destination = choice.sid;
@@ -1460,9 +1480,15 @@
   }
 
   /* ================================================================ *
-   * Division I roster limits (spec Part 2, Section 15)
+   * Roster limits (spec Part 2, Section 15): DI 14 per squad, DII/DIII 24
    * ================================================================ */
   const DI_ROSTER_LIMIT = 14;
+  // What a DII/DIII staff builds toward in the transfer market (well under
+  // the 24 limit, so a squad never fills up on transfers alone).
+  const LOWER_DIV_TARGET = 18;
+  const rosterLimit = (school) => window.XCD.data.rosterLimitFor(school);
+  const hasRoom = (school, a) => !!school &&
+    school[a.gender === 'M' ? 'rosterM' : 'rosterW'].length < rosterLimit(school);
 
   // Who a smart staff keeps: mostly ceiling and current ability, with a
   // nod to work ethic and a penalty for repeat major injuries.
@@ -1483,8 +1509,8 @@
       if (fromSchool && s.id === fromSchool.id) return false;
       if (s.id === gameState.playerSchoolId) return false; // never auto-added to the player
       const div = s.division || 'DI';
-      if (div === 'DI' && s[key].length >= DI_ROSTER_LIMIT) return false;
-      if (s[key].length >= 20) return false; // lower-division rosters stay believable
+      if (s[key].length >= rosterLimit(s)) return false;
+      if (div !== 'DI' && s[key].length >= 20) return false; // lower-division rosters stay believable
       return Math.abs((30 + s.prestige * 0.55) - a.currentOverall) <= 30;
     });
     if (!candidates.length || rng.bool(0.08)) {
@@ -1511,7 +1537,8 @@
     return to;
   }
 
-  // Player-facing Week 1 cut: only a DI head coach over the limit, with
+  // Player-facing Week 1 cut: only a head coach over the division's limit
+  // (DI 14, DII/DIII 24 per squad), with
   // the athlete moving on through the portal immediately.
   function cutAthlete(gameState, athleteId) {
     const a = gameState.getAthlete(athleteId);
@@ -1520,10 +1547,10 @@
     if (!school || school.id !== gameState.playerSchoolId) return { ok: false, message: 'Not on your roster.' };
     if (gameState.isAssistant && gameState.isAssistant()) return { ok: false, message: 'Roster cuts are a head-coach call.' };
     if (gameState.week !== 1) return { ok: false, message: 'Roster moves happen during the Week 1 administrative phase.' };
-    if ((school.division || 'DI') !== 'DI') return { ok: false, message: 'Only Division I enforces the 14-athlete limit — your roster is unlimited.' };
     const key = a.gender === 'M' ? 'rosterM' : 'rosterW';
-    if (school[key].length <= DI_ROSTER_LIMIT) {
-      return { ok: false, message: `That squad is at or under the ${DI_ROSTER_LIMIT}-athlete limit — no cuts required.` };
+    const limit = rosterLimit(school);
+    if (school[key].length <= limit) {
+      return { ok: false, message: `That squad is at or under the ${limit}-athlete limit — no cuts required.` };
     }
     school[key] = school[key].filter((id) => id !== a.id);
     a.schoolId = null;
@@ -1550,8 +1577,9 @@
   }
 
   /*
-   * CPU cut day (runs at the rollover, before walk-ons): every Division I
-   * program over the limit keeps its most valuable 14 per squad and moves
+   * CPU cut day (runs at the rollover, before walk-ons): every program over
+   * its division's limit (DI 14, DII/DIII 24 per squad) keeps its most
+   * valuable athletes — walk-ons go first — and moves
    * the rest on. The player's own cuts are a Week 1 task, never automated
    * — unless an AI head coach runs the program (player is the assistant).
    *
@@ -1562,14 +1590,14 @@
   function trimRosters(gameState, rng) {
     const cuts = [];
     Object.values(gameState.world.schools).forEach((school) => {
-      if ((school.division || 'DI') !== 'DI') return;
       const playerRuns = school.id === gameState.playerSchoolId &&
         !(gameState.isAssistant && gameState.isAssistant());
       if (playerRuns) return;
+      const limit = rosterLimit(school);
       ['rosterM', 'rosterW'].forEach((key) => {
-        while (school[key].length > DI_ROSTER_LIMIT) {
+        while (school[key].length > limit) {
           const roster = school[key].map((id) => gameState.world.athletes[id]).filter(Boolean);
-          if (roster.length <= DI_ROSTER_LIMIT) { school[key] = roster.map((x) => x.id); break; }
+          if (roster.length <= limit) { school[key] = roster.map((x) => x.id); break; }
           // The player's own runner (Athlete Career) is never the one cut.
           const cut = roster.filter((x) => !x.isPlayerAthlete)
             .sort((x, y) => keepScore(x) - keepScore(y))[0];
