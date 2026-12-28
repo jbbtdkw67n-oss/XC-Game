@@ -167,6 +167,21 @@
    * one a program matches lowers the lock cost (and raises a CPU suitor's
    * pull), so genuine fits close cheaper — for everyone.
    */
+  /*
+   * Did this program's squad (of the transfer's gender) finish in the top 10
+   * of its division's final poll in the most recently completed season? The
+   * final poll is stamped at awards week, so look at this year first and fall
+   * back to last year while the current season is still unfinished.
+   */
+  function lastSeasonTop10(gameState, schoolId, gender) {
+    const Legacy = window.XCD.engine.Legacy;
+    if (!Legacy || !Legacy.finalRanksFor) return false;
+    const fr = Legacy.finalRanksFor(gameState, schoolId, gameState.year) ||
+      Legacy.finalRanksFor(gameState, schoolId, gameState.year - 1);
+    const rank = fr && fr[gender === 'W' ? 'W' : 'M'];
+    return !!rank && rank <= 10;
+  }
+
   function transferPreferences(gameState, athlete, entry) {
     const RE = window.XCD.engine.Recruiting;
     const R = window.XCD.data.PORTAL_REASONS;
@@ -185,7 +200,12 @@
       });
     }
     if (reason === R.contender || reason === R.moveUp || athlete.currentOverall >= 72) {
-      prefs.push({ key: 'contender', icon: '🏆', label: 'Wants a national contender', match: (s) => s.prestige >= 72 });
+      prefs.push({
+        key: 'contender', icon: '🏆', label: 'Wants a national contender',
+        // A top-10 finish in the season just completed makes a program a
+        // contender regardless of prestige; otherwise prestige decides.
+        match: (s) => s.prestige >= 72 || lastSeasonTop10(gameState, s.id, athlete.gender)
+      });
     }
     if (reason === R.homesick || (athlete.hometownState !== 'INT' && from &&
         RE.distanceMiles(athlete.hometownState, from.state) > 900)) {
@@ -330,7 +350,7 @@
   function setTransferPoints(gameState, athleteId, points) {
     const portal = gameState.portal;
     if (!portal || !portal.open) return { ok: false, message: 'The portal is closed.' };
-    if (portal.summer && (gameState.getPlayerSchool().division || 'DI') === 'DI') {
+    if (portal.summer && ((gameState.getPlayerSchool() || {}).division || 'DI') === 'DI') {
       return { ok: false, message: 'The summer window is exclusive to Division II and III programs.' };
     }
     const entry = portal.entries.find((e) => e.athleteId === athleteId);
@@ -396,6 +416,18 @@
    * Smart entry model (Part 4): every departure has a concrete, legible
    * cause. Returns the accumulated unhappiness and the loudest reason.
    */
+  /*
+   * New to the program (Transfer Risk overhaul): an athlete in their first
+   * season on campus — a signee, a walk-on, or a transfer — chose this
+   * program months ago and is settling in, not looking for the exit. Their
+   * transfer risk reads Very Low and they never enter that season's portal.
+   * Signees and transfers carry the grace year; freshmen from before the
+   * stamp (and walk-ons) are caught by the five-year clock.
+   */
+  function newToProgram(gameState, a) {
+    return a.transferGraceYear === gameState.year || (a.yearsOnCampus || 1) <= 1;
+  }
+
   // The player's roster attrition slider (1 when the settings module is absent).
   function playerTransferMult(gameState) {
     const S = window.XCD.engine.Settings;
@@ -425,18 +457,34 @@
     // runner the coach races is never "buried", whatever their overall.
     const seasonJudged = gameState.week >= SEASON_JUDGED_WEEK;
     const Races = window.XCD.engine.Races;
-    let buried;
-    if (school.id === gameState.playerSchoolId && Races && Races.playerLineup) {
-      buried = !Races.playerLineup(gameState, a.gender).ids.includes(a.id) && a.currentOverall > 45 && !a.injury;
-    } else {
-      const roster = gameState.getRoster(school.id, a.gender).sort((x, y) => y.currentOverall - x.currentOverall);
-      const rank = roster.findIndex((x) => x.id === a.id) + 1;
-      buried = rank > 7 && a.currentOverall > 45;
+    // Two kinds of "buried": a runner the coach benches ahead of weaker
+    // teammates feels it straight away, but ordinary depth (8th-14th on
+    // the depth chart) only frustrates once the season has shown they
+    // won't get their shot — not on day one of the season.
+    let buried = false, benched = false;
+    if (!a.injury && a.currentOverall > 45) {
+      if (school.id === gameState.playerSchoolId && Races && Races.playerLineup) {
+        const lu = Races.playerLineup(gameState, a.gender);
+        const ids = lu.ids;
+        if (!ids.includes(a.id)) {
+          buried = true;
+          // Benched: the coach hand-picked lower-rated runners over them. A
+          // runner who lost the spot on the season board earned the result.
+          benched = lu.mode === 'custom' && ids.some((id) => { const t = gameState.getAthlete(id); return t && t.currentOverall < a.currentOverall; });
+        }
+      } else {
+        const roster = gameState.getRoster(school.id, a.gender).sort((x, y) => y.currentOverall - x.currentOverall);
+        buried = roster.findIndex((x) => x.id === a.id) + 1 > 7;
+      }
     }
-    if (seasonJudged && (a.seasonRaces || 0) === 0 && a.currentOverall > 50) {
+    // A runner who sat out hurt didn't lose their shot to the coach.
+    const sidelined = !!a.injury || (a.seasonInjuryWeeks || 0) >= 3;
+    if (seasonJudged && !sidelined && (a.seasonRaces || 0) === 0 && a.currentOverall > 50) {
       add(a.currentOverall > 70 ? 30 : 18, R.racing);
-    } else if (buried) {
+    } else if (benched) {
       add(20, R.racing);
+    } else if (buried && seasonJudged) {
+      add(14, R.racing);
     }
 
     // Coach left this year — loyalty walks out the door with them.
@@ -478,7 +526,11 @@
 
     // Homesickness
     const dist = a.hometownState === 'INT' ? 0 : RE.distanceMiles(a.hometownState, school.state);
-    if (dist > 900) add(a.personality === 'Anxious' ? 16 : 11, R.homesick);
+    // It's sharpest early in a career and fades as campus becomes home.
+    if (dist > 900) {
+      const settled = (a.yearsOnCampus || 1) <= 2 ? 1 : (a.yearsOnCampus === 3 ? 0.6 : 0.35);
+      add((a.personality === 'Anxious' ? 16 : 11) * settled, R.homesick);
+    }
 
     // Academics
     if (a.academics > 80 && school.academics < 50) add(9, R.academics);
@@ -491,8 +543,11 @@
     // Development & progression (Section 14): an athlete with real headroom
     // who isn't improving starts looking for a staff that will develop them;
     // visible growth is a genuine anchor.
+    // Headroom is measured to the ceiling open this year (Development Rework),
+    // so a Late Bloomer resting at their curve's lock isn't "stagnating".
     const seasonGrowth = a.seasonDev || 0;
-    if (seasonJudged && seasonGrowth <= 0 && (a.potential - a.currentOverall) > 8 &&
+    const openRoom = (a._devOpen ?? a.potential) - a.currentOverall;
+    if (seasonJudged && seasonGrowth <= 0 && openRoom > 8 &&
         !['Freshman'].includes(a.classYear)) {
       add(12, R.stagnant);
     } else if (seasonGrowth >= 3) { u -= 6; anchors.push('Consistent development'); }
@@ -522,7 +577,11 @@
 
     // Training fit (Part 6 interplay): fragile bodies on crushing volume,
     // or speed merchants ground down by a mileage-heavy program.
-    const teamMiles = TE.aiMileage ? TE.aiMileage(gameState, coach, a.gender) : 70;
+    // Judged on the volume the runner has actually been carrying (the
+    // player sets each runner's miles; the CPU follows its own plan), not
+    // on the staff's preferred number.
+    const teamMiles = a.chronicMileage ||
+      (TE.aiMileage ? TE.aiMileage(gameState, coach, a.gender) : 70);
     const safe = TE.safeMileage ? TE.safeMileage(a) : 100;
     if (teamMiles > safe + 10) add(12, R.trainingFit);
     else if (a.speed > a.stamina + 18 && coach && coach.hasTendency && coach.hasTendency('mileage-heavy')) {
@@ -530,8 +589,10 @@
     }
 
     // Overtraining / undertraining: chronic states, not one bad week.
-    if (a.fatigue > 75) add(10, R.overtraining);
-    else if (a.fitness < 38 && a.fatigue < 30 && a.workEthic > 60) add(8, R.undertraining);
+    // Fitness resets low every summer, so undertraining is only judged once
+    // the season has had time to build it; overtraining needs weeks of load.
+    if (a.fatigue > 75 && (a.highLoadWeeks || 0) >= 3) add(10, R.overtraining);
+    else if (seasonJudged && a.fitness < 38 && a.fatigue < 30 && a.workEthic > 60) add(8, R.undertraining);
 
     // NIL money talks (only where the division allows it).
     const division = window.XCD.data.divisionFor(school);
@@ -542,7 +603,7 @@
     // Facilities & misery
     if (school.facilitiesOverall < 40) add(7, 'Facilities');
     if (a.morale < 40) add(24, 'Unhappy');
-    else if (a.morale < 55) u += 10 * push;
+    else if (a.morale < 55) add(10, 'Unhappy');
 
     reasons.sort((x, y) => y.w - x.w);
     // Merge duplicate labels (culture can trigger twice) for clean display.
@@ -566,15 +627,19 @@
   function transferRisk(gameState, athlete) {
     const school = athlete.schoolId && gameState.getSchool(athlete.schoolId);
     if (!school || athlete.isRecruit) return null;
-    // A just-arrived transfer (Update 11) is committed to the program they
-    // chose — no transfer risk during their first season on the new campus.
-    // Whatever drove them out of their old school does not follow them in.
-    if (athlete.transferGraceYear === gameState.year) {
+    // A just-arrived athlete — transfer (Update 11), signee, or walk-on — is
+    // committed to the program they chose: no transfer risk during their
+    // first season on campus. Whatever drove a transfer out of their old
+    // school does not follow them in.
+    if (newToProgram(gameState, athlete)) {
+      const transfer = athlete.transferGraceYear === gameState.year && (athlete.yearsOnCampus || 1) > 1 &&
+        athlete.classYear !== 'Freshman';
       return {
         score: 0,
         level: window.XCD.data.transferRiskLevel(0),
         reasons: [],
-        anchors: ['Just transferred in — settling into the new program'],
+        anchors: [transfer ? 'Just transferred in — settling into the new program'
+          : 'First season on campus — committed to the program they chose'],
         graduating: athlete.eligibilityRemaining < 2
       };
     }
@@ -608,8 +673,11 @@
         school[key].forEach((id) => {
           const a = gameState.world.athletes[id];
           if (!a || a.eligibilityRemaining < 2) return;
-          // A transfer in their grace season stays put — they just got here.
-          if (a.transferGraceYear === gameState.year) return;
+          // Athlete Career: the player's runner enters the portal only by
+          // the player's own choice.
+          if (a.isPlayerAthlete) return;
+          // A first-season athlete stays put — they just got here.
+          if (newToProgram(gameState, a)) return;
           const { u, reason } = unhappiness(gameState, a, school);
           // Transfer Portal Nerf (Update 13, Phase 4): the portal was providing
           // too much talent. Entry probability is scaled to ~75% of its former
@@ -653,7 +721,7 @@
     // The player's transfer-points budget for this window (Update 15).
     const pp = ensurePlayerPoints(gameState);
     if (pp && pp.titleBonus) {
-      gameState.logNews(`🏆 Recruiting from the podium: the national title boosts your transfer points budget to ${pp.budget}.`);
+      gameState.logNews(`:trophy-national: Recruiting from the podium: the national title boosts your transfer points budget to ${pp.budget}.`);
     } else if (pp && pp.seasonAdj) {
       gameState.logNews(`📉 A down season quiets the pitch: your transfer points budget falls to ${pp.budget} this window.`);
     }
@@ -746,7 +814,7 @@
       trainingFit * 0.05 +
       academicsFit * academicWeight +
       nilScore * 0.03 +
-      (school.conferenceTier === 1 ? 5 : 0) +
+      (window.XCD.data.effectiveTier(school) === 1 ? 5 : 0) +
       (school.prestige > (fromSchool ? fromSchool.prestige : 50) ? 4 : 0) +
       // Coaching stability (Update 11): a staff that just turned over is a
       // gamble no transfer needs to take.
@@ -823,6 +891,13 @@
         hunter: coach && (coach.archetype === 'Recruiter' ||
           (coach.hasTendency && coach.hasTendency('transfer-expert')) ||
           (coach.transferRecruiting || 55) >= 75),
+        // The coach's identity, read once per market instead of once per
+        // transfer it scores (pursuitScore runs ~700 times per entry).
+        devCoach: !!(coach && (coach.archetype === 'Developer' || coach.training >= 70 ||
+          (coach.hasTendency && coach.hasTendency('development-specialist')))),
+        mileageCoach: !!(coach && coach.hasTendency && coach.hasTendency('mileage-heavy')),
+        kickCoach: !!(coach && (coach.racePhilosophy === 'aggressive' || coach.racePhilosophy === 'sit-and-kick' ||
+          (coach.hasTendency && coach.hasTendency('aggressive')))),
         per
       });
     });
@@ -898,11 +973,9 @@
     // the program is. Each school leans toward the transfers that fit its
     // coaching identity, so the same athlete is a better fit some places than
     // others — and no single factor decides every race.
-    const coach = prof.coach;
     const headroom = (a.potential || 60) - (a.currentOverall || 50);
     // Development programs chase high-ceiling projects.
-    if (coach && (coach.archetype === 'Developer' || coach.training >= 70 ||
-        (coach.hasTendency && coach.hasTendency('development-specialist'))) && headroom >= 10) {
+    if (prof.devCoach && headroom >= 10) {
       score += Math.min(12, headroom * 0.5);
     }
     // Championship contenders want immediate contributors, not projects.
@@ -910,13 +983,12 @@
     // Rebuilding programs value youth they can grow with.
     if (school.prestige < 55 && (a.eligibilityRemaining || 0) >= 3) score += 7;
     // Distance-focused (mileage-heavy) programs value aerobic engines.
-    if (coach && coach.hasTendency && coach.hasTendency('mileage-heavy')) {
+    if (prof.mileageCoach) {
       const engine = ((a.stamina || 55) + (a.vo2Max || 55) + (a.lactateThreshold || 55)) / 3;
       if (engine >= 62) score += Math.min(9, (engine - 60) * 0.5);
     }
     // Aggressive / kick-based racing teams value speed and competitiveness.
-    if (coach && (coach.racePhilosophy === 'aggressive' || coach.racePhilosophy === 'sit-and-kick' ||
-        (coach.hasTendency && coach.hasTendency('aggressive')))) {
+    if (prof.kickCoach) {
       const kick = ((a.speed || 55) + (a.consistency || 55)) / 2;
       if (kick >= 60) score += Math.min(8, (kick - 58) * 0.5);
     }
@@ -986,7 +1058,10 @@
         scored.push({ prof, s });
       }
       if (!scored.length) return;
-      scored.sort((x, y) => y.s - x.s);
+      // Sorting is stable, so sorting only the schools that clear the bar
+      // gives the same order as sorting the whole market and filtering
+      // (~700 schools down to a handful): same picks, a fraction of the work.
+      const bySc = (x, y) => y.s - x.s;
 
       // Genuine interest only: a school pursues when the fit clears a real
       // bar, so weak matches never generate junk offers.
@@ -994,15 +1069,15 @@
       const interested = scored.filter((c) => c.s >= bar);
       let pool;
       if (interested.length) {
-        pool = interested.slice(0, additions * 3);
+        pool = interested.sort(bySc).slice(0, additions * 3);
       } else if (quality >= 58) {
         // A capable athlete always draws at least a courtesy look or two.
-        pool = scored.slice(0, 2);
+        pool = scored.sort(bySc).slice(0, 2);
       } else {
         // Some transfers simply aren't pursued (Update 12): role players and
         // walk-ons can linger in the portal unclaimed — depth an alert program
         // could add uncontested. Occasionally a low-key suitor still bites.
-        pool = rng.bool(0.35) ? scored.slice(0, 1) : [];
+        pool = rng.bool(0.35) ? scored.sort(bySc).slice(0, 1) : [];
       }
       if (!pool.length) return;
       for (let i = 0; i < additions && pool.length; i++) {
@@ -1027,7 +1102,7 @@
     const portal = gameState.portal;
     if (!portal || !portal.open) return { ok: false, message: 'The portal is closed.' };
     // The summer window is a DII/DIII-only market (Update 11).
-    if (portal.summer && (gameState.getPlayerSchool().division || 'DI') === 'DI') {
+    if (portal.summer && ((gameState.getPlayerSchool() || {}).division || 'DI') === 'DI') {
       return { ok: false, message: 'The summer window is exclusive to Division II and III programs.' };
     }
     const entry = portal.entries.find((e) => e.athleteId === athleteId);
@@ -1189,7 +1264,7 @@
     }));
     gameState.portal = { year: gameState.year, entries, open: true, summer: true };
     // A DII/DIII player works the summer market on transfer points too.
-    if ((gameState.getPlayerSchool().division || 'DI') !== 'DI') ensurePlayerPoints(gameState);
+    if (gameState.getPlayerSchool() && (gameState.getPlayerSchool().division || 'DI') !== 'DI') ensurePlayerPoints(gameState);
     const impact = cuts.filter(({ athlete }) => athlete.currentOverall >= 55).length;
     gameState.logNews(`☀️ SUMMER WINDOW: the transfer portal reopens for Division II and III — ${entries.length} Division I roster cuts hit the market${impact ? ` (${impact} rated 55+ overall)` : ''}.`);
   }
@@ -1207,6 +1282,9 @@
     a.coachRelationship = 55;
     a.teamRelationship = 50;
     a.transferGraceYear = gameState.year; // committed to the new program (Update 11)
+    const head = gameState.getCoach(to.coachId);
+    if (head) { a.coachBondId = head.id; a.coachRapport = window.XCD.engine.Followers.rapport(a, head); }
+    window.XCD.engine.Followers.recordTransfer(gameState, a, gameState.getSchool(entry.fromSchoolId), to, { summer: true });
     const engine = ((a.vo2Max || 55) + (a.stamina || 55)) / 2;
     a.fitness = Utils.clamp(Math.round(44 + (engine - 55) * 0.4 + rng.int(-12, 18)), 34, 84);
     a.fatigue = Utils.clamp(Math.min(a.fatigue, rng.int(6, 22)), 0, 100);
@@ -1318,14 +1396,26 @@
       from[key] = from[key].filter((id) => id !== a.id);
       to[key].push(a.id);
       a.schoolId = to.id;
-      a.morale = 72;
-      // A transfer chose this program — they arrive committed, not still
-      // looking to leave. Reset the bonds that pushed them out of their old
-      // school to a fresh baseline, and grant a first-season grace so their
-      // transfer risk reads low (Update 11).
-      a.coachRelationship = 62;
-      a.teamRelationship = 58;
-      a.transferGraceYear = gameState.year;
+      const Followers = window.XCD.engine.Followers;
+      if (entry.followedCoach) {
+        // They followed their coach here: the bond travels with them.
+        Followers.arrive(gameState, a, gameState.getCoach(to.coachId), entry.followBond);
+        a.transferGraceYear = gameState.year;
+      } else {
+        a.morale = 72;
+        // A transfer chose this program — they arrive committed, not still
+        // looking to leave. Reset the bonds that pushed them out of their old
+        // school to a fresh baseline, and grant a first-season grace so their
+        // transfer risk reads low (Update 11).
+        a.coachRelationship = 62;
+        a.teamRelationship = 58;
+        a.transferGraceYear = gameState.year;
+        const head = gameState.getCoach(to.coachId);
+        if (head) { a.coachBondId = head.id; a.coachRapport = Followers.rapport(a, head); }
+      }
+      // The year on the ledger is the season they first race for the new school.
+      Followers.recordTransfer(gameState, a, from, to, entry.followedCoach
+        ? { followedCoach: typeof entry.followedCoach === 'string' ? entry.followedCoach : null } : null);
 
       // The transfer-success ledger (Update X): who landed whom, and how
       // good they were — feeds staff reputation at the yearly progression.
@@ -1414,6 +1504,9 @@
     a.morale = 68;
     a.coachRelationship = 55;
     a.teamRelationship = 50;
+    const head = gameState.getCoach(to.coachId);
+    if (head) { a.coachBondId = head.id; a.coachRapport = window.XCD.engine.Followers.rapport(a, head); }
+    window.XCD.engine.Followers.recordTransfer(gameState, a, fromSchool, to, { cut: true });
     a.transferGraceYear = gameState.year; // a fresh start — no lingering flight risk
     return to;
   }
@@ -1477,7 +1570,10 @@
         while (school[key].length > DI_ROSTER_LIMIT) {
           const roster = school[key].map((id) => gameState.world.athletes[id]).filter(Boolean);
           if (roster.length <= DI_ROSTER_LIMIT) { school[key] = roster.map((x) => x.id); break; }
-          const cut = roster.sort((x, y) => keepScore(x) - keepScore(y))[0];
+          // The player's own runner (Athlete Career) is never the one cut.
+          const cut = roster.filter((x) => !x.isPlayerAthlete)
+            .sort((x, y) => keepScore(x) - keepScore(y))[0];
+          if (!cut) break;
           school[key] = school[key].filter((id) => id !== cut.id);
           cut.schoolId = null;
           cuts.push({ athlete: cut, from: school });
@@ -1548,6 +1644,7 @@
     playerOffer,
     portalAppeal,
     transferRisk,
+    newToProgram,
     applyTransfers,
     openPortal,
     cutAthlete,

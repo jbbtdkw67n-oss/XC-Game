@@ -31,11 +31,30 @@
     const coach = game.getCoach(school.coachId);
     const assistant = school.assistantId ? game.getCoach(school.assistantId) : null;
     const Legacy = window.XCD.engine.Legacy;
-    const Rk = window.XCD.engine.Rankings;
     const prog = Legacy ? Legacy.program(game, school.id) : {};
     const divLabel = D.divisionFor(school).label;
-    const rankM = Rk ? Rk.teamRank(game, school.id, 'M') : null;
-    const rankW = Rk ? Rk.teamRank(game, school.id, 'W') : null;
+    const pollM = UI.pollRow(game, school.id, 'M');
+    const pollW = UI.pollRow(game, school.id, 'W');
+
+    // The men's and women's poll rank, front and center: the rank within the
+    // division's poll, the field size, and the move since the last poll.
+    const pollTile = (poll, label) => {
+      const rank = poll ? poll.rank : null;
+      const tier = !rank ? 'nr' : rank <= 10 ? 'top10' : rank <= 25 ? 'top25' : '';
+      let move = '';
+      if (rank && poll.prevRank) {
+        const d = poll.prevRank - rank;
+        move = d > 0 ? ` <span class="rank-move up">▲${d}</span>` : d < 0 ? ` <span class="rank-move down">▼${-d}</span>` : ' <span class="rank-move flat">—</span>';
+      }
+      return `
+        <div class="poll-tile ${tier}">
+          <div class="pt-rank">${rank ? '#' + rank : 'NR'}</div>
+          <div style="min-width:0;">
+            <div class="pt-label">${school.division || 'DI'} ${label}</div>
+            <div class="pt-sub">${rank ? `of ${poll.divisionSize}${move}` : 'Unranked'}</div>
+          </div>
+        </div>`;
+    };
 
     const rosterM = game.getRoster(school.id, 'M').sort((a, b) => b.currentOverall - a.currentOverall);
     const rosterW = game.getRoster(school.id, 'W').sort((a, b) => b.currentOverall - a.currentOverall);
@@ -43,7 +62,7 @@
     const rosterRows = (roster) => roster.length
       ? UI.listGroup(roster.slice(0, 12).map((a) => UI.listRow({
           badge: UI.avatar(a, { size: 40 }),
-          title: `${a.generational ? '⭐ ' : ''}${Utils.escapeHtml(a.fullName)}`,
+          title: `${a.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${Utils.escapeHtml(a.fullName)}`,
           sub: `${a.classYear} • ${Utils.escapeHtml(a.hometownState || '')}${a.injury ? ` • <span style="color:var(--danger);">🩹 ${Utils.escapeHtml(a.injury.type)}, out ~${a.injury.weeksRemaining} wk</span>` : ''}`,
           meta: UI.ratingBadge(a.currentOverall),
           attrs: { ath: a.id }
@@ -84,6 +103,48 @@
       });
     }
 
+    // Season-by-season results (Seasons tab): every finished season the
+    // program played, newest first — one line per squad with the team titles
+    // won, the NCAA finish, and the final poll ranking — plus the head coach
+    // who led it (tap the season to open their profile).
+    const seasonCoaches = {}; // year -> coach person (live or registry) for row clicks
+    const seasonRows = (() => {
+      if (!Legacy || !Legacy.completedSeasonYears) return [];
+      const ledger = (prog.coaches || []).slice().sort((a, b) => a.startYear - b.startYear);
+      const coachName = (s) => {
+        if (s.coachId) {
+          const hit = ledger.find((c) => c.coachId === s.coachId);
+          if (hit) return { id: s.coachId, name: hit.name };
+          const live = game.getCoach(s.coachId);
+          if (live) return { id: s.coachId, name: live.fullName };
+        }
+        // Seasons stamped before the coach was recorded: whoever's tenure
+        // covered that year, earliest first (a same-year hire takes over
+        // only after the season).
+        const hit = ledger.find((c) => s.year >= c.startYear && s.year <= (c.endYear || game.year));
+        return hit ? { id: hit.coachId, name: hit.name } : null;
+      };
+      return Legacy.completedSeasonYears(game)
+        .filter((y) => Legacy.programInSeason(game, school.id, y))
+        .map((y) => Legacy.programSeason(game, school.id, y, school.name))
+        .reverse()
+        .map((s) => {
+          const c = coachName(s);
+          if (c) {
+            // Only a real record (live coach or registry career) opens a profile.
+            const person = UI.resolvePerson(game, 'coach', c.id, c.name);
+            if (person.id || person.careerRecord) seasonCoaches[s.year] = person;
+          }
+          const r = UI.seasonResult(s, s.division || school.division || 'DI');
+          return UI.listRow({
+            badge: r.badge, tone: r.tone,
+            title: `${s.year}${c ? ` <span style="font-weight:400; color:var(--text-dim);">· ${Utils.escapeHtml(c.name)}</span>` : ''}`,
+            sub: r.lines,
+            attrs: seasonCoaches[s.year] ? { 'season-coach': s.year } : null
+          });
+        });
+    })();
+
     const hs = school.historicalSuccess || {};
     const row = (label, value) => `<div class="attr-row"><span class="attr-name">${label}</span><span><strong>${value}</strong></span></div>`;
 
@@ -111,8 +172,12 @@
         <div style="text-align:right;">
           <div style="font-size:30px; font-weight:800;">${school.prestige}</div>
           <div style="font-size:12px; color:var(--text-dim);">PRESTIGE${school.heritage >= 55 ? ' 🏛' : ''}</div>
-          <div style="font-size:12px; color:var(--text-faint); margin-top:2px;">M ${rankM ? '#' + rankM : '—'} · W ${rankW ? '#' + rankW : '—'}</div>
         </div>
+      </div>
+
+      <div class="poll-strip">
+        ${pollTile(pollM, 'Men')}
+        ${pollTile(pollW, 'Women')}
       </div>
 
       <div class="grid cols-4" style="margin-bottom:16px;">
@@ -125,6 +190,7 @@
       <div class="pc-tabs" role="tablist">
         <button data-pctab="rosters" class="active">Rosters</button>
         <button data-pctab="season">Season</button>
+        <button data-pctab="seasons">Year by Year</button>
         <button data-pctab="history">History</button>
       </div>
 
@@ -145,6 +211,15 @@
         <div class="card" style="padding:12px;">
           <h3>${season ? season.year : ''} Season</h3>
           ${scheduleList.length ? UI.listGroup(scheduleList) : '<div style="color:var(--text-dim); font-size:13px;">No meets scheduled.</div>'}
+        </div>
+      </div>
+
+      <div class="pc-tabpane" data-pcpane="seasons" hidden>
+        <div class="card" style="padding:12px;" id="sc-seasons">
+          <h3>Season-by-Season${seasonRows.length ? ` — ${seasonRows.length} season${seasonRows.length === 1 ? '' : 's'}` : ''}</h3>
+          ${seasonRows.length
+            ? UI.listGroup(seasonRows)
+            : '<div style="color:var(--text-dim); font-size:13px;">No finished seasons yet — each season is added here after the NCAA Championships.</div>'}
         </div>
       </div>
 
@@ -182,6 +257,12 @@
         tr.addEventListener('click', () => {
           const m = season.meets[tr.dataset.meet];
           if (m && UI.showMeetResults) UI.showMeetResults(game, m, 'M');
+        });
+      });
+      modal.querySelectorAll('[data-season-coach]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const c = seasonCoaches[el.dataset.seasonCoach];
+          if (c) UI.showCoachCard(c, game, { retired: !(c.id && game.getCoach(c.id)) });
         });
       });
       const coachEl = modal.querySelector('#sc-coach');

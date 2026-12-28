@@ -134,7 +134,7 @@
         const mine = t.schoolId === game.playerSchoolId;
         return `<tr class="clickable" data-school="${t.schoolId}" ${mine ? 'style="background:var(--accent-soft);"' : ''}>
           <td>${t.place}</td>
-          <td><strong>${Utils.escapeHtml(school ? school.name : '?')}</strong>${teamBidBadge(t)}</td>
+          <td>${UI.meetPollTag(game, res, t.schoolId, g)}<strong>${Utils.escapeHtml(school ? school.name : '?')}</strong>${teamBidBadge(t)}</td>
           <td class="num">${t.points}</td>
           <td style="color:var(--text-dim); font-size:12px;">${t.scorers.join(' + ')}</td>
           <td class="num">${typeof t.gap === 'number' ? `<span class="pack-gap-chip ${UI.screens.racecenter.gapTone(t.gap, res)}">${Races().formatGap(t.gap)}</span>` : '—'}</td>
@@ -151,8 +151,8 @@
         const honored = honor && f.place <= honor.count;
         return `<tr class="clickable" data-ath="${f.athleteId}" ${mine ? 'style="background:var(--accent-soft);"' : ''}>
           <td>${f.place}</td>
-          <td>${UI.avatar(game.getAthlete(f.athleteId) || { name: f.name, gender: g }, { size: 20 })} ${Utils.escapeHtml(f.name)}${honored ? ` <span title="${honor.label}">${honor.icon}</span>` : ''}${indivQualBadge(f)} <span style="color:var(--text-faint); font-size:11px;">${f.classYear || ''}</span></td>
-          <td>${Utils.escapeHtml(school ? school.name : '?')}</td>
+          <td>${UI.avatar(game.getAthlete(f.athleteId) || { name: f.name, gender: g }, { size: 20 })} ${Utils.escapeHtml(f.name)}${honored ? ` <span data-keep-emoji class="honor-mark" title="${honor.label}">${honor.icon}</span>` : ''}${indivQualBadge(f)} <span style="color:var(--text-faint); font-size:11px;">${f.classYear || ''}</span><div class="cell-sub mobile-only rk-ind-sub">${Utils.escapeHtml(school ? school.name : '?')}</div></td>
+          <td class="hide-mobile">${Utils.escapeHtml(school ? school.name : '?')}</td>
           <td class="num">${ft(f.time)}${UI.crTag ? UI.crTag(f) : ''}${UI.nrTag ? UI.nrTag(f) : ''}</td>
         </tr>`;
       }).join('') +
@@ -162,8 +162,8 @@
         const mine = d.schoolId === game.playerSchoolId;
         return `<tr class="clickable" data-ath="${d.athleteId}" ${mine ? 'style="background:var(--accent-soft);"' : ''} style="color:var(--text-faint);">
           <td title="Did Not Finish">DNF</td>
-          <td>${UI.avatar(game.getAthlete(d.athleteId) || { name: d.name, gender: g }, { size: 20 })} ${Utils.escapeHtml(d.name)} <span style="color:var(--text-faint); font-size:11px;">${d.classYear || ''}</span></td>
-          <td>${Utils.escapeHtml(school ? school.name : '?')}</td>
+          <td>${UI.avatar(game.getAthlete(d.athleteId) || { name: d.name, gender: g }, { size: 20 })} ${Utils.escapeHtml(d.name)} <span style="color:var(--text-faint); font-size:11px;">${d.classYear || ''}</span><div class="cell-sub mobile-only rk-ind-sub">${Utils.escapeHtml(school ? school.name : '?')}</div></td>
+          <td class="hide-mobile">${Utils.escapeHtml(school ? school.name : '?')}</td>
           <td class="num" title="${d.reason === 'bonk' ? 'Ran out of energy' : 'Injury or mishap'}">DNF</td>
         </tr>`;
       }).join('');
@@ -174,7 +174,7 @@
       return `
         <h3 style="margin:0 0 10px;">${g === 'M' ? "Men's" : "Women's"} ${Races().distKey(res.distanceM)}</h3>
         ${honor ? `<div style="margin:0 0 10px; padding:7px 12px; border:1px solid var(--border); border-radius:8px; color:var(--text-dim); font-size:12.5px;">
-          ${honor.icon} Championship race — the top ${honor.count} finishers earn <strong>${honor.label}</strong> honors, marked ${honor.icon}.
+          <span data-keep-emoji>${honor.icon}</span> Championship race — the top ${honor.count} finishers earn <strong>${honor.label}</strong> honors, marked <span data-keep-emoji>${honor.icon}</span>.
         </div>` : ''}
         ${isRegional ? `<div style="margin:0 0 10px; padding:7px 12px; border:1px solid var(--border); border-radius:8px; color:var(--text-dim); font-size:12.5px;">
           🎟 Nationals qualifiers — <strong style="color:var(--success);">NQ</strong> automatic team bid · <strong style="color:var(--accent);">AL</strong> at-large team bid · <strong style="color:var(--accent);">IQ</strong> individual qualifier. These teams and runners advance to the NCAA Championships.
@@ -192,7 +192,7 @@
           <div class="card" style="padding:12px;">
             <h3>Individuals — ${res.finishers.length}${res.finisherCount > res.finishers.length ? ` of ${res.finisherCount} recorded` : ' finishers'}${res.dnfs && res.dnfs.length ? ` • ${res.dnfs.length} DNF` : ''}</h3>
             <div class="table-wrap" style="max-height:340px; overflow-y:auto;">
-              <table class="data"><thead><tr><th class="col-rank">Pl</th><th class="col-grow">Runner</th><th>School</th><th class="num">Time</th></tr></thead>
+              <table class="data"><thead><tr><th class="col-rank">Pl</th><th class="col-grow">Runner</th><th class="hide-mobile">School</th><th class="num">Time</th></tr></thead>
               <tbody>${indivRows}</tbody></table>
             </div>
           </div>
@@ -346,7 +346,7 @@
   function optionLabel(d, block) {
     const c = d.cost;
     const trip = c.mode === 'home' ? 'Home · free' : `${c.mode === 'flight' ? '✈️' : '🚌'} ${c.miles} mi · ${money(c.total)}`;
-    return `${d.tierIcon ? d.tierIcon + ' ' : ''}${d.meet.name} — ${trip} · ${d.speed.icon ? d.speed.icon + ' ' : ''}${d.speed.label} · ${d.field}/${d.cap} teams${block ? ' · ' + block : ''}`;
+    return `${d.tierMark ? d.tierMark + ' ' : ''}${d.meet.name} — ${trip} · ${d.speed.icon ? d.speed.icon + ' ' : ''}${d.speed.label} · ${d.field}/${d.cap} teams${block ? ' · ' + block : ''}`;
   }
 
   function budgetCard(game, sp, editable) {
@@ -393,7 +393,7 @@
         </select>`;
       const meta = d ? `
         <div class="sb-meta">
-          <span class="sb-tier t-${cur.tier}">${d.tierIcon ? d.tierIcon + ' ' : ''}${d.tierLabel}</span>
+          <span class="sb-tier t-${cur.tier}">${d.tierIcon ? `<span data-keep-emoji>${d.tierIcon}</span> ` : ''}${d.tierLabel}</span>
           <span>${travelText(d.cost)}</span>
           ${UI.meetSpeedTag(cur)}
           <span>📍 ${Utils.escapeHtml(d.course.location || '')}</span>
@@ -470,7 +470,7 @@
         <div class="sb-meet ${d.mine ? 'mine' : ''}">
           <div class="sb-meet-head">
             <div class="sb-meet-main">
-              <div class="sb-meet-name">${d.tierIcon ? d.tierIcon + ' ' : ''}${Utils.escapeHtml(m.name)}</div>
+              <div class="sb-meet-name">${d.tierIcon ? `<span data-keep-emoji>${d.tierIcon}</span> ` : ''}${Utils.escapeHtml(m.name)}</div>
               <div class="sb-meet-sub">${Utils.escapeHtml(d.course.location || '')} · ${tripShort(d.cost)} · ${UI.meetSpeedTag(m)} · ${d.field}/${d.cap} teams</div>
             </div>
             <div class="sb-meet-act">${action}</div>
@@ -499,12 +499,77 @@
       </div>`;
   }
 
-  function wireBuilder(game, container, rerender) {
+  /*
+   * WebKit (Safari, the iPhone app) crashes the page if a <select> is
+   * destroyed while its native picker is still dismissing — which is exactly
+   * what rebuilding the screen from a select's change handler does (the game
+   * reloads to the menu). So a drop-down change never rebuilds the screen:
+   * once the event unwinds, the next frame is drawn off-screen and patched
+   * in, with every <select> kept alive and updated in place.
+   */
+  function syncAttrs(live, fresh) {
+    [...live.attributes].forEach((a) => { if (!fresh.hasAttribute(a.name)) live.removeAttribute(a.name); });
+    [...fresh.attributes].forEach((a) => { if (live.getAttribute(a.name) !== a.value) live.setAttribute(a.name, a.value); });
+  }
+
+  function syncSelect(live, fresh) {
+    syncAttrs(live, fresh);
+    const lo = live.options, fo = fresh.options;
+    for (let i = 0; i < fo.length; i++) {
+      let o = lo[i];
+      if (!o) { o = document.createElement('option'); live.appendChild(o); }
+      if (o.value !== fo[i].value) o.value = fo[i].value;
+      if (o.text !== fo[i].text) o.text = fo[i].text;
+      if (o.disabled !== fo[i].disabled) o.disabled = fo[i].disabled;
+    }
+    while (lo.length > fo.length) lo[lo.length - 1].remove();
+    if (live.value !== fresh.value) live.value = fresh.value;
+  }
+
+  // Make `live` look like `fresh`. Subtrees without a <select> are swapped
+  // wholesale (bringing their freshly wired handlers); a <select> and its
+  // ancestors are kept. False when the shapes differ.
+  function patchKeepingSelects(live, fresh, isRoot) {
+    if (live.nodeName === 'SELECT') { syncSelect(live, fresh); return true; }
+    if (!live.querySelector('select')) { live.replaceWith(fresh); return true; }
+    // Whitespace between tags varies with the template branch; skip it.
+    const kids = (el) => [...el.childNodes].filter((n) => n.nodeType !== 3 || /\S/.test(n.data));
+    const lk = kids(live), fk = kids(fresh);
+    if (lk.length !== fk.length) return false;
+    if (!isRoot) syncAttrs(live, fresh); // the screen wrapper keeps its own
+    for (let i = 0; i < lk.length; i++) {
+      const l = lk[i], f = fk[i];
+      if (l.nodeType !== f.nodeType || l.nodeName !== f.nodeName) {
+        if (l.nodeType === 1 && l.querySelector('select')) return false;
+        l.replaceWith(f);
+      } else if (l.nodeType === 1) {
+        if (!patchKeepingSelects(l, f)) return false;
+      } else if (l.nodeType === 3 && l.data !== f.data) {
+        l.data = f.data;
+      }
+    }
+    return true;
+  }
+
+  function refreshInPlace(container) {
+    setTimeout(() => {
+      if (!container.isConnected || UI.state.currentScreen !== 'schedule') return;
+      const fresh = document.createElement('div');
+      render(container, fresh);
+      // Swap emoji for icons first, the same way the live page was painted,
+      // so the two trees line up node for node.
+      if (window.XCD.icons && window.XCD.icons.paint) window.XCD.icons.paint(fresh);
+      const ok = patchKeepingSelects(container, fresh, true);
+      if (!ok) render(container); // shapes changed: the picker is long gone by now
+    }, 0);
+  }
+
+  function wireBuilder(game, container, rerender, refresh) {
     container.querySelectorAll('[data-sb-week]').forEach((sel) => {
       sel.addEventListener('change', () => {
         const r = MC().selectMeet(game, Number(sel.dataset.sbWeek), sel.value || null);
         UI.toast(r.message, r.ok ? 'success' : 'error');
-        rerender();
+        refresh();
       });
     });
     container.querySelectorAll('[data-sb-browse]').forEach((b) => b.addEventListener('click', () => {
@@ -520,7 +585,7 @@
     const rv = container.querySelector('#sb-rivals');
     if (rv) rv.addEventListener('change', () => { sbRivalsOnly = rv.checked; rerender(); });
     const so = container.querySelector('#sb-sort');
-    if (so) so.addEventListener('change', () => { sbSort = so.value; rerender(); });
+    if (so) so.addEventListener('change', () => { sbSort = so.value; refresh(); });
     container.querySelectorAll('[data-sb-enter]').forEach((b) => b.addEventListener('click', () => {
       const r = MC().selectMeet(game, Number(b.dataset.sbEnterWeek), b.dataset.sbEnter);
       UI.toast(r.message, r.ok ? 'success' : 'error');
@@ -528,7 +593,11 @@
     }));
   }
 
-  function render(container) {
+  function render(container, into) {
+    // `into` (optional): draw into a detached element instead — the in-place
+    // refresh below builds the next frame there. Handlers always act on the
+    // live `container`.
+    const root = into || container;
     const game = UI.state.game;
     const season = game.season;
     const school = game.getPlayerSchool();
@@ -539,7 +608,7 @@
       ...season.raceWeeks.map((w) => {
         const meet = season.playerMeetByWeek[w] && season.meets[season.playerMeetByWeek[w]];
         const label = meet
-          ? (meet.preNationals ? '🏆 Pre-Nationals' : meet.elite ? '⭐ Elite Invitational' : typeLabel[meet.type] || 'Invitational')
+          ? (meet.preNationals ? '<span data-keep-emoji>🏆</span> Pre-Nationals' : meet.elite ? '<span data-keep-emoji>⭐</span> Elite Invitational' : typeLabel[meet.type] || 'Invitational')
           : (season.calendarVersion ? 'Off week' : 'Invitational');
         return { week: w, label };
       }),
@@ -606,9 +675,22 @@
       return { week, label, meet, done, note, status, field, conditions, where };
     });
 
+    // ⚡ The week the squad's one peak of the season lands (Update 25).
+    const TE = window.XCD.engine.Training;
+    const mySchool = game.getPlayerSchool();
+    const peakWeeks = {};
+    if (TE.squadForm && mySchool) {
+      ['M', 'W'].forEach((g) => {
+        const f = TE.squadForm(game, mySchool, g);
+        if (f && f.peakUsed && f.peakWeek) (peakWeeks[f.peakWeek] = peakWeeks[f.peakWeek] || []).push(g === 'M' ? 'men' : 'women');
+      });
+    }
+    const peakTag = (w) => peakWeeks[w]
+      ? ` <span title="Peak week: your ${peakWeeks[w].join(' & ')}">⚡</span>` : '';
+
     const rows = entries.map((e) => `
       <tr class="${e.meet && e.done ? 'clickable' : ''}" ${e.meet && e.done ? `data-meet="${e.meet.id}"` : ''}>
-        <td>Wk ${e.week}</td>
+        <td>Wk ${e.week}${peakTag(e.week)}</td>
         <td><strong>${e.meet ? Utils.escapeHtml(e.meet.name) : (e.note || 'No meet')}</strong>
           ${e.meet ? `<span style="color:var(--text-faint); font-size:11px;"> ${e.label}</span>` : ''}
           ${e.where ? `<div style="color:var(--text-faint); font-size:11px;">${Utils.escapeHtml(e.where)}</div>` : ''}</td>
@@ -620,9 +702,9 @@
     // Meet cards (phone): date, name, importance, conditions, and — after
     // the race — the result, with a big touch-friendly results button.
     const meetCards = entries.map((e) => {
-      const importance = e.label === 'Nationals' ? '🏆 Nationals'
-        : e.label === 'Regional' ? '🌍 Regional'
-        : e.label === 'Conference' ? '🏅 Conference'
+      const importance = e.label === 'Nationals' ? ':trophy-national: Nationals'
+        : e.label === 'Regional' ? ':trophy-regional: Regional'
+        : e.label === 'Conference' ? ':trophy-conference: Conference'
         : e.label;
       const thisWeek = e.week === game.week;
       return `
@@ -630,7 +712,7 @@
         ${thisWeek ? 'style="border-color:var(--warning);"' : ''}>
         <div class="m-head">
           <div class="m-title">${e.meet ? Utils.escapeHtml(e.meet.name) : (e.note || 'No meet')}
-            <div class="m-sub">Week ${e.week} • ${importance}${e.field ? ' • ' + e.field : ''}</div>
+            <div class="m-sub">Week ${e.week}${peakTag(e.week)} • ${importance}${e.field ? ' • ' + e.field : ''}</div>
             ${e.where ? `<div class="m-sub">${Utils.escapeHtml(e.where)}</div>` : ''}
             ${e.conditions ? `<div class="m-sub">${e.conditions}</div>` : ''}
           </div>
@@ -694,7 +776,7 @@
                       ${o.eligible ? '' : 'disabled'}
                       title="${o.eligible ? Utils.escapeHtml([o.host ? 'Host: ' + o.host + ' · ' + o.field + ' teams' : '', courseTip(o.course)].filter(Boolean).join(' · ')) : 'Requires prestige ' + o.prestigeReq + '+ (or a top-25 ranking)'}"
                       style="${o.selected ? '' : o.eligible ? '' : 'opacity:0.55;'}">
-                      ${o.tier === 'Elite' ? '⭐ ' : o.tier === 'Premier' ? '◆ ' : o.tier === 'Rest' ? '😴 ' : ''}${Utils.escapeHtml(o.label)}${!o.eligible ? ` 🔒${o.prestigeReq}` : ''}
+                      ${o.tier === 'Elite' ? '<span data-keep-emoji>⭐</span> ' : o.tier === 'Premier' ? '◆ ' : o.tier === 'Rest' ? '😴 ' : ''}${Utils.escapeHtml(o.label)}${!o.eligible ? ` 🔒${o.prestigeReq}` : ''}
                     </button>`).join('')}
                 </div>
                 ${(() => {
@@ -729,7 +811,31 @@
       </div>`;
     }
 
-    container.innerHTML = `
+    // The season at a glance: the next race, how many are run, the best
+    // finish so far, and the travel budget (or the squads' peak week).
+    const meetEntries = entries.filter((e) => e.meet);
+    const ran = meetEntries.filter((e) => e.done);
+    const next = meetEntries.find((e) => !e.done && e.week >= game.week);
+    let best = null;
+    ran.forEach((e) => ['M', 'W'].forEach((g) => {
+      const res = e.meet.results[g];
+      const mine = res && res.teamScores.find((t) => t.schoolId === game.playerSchoolId);
+      if (mine && (!best || mine.place < best.place)) best = { place: mine.place, g, meet: e.meet.name, of: res.teamScores.length };
+    }));
+    const sTile = (label, value, sub) => `<div class="stat-tile"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+    const spend = realSchedule ? MC().playerSpend(game) : null;
+    const peakList = Object.keys(peakWeeks).map(Number).sort((a, b) => a - b);
+    const seasonTiles = `
+      <div class="grid cols-4" style="margin-bottom:16px;">
+        ${sTile('Next Race', next ? (next.week === game.week ? 'This week' : `Week ${next.week}`) : '—', next ? Utils.escapeHtml(next.meet.name) : (ran.length ? 'the season is run' : 'no meets scheduled yet'))}
+        ${sTile('Races Run', `${ran.length}<span class="tile-of"> / ${meetEntries.length}</span>`, `${meetEntries.length - ran.length} still to come`)}
+        ${sTile('Best Finish', best ? `${best.g} ${Utils.ordinal(best.place)}` : '—', best ? `of ${best.of} at the ${Utils.escapeHtml(best.meet)}` : 'no results yet')}
+        ${spend
+          ? sTile('Travel', money(spend.spent), `of ${money(spend.budget)} for ${spend.count} meet${spend.count === 1 ? '' : 's'}`)
+          : sTile('Peak Week', peakList.length ? `Week ${peakList[0]}` : '—', peakList.length ? `your ${peakWeeks[peakList[0]].join(' & ')}` : 'no peak planned yet')}
+      </div>`;
+
+    root.innerHTML = `
       <div class="screen-header">
         ${UI.screenTitle('Schedule', `${season.year} season · Men ${rankM ? '#' + rankM : '—'} · Women ${rankW ? '#' + rankW : '—'}`)}
         <div class="actions">
@@ -737,6 +843,7 @@
             ? '<button class="btn primary" id="btn-race-center">📺 Race Center (last meet)</button>' : ''}
         </div>
       </div>
+      ${seasonTiles}
       ${UI.sectionLabel('Your Season')}
       ${scheduleHtml}
       ${browserCard}
@@ -753,37 +860,37 @@
           <tbody>${rows}</tbody>
         </table></div>
         <div class="card-list mobile-only">${meetCards}</div>
-        <div style="color:var(--text-faint); font-size:12px; margin-top:8px;">Tap a completed meet for full results.</div>
+        <div class="foot-note">Tap a completed meet for full results. ⚡ marks the week a squad's one peak of the season lands; weather is forecast the week before a race.</div>
       </div>
       ${previewHtml ? UI.sectionLabel('Around the Nation') + previewHtml : ''}`;
 
-    container.querySelectorAll('[data-meet]').forEach((tr) => {
+    root.querySelectorAll('[data-meet]').forEach((tr) => {
       tr.addEventListener('click', () => {
         const meet = season.meets[tr.dataset.meet];
         meetResultModal(game, meet, 'M');
       });
     });
-    container.querySelectorAll('[data-school]').forEach((el) => {
+    root.querySelectorAll('[data-school]').forEach((el) => {
       el.addEventListener('click', () => {
         const s = game.getSchool(el.dataset.school);
         if (s && UI.showSchoolCard) UI.showSchoolCard(s, game);
       });
     });
     // "In the Field" projected-leader clicks + division/gender filter buttons.
-    container.querySelectorAll('[data-ath]').forEach((el) => {
+    root.querySelectorAll('[data-ath]').forEach((el) => {
       el.addEventListener('click', () => { if (UI.openAthlete) UI.openAthlete(game, el.dataset.ath); });
     });
-    container.querySelectorAll('[data-if-div]').forEach((btn) => {
+    root.querySelectorAll('[data-if-div]').forEach((btn) => {
       btn.addEventListener('click', () => { ifDiv = btn.dataset.ifDiv; render(container); });
     });
-    container.querySelectorAll('[data-if-gender]').forEach((btn) => {
+    root.querySelectorAll('[data-if-gender]').forEach((btn) => {
       btn.addEventListener('click', () => { ifGender = btn.dataset.ifGender; render(container); });
     });
 
-    const rcBtn = container.querySelector('#btn-race-center');
+    const rcBtn = root.querySelector('#btn-race-center');
     if (rcBtn) rcBtn.addEventListener('click', () => UI.navigate('racecenter'));
 
-    container.querySelectorAll('[data-sched-week]').forEach((btn) => {
+    root.querySelectorAll('[data-sched-week]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.disabled) return;
         const wk = Number(btn.dataset.schedWeek);
@@ -794,10 +901,10 @@
       });
     });
 
-    if (realSchedule) wireBuilder(game, container, () => render(container));
+    if (realSchedule) wireBuilder(game, root, () => render(container), () => refreshInPlace(container));
 
     // Finalize (Section 15): permanently lock the season's slate.
-    const finalizeBtn = container.querySelector('#btn-finalize-schedule');
+    const finalizeBtn = root.querySelector('#btn-finalize-schedule');
     if (finalizeBtn) finalizeBtn.addEventListener('click', () => {
       if (!game.controlsScheduling()) { UI.toast('Only the head coach finalizes the schedule.', 'error'); return; }
       if (realSchedule) {
@@ -811,5 +918,18 @@
     });
   }
 
-  UI.screens.schedule = { render };
+  // Back to the screen's load-in defaults (tabs, sub-tabs, toggles, filters).
+  // Called by the shell whenever the player navigates INTO this screen, so
+  // leaving a tab and coming back always lands on its default view.
+  function reset() {
+    ifDiv = null;
+    ifGender = 'M';
+    sbWeek = null;
+    sbDiv = 'all';
+    sbRankedOnly = false;
+    sbRivalsOnly = false;
+    sbSort = 'strength';
+  }
+
+  UI.screens.schedule = { render, reset };
 })();

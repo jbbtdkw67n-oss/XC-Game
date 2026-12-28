@@ -26,8 +26,8 @@
   const CATEGORY = {
     'athlete:injured': 'team', 'staff:assistantLeft': 'career', 'season:started': 'team', 'portal:opened': 'team',
     'recruit:committed': 'recruiting', 'recruit:decommitted': 'recruiting', 'recruit:signingDay': 'recruiting',
-    'jobs:marketOpened': 'career', 'jobs:newOpening': 'career', 'career:hotSeat': 'career', 'career:fired': 'career',
-    'race:completed': 'results', 'nationals:selection': 'results'
+    'jobs:marketOpened': 'career', 'jobs:newOpening': 'career', 'jobs:promotionOffer': 'career', 'career:hotSeat': 'career', 'career:fired': 'career',
+    'race:completed': 'results', 'nationals:selection': 'results', 'achievement:unlocked': 'career'
   };
   const FILTERS = [
     { key: 'all', label: 'All' }, { key: 'action', label: 'Needs action' }, { key: 'unread', label: 'Unread' },
@@ -45,7 +45,14 @@
   // 'jobs' for the Available Jobs picker.
   function decisions(game) {
     const out = [];
-    const school = game.getPlayerSchool();
+    // Athlete Career: a runner has no program decisions; the only live
+    // decision is one that holds the week.
+    if (game.isAthlete && game.isAthlete()) {
+      const hold = window.XCD.engine.AthleteCareer.blockingDecision(game);
+      if (hold) out.push({ key: 'athlete-' + hold.key, icon: '✋', title: hold.title, body: hold.body, go: hold.screen || 'athlete', cta: 'Recruitment' });
+      return out;
+    }
+    const school = UI.homeSchool(game);
     const f = game.weeklyFlow || {};
     if (game.week === 1 && game.week1Complete && !game.week1Complete()) {
       out.push({ key: 'week1', icon: '📋', title: 'Finish the Week 1 season setup', body: 'Week 2 stays locked until the checklist on the Dashboard is complete.', go: 'dashboard', cta: 'Checklist' });
@@ -65,7 +72,7 @@
     }
     const C = window.XCD.engine.Coaching;
     if (!game.isAssistant() && C && C.assistantSeatVacant && C.assistantSeatVacant(game)) {
-      out.push({ key: 'asst', icon: '🧑‍🏫', title: 'Your assistant chair is empty', body: game.assistantDeparture ? `${game.assistantDeparture.coachName} left — hire a replacement from the pool.` : 'Hire a coordinator from the pool.', go: 'school', cta: 'My Program' });
+      out.push({ key: 'asst', icon: '🧑‍🏫', title: 'Your assistant chair is empty', body: game.assistantDeparture ? `${game.assistantDeparture.coachName} left. Hire a replacement from the staff market.` : 'Hire a coordinator from the staff market.', go: 'school:staff', cta: 'Staff Market' });
     }
     if (game.week === 1 && !game.isAssistant() && game.rosterLimitStatus) {
       const rl = game.rosterLimitStatus();
@@ -91,8 +98,7 @@
       return;
     }
     const [screen, tab] = String(target).split(':');
-    if (tab && UI.screens[screen] && UI.screens[screen].openTab) UI.screens[screen].openTab(tab);
-    UI.navigate(UI.screens[screen] ? screen : 'dashboard');
+    UI.navigate(UI.screens[screen] ? screen : 'dashboard', tab);
   }
   UI.inboxGo = go;
 
@@ -111,7 +117,42 @@
     </div>`;
   }
 
+  /* ---------------- Phone (the approved Inbox mockup) ----------------
+   * No icons: a tag (DECISION / IMPORTANT / FYI) with the category and
+   * week, a bold title, one line of detail, and check / clear on the right.
+   * An unread item has a blue dot. Tapping the item opens what it's about. */
+  const CAT_LABEL = { team: 'Team', recruiting: 'Recruiting', career: 'Career', results: 'Results' };
+  const li = (n) => (UI.lineIcon ? UI.lineIcon(n, 17) : '');
+  function shortWhen(game, it) {
+    if (it.year === game.year && it.week === game.week) return 'This week';
+    return it.year === game.year ? `Wk ${it.week}` : `Wk ${it.week}, ${it.year}`;
+  }
+  function phoneItemHtml(game, it) {
+    const p = PRIORITY[it.priority] || PRIORITY[1];
+    const cat = CAT_LABEL[CATEGORY[it.eventType]];
+    return `<div class="mi-row inbox-item p${it.priority || 1}${it.read ? ' read' : ''}" data-inbox-item="${it.id}">
+      <span class="mi-dot${it.read ? ' off' : ''}" aria-label="${it.read ? '' : 'Unread'}"></span>
+      <div class="mi-body">
+        <div class="mi-meta"><span class="mi-tag t-${p.tone}">${p.label.toUpperCase()}</span><span>${cat ? `${cat} · ` : ''}${shortWhen(game, it)}</span></div>
+        <div class="mi-title">${Utils.escapeHtml(it.title)}</div>
+        ${it.body ? `<div class="mi-sub">${Utils.escapeHtml(it.body)}</div>` : ''}
+      </div>
+      <div class="mi-actions">
+        ${it.read ? '' : `<button class="mi-btn" data-inbox-read="${it.id}" aria-label="Mark read">${li('check')}</button>`}
+        <button class="mi-btn inbox-dismiss" data-inbox-dismiss="${it.id}" aria-label="Clear this notification">${li('x')}</button>
+      </div>
+    </div>`;
+  }
+  function phoneNowHtml(live) {
+    return `<div class="card mi-now ${live.length ? '' : 'calm'}">
+      <h2>${live.length ? 'Needs you now' : 'Nothing needs you right now'}</h2>
+      ${live.length ? live.map((d) => `<button class="mi-go" data-inbox-go="${d.go}"><span><b>${Utils.escapeHtml(d.title)}</b><span class="mi-sub">${Utils.escapeHtml(d.body)}</span></span>${li('chev')}</button>`).join('')
+        : '<div class="mi-sub">Every decision for this week is handled. Advance, or sim ahead.</div>'}
+    </div>`;
+  }
+
   function itemHtml(game, it) {
+    if (UI.isMobile()) return phoneItemHtml(game, it);
     const p = PRIORITY[it.priority] || PRIORITY[1];
     return `<div class="inbox-item p${it.priority || 1}${it.read ? ' read' : ''}" data-inbox-item="${it.id}">
       <span class="inbox-item-icon t-${p.tone}">${it.icon || '•'}</span>
@@ -154,7 +195,23 @@
       { label: 'Previous seasons', rows: list.filter((i) => i.year !== game.year) }
     ].filter((g) => g.rows.length);
 
-    container.innerHTML = `
+    if (UI.isMobile()) {
+      container.innerHTML = `
+        <div class="screen-header">${UI.screenTitle('Inbox', `${unread} unread · ${items.length} total`)}</div>
+        ${phoneNowHtml(live)}
+        <div class="mi-chips" role="tablist">
+          ${FILTERS.map((f) => `<button data-inbox-filter="${f.key}" class="m-chip${filter === f.key ? ' active' : ''}" aria-pressed="${filter === f.key}">${f.label.replace(/^\S+ (?=[A-Z])/u, '')}${counts[f.key] && f.key !== 'all' ? ` · ${counts[f.key]}` : ''}</button>`).join('')}
+        </div>
+        <div class="card mi-list">
+          ${list.length ? list.map((it) => phoneItemHtml(game, it)).join('')
+            : `<div class="m-empty">${items.length ? 'Nothing matches this filter.' : 'Your inbox is empty. Injuries, commitments, race results, the portal, Selection Day and job offers land here as the season unfolds.'}</div>`}
+        </div>
+        <div class="mi-foot">
+          <button class="btn" id="inbox-read-all" ${unread ? '' : 'disabled'}>Mark all read</button>
+          <button class="btn" id="inbox-clear" ${items.some((i) => i.read) ? '' : 'disabled'}>Clear read</button>
+          <button class="btn danger-text" id="inbox-clear-all" ${list.length ? '' : 'disabled'}>${filter === 'all' ? 'Clear all' : 'Clear shown'}</button>
+        </div>`;
+    } else container.innerHTML = `
       <div class="screen-header">
         ${UI.screenTitle('Inbox', `${unread} unread · ${items.length} total`)}
         <div class="actions">
@@ -247,6 +304,13 @@
     const unread = Inbox().unread(game);
     if (!live.length && !unread.length) return '';
     const top = unread.slice().sort((a, b) => (b.priority || 1) - (a.priority || 1)).slice(0, 3);
+    if (UI.isMobile()) {
+      return `<div class="card inbox-card mi-card" style="margin-bottom:16px;">
+        <div class="card-title"><h2>Inbox</h2><button class="btn small" data-inbox-go="inbox">Open</button></div>
+        ${live.length ? live.slice(0, 3).map((d) => `<button class="mi-go" data-inbox-go="${d.go}"><span><b>${Utils.escapeHtml(d.title)}</b><span class="mi-sub">${Utils.escapeHtml(d.body)}</span></span>${li('chev')}</button>`).join('') : ''}
+        ${top.map((it) => phoneItemHtml(game, it)).join('')}
+      </div>`;
+    }
     return `
       <div class="card inbox-card" style="margin-bottom:16px;">
         <div class="inbox-card-head">
@@ -268,5 +332,12 @@
     if (clear) clear.addEventListener('click', () => { Inbox().clearAll(game, (i) => !i.read); UI.renderShell(); });
   };
 
-  UI.screens.inbox = { render, decisions };
+  // Back to the screen's load-in defaults (tabs, sub-tabs, toggles, filters).
+  // Called by the shell whenever the player navigates INTO this screen, so
+  // leaving a tab and coming back always lands on its default view.
+  function reset() {
+    filter = 'all';
+  }
+
+  UI.screens.inbox = { render, reset, decisions };
 })();

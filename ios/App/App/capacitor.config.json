@@ -7,5 +7,7 @@
 		"backgroundColor": "#0e1116",
 		"scrollEnabled": false
 	},
-	"packageClassList": []
+	"packageClassList": [
+		"HapticsPlugin"
+	]
 }

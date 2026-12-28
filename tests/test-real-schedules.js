@@ -103,8 +103,13 @@ async function run() {
     speedInOptions: [...document.querySelectorAll('select[data-sb-week] option')].some((o) => /Fast|Slow|Average/.test(o.textContent)),
     budget: /Travel budget/.test(document.querySelector('.sb-budget').textContent),
     browser: !!document.querySelector('#meet-browser .sb-meet'),
-    chips: document.querySelectorAll('#meet-browser .sb-chip').length
+    chips: document.querySelectorAll('#meet-browser .sb-chip').length,
+    // The famous invitationals keep their elite star inside the drop-down
+    // (the icon painter strips emoji from <option> text, so it's a text ★).
+    starred: ['Roy Griak Invitational', 'Nuttycombe Wisconsin Invitational'].map((n) =>
+      [...document.querySelectorAll('select[data-sb-week] option')].some((o) => o.textContent.startsWith('★ ' + n)))
   }));
+  ok(ui.starred.every(Boolean), 'Roy Griak and Nuttycombe show the ★ elite mark in the drop-down: ' + JSON.stringify(ui.starred));
   ok(ui.selects === 9, 'one drop-down per regular-season week: ' + ui.selects);
   ok(ui.speed && ui.speedInOptions, 'fast/slow course is listed in the builder');
   ok(ui.budget && ui.browser && ui.chips > 0, 'budget + meet browser with team chips render: ' + JSON.stringify(ui));
@@ -113,9 +118,26 @@ async function run() {
     const sel = [...document.querySelectorAll('select[data-sb-week]')].find((s) => s.value);
     return sel ? sel.dataset.sbWeek : null;
   });
+  await page.evaluate((w) => {
+    window.__sbSel = document.querySelector(`select[data-sb-week="${w}"]`);
+    window.__sbSort = document.getElementById('sb-sort');
+  }, pickWeek);
   await page.selectOption(`select[data-sb-week="${pickWeek}"]`, '');
   await page.waitForTimeout(100);
   ok(await page.evaluate((w) => !window.XCD.ui.state.game.season.playerMeetByWeek[w], pickWeek), 'the drop-down sets an off week');
+  // Safari crashes (the game reloads to the menu) when a <select> is destroyed
+  // while its picker is dismissing: a drop-down change must update the screen
+  // in place, keeping every <select> alive.
+  const kept = await page.evaluate((w) => ({
+    sel: document.querySelector(`select[data-sb-week="${w}"]`) === window.__sbSel,
+    value: window.__sbSel.value,
+    glance: /Off week/.test(document.getElementById('season-schedule').textContent)
+  }), pickWeek);
+  ok(kept.sel && kept.value === '' && kept.glance, 'an off-week pick updates the builder in place, the drop-down survives: ' + JSON.stringify(kept));
+  await page.selectOption('#sb-sort', 'cost');
+  await page.waitForTimeout(100);
+  ok(await page.evaluate(() => document.getElementById('sb-sort') === window.__sbSort && document.getElementById('sb-sort').value === 'cost'),
+    'the meet browser sort drop-down survives its own change');
   // Browser filters.
   await page.click('[data-sb-div="DII"]');
   await page.click('#sb-ranked');

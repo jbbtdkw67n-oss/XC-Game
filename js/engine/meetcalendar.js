@@ -46,6 +46,11 @@
 
   const TIER_LABEL = { elite: 'Elite', prenats: 'Pre-Nationals', major: 'Major', invite: 'Invitational' };
   const TIER_ICON = { elite: '⭐', prenats: '🏆', major: '◆', invite: '' };
+  // Plain-text tier marks for places that can't hold an icon (the Schedule
+  // Builder's dropdown options): the icon painter strips emoji from <option>
+  // text, so the elite ⭐ vanished there. These glyphs aren't emoji, so they
+  // survive the painter and render as text on every platform.
+  const TIER_MARK = { elite: '★', prenats: '★', major: '◆', invite: '' };
 
   /* ================================================================ *
    * Travel cost
@@ -125,9 +130,15 @@
     const usedNames = new Set(entries.map((e) => e.name));
     const addLocal = (host) => {
       const st = host.state;
-      // The emptiest weekend around this host (then nationwide).
-      const week = WEEKS.slice().sort((a, b) =>
-        (stateLoad[st][a] * 4 + globalLoad[a]) - (stateLoad[st][b] * 4 + globalLoad[b]) || rng.next() - 0.5)[0];
+      // The emptiest weekend around this host (then nationwide), ties broken
+      // at random. The tie-break keys are drawn up front, one per weekend in
+      // a fixed order: a comparator that draws from the RNG is inconsistent,
+      // and the engine may then sort (and draw) differently once the code is
+      // JIT-compiled, so the same seed built a different calendar run to run.
+      const tie = {};
+      WEEKS.forEach((w) => { tie[w] = rng.next(); });
+      const load = (w) => stateLoad[st][w] * 4 + globalLoad[w];
+      const week = WEEKS.slice().sort((a, b) => (load(a) - load(b)) || (tie[a] - tie[b]))[0];
       const major = host.prestige >= 68 && facilityAvg(host) >= 55 && rng.bool(0.65);
       let name = window.XCD.data.customMeetName && window.XCD.data.customMeetName(entries.length + 1);
       if (!name || usedNames.has(name)) name = `${host.name} ${rng.choice(NAME_STYLES)}`;
@@ -255,7 +266,7 @@
     const div = school.division || 'DI';
     const p = school.prestige;
     const base = Math.round((2500 + p * p * 8) * (DIV_SCALE[div] || 0.8) *
-      (div === 'DI' ? (TIER_SCALE[school.conferenceTier] || 0.9) : 1));
+      (div === 'DI' ? (TIER_SCALE[window.XCD.data.effectiveTier(school)] || 0.9) : 1));
     const rating = travelRating(school);
     const ratingMult = 0.8 + rating / 250;
     const momentum = school.travelMomentum || 0;
@@ -659,6 +670,7 @@
     return {
       meet, cost, access: acc, mine, room, course, speed,
       tierLabel: TIER_LABEL[meet.tier] || 'Invitational', tierIcon: TIER_ICON[meet.tier] || '',
+      tierMark: TIER_MARK[meet.tier] || '',
       field: (meet.schoolIds || []).length, cap: meet.cap || null
     };
   }
@@ -718,7 +730,7 @@
   }
 
   window.XCD.engine.MeetCalendar = {
-    CFG, WEEKS, CAL_VERSION, TIER_LABEL, TIER_ICON, STYLE_LABEL,
+    CFG, WEEKS, CAL_VERSION, TIER_LABEL, TIER_ICON, TIER_MARK, STYLE_LABEL,
     ensureCalendar, buildRegularSeason, tripCost, meetCost, milesTo,
     computePower, powerOf, bestRank, access, travelRating, computeBudget, refreshBudget, updateMomentum,
     scheduleStyle, schoolRacesWeek, scheduleFor, indexSeason, playerSpend, describeMeet,

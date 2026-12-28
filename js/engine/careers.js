@@ -64,22 +64,40 @@
    */
   function ensureMarketInventory(gameState, rng) {
     const Legacy = window.XCD.engine.Legacy;
+    // The market is stirred once per offseason (the player's job board and
+    // an assistant's promotion board both call in).
+    if (gameState.marketStirredYear === gameState.year) return;
+    gameState.marketStirredYear = gameState.year;
     const schools = Object.values(gameState.world.schools);
     const occupied = (s) => s.coachId && gameState.world.coaches[s.coachId];
+
+    // Shock exits first: no chair is ever completely safe.
+    const shocks = shockExits(gameState, rng);
+
     let vacant = schools.filter((s) => s.id !== gameState.playerSchoolId && !occupied(s)).length;
-    // A realistic active market scales to the size of the world.
-    const floor = Utils.clamp(Math.round(schools.length * 0.02), 10, 16);
-    if (vacant >= floor) return;
+    // A realistic active market scales to the size of the world: about one
+    // program in twenty changes coaches through a parting or a step-down,
+    // on top of the firings, retirements and shock exits.
+    const floor = Utils.clamp(Math.round(schools.length * MARKET_FLOOR_SHARE), 12, 60);
+    if (vacant >= floor) {
+      if (shocks) gameState.logNews(`📋 The coaching carousel heats up: ${shocks} surprise exit${shocks === 1 ? '' : 's'} shake the market this offseason.`);
+      return;
+    }
 
     const pool = schools.filter((s) => s.id !== gameState.playerSchoolId && occupied(s) &&
       !gameState.world.coaches[s.coachId].isPlayer);
     const weightOf = (s) => {
       const c = gameState.world.coaches[s.coachId];
+      const years = c.yearsAtSchool || 0;
       let w = 0.5;
       w += (c.hotSeat || 0) / 18;                       // pressure — the obvious moves
       w += Math.max(0, (c.age || 45) - 60) * 0.18;      // veterans eyeing the exit
       w += Math.max(0, 55 - (s.prestige || 50)) / 26;   // weaker programs churn more
-      w += Math.max(0, 6 - (c.yearsAtSchool || 0)) * 0.04; // early tenures wobble
+      w += Math.max(0, 3 - years) * 0.05;               // early tenures wobble
+      // Long tenures run their course: past seven or eight seasons a coach
+      // and a program are steadily more likely to go their separate ways, so
+      // no chair is held for decades by default.
+      w += Math.max(0, years - 7) * 0.22 + Math.max(0, years - 12) * 0.4;
       return Math.max(0.05, w);
     };
 
@@ -90,25 +108,115 @@
       pool.splice(pool.indexOf(s), 1);
       const c = gameState.world.coaches[s.coachId];
       const retiring = (c.age || 45) >= 62 && rng.bool(0.45);
-      Legacy.closeStint(gameState, c, s, gameState.year, retiring ? 'retired' : 'left');
+      Legacy.closeStint(gameState, c, s, gameState.year, retiring ? 'retired' : 'parted');
       if (retiring) {
         Legacy.recordRetiredCoach(gameState, c, 'retired');
         delete gameState.world.coaches[c.id];
-        gameState.logNews(`RETIREMENT: ${c.fullName} steps down at ${s.name} after ${c.careerRecord.seasons || 'several'} seasons.`);
+        if (newsworthy(gameState, s)) gameState.logNews(`RETIREMENT: ${c.fullName} steps down at ${s.name} after ${c.careerRecord.seasons || 'several'} seasons.`);
       } else {
         // Mutual parting / a move elsewhere — the coach hits the open market.
-        c.schoolId = null;
-        c.hotSeat = 0;
-        c.hotSeatYears = 0; c.podiumMissStreak = 0;
-        c.poolYears = 0;
-        gameState.logNews(`COACHING CHANGE: ${s.name} and ${c.fullName} part ways; the program opens a head-coaching search.`);
+        // A long, settled tenure ends on the coach's terms; a short or
+        // pressured one is a parting.
+        const settled = (c.yearsAtSchool || 0) >= 9 && (c.hotSeat || 0) < 34;
+        if (newsworthy(gameState, s)) gameState.logNews(settled
+          ? `COACHING CHANGE: ${c.fullName} steps down at ${s.name} after ${c.yearsAtSchool} seasons to look for a new challenge; the program opens a head-coaching search.`
+          : `COACHING CHANGE: ${s.name} and ${c.fullName} part ways${(c.yearsAtSchool || 0) >= 4 ? ` after ${c.yearsAtSchool} seasons` : ''}; the program opens a head-coaching search.`);
+        toFreeAgency(c);
       }
       s.coachId = null;
       s.coachChangedYear = gameState.year;
       need--;
       opened++;
     }
-    if (opened) gameState.logNews(`📋 The coaching carousel heats up: ${opened} more program${opened === 1 ? '' : 's'} open head-coaching searches this offseason.`);
+    const total = opened + shocks;
+    if (total) gameState.logNews(`📋 The coaching carousel heats up: ${total} more program${total === 1 ? '' : 's'} open head-coaching searches this offseason.`);
+  }
+
+  // Share of programs whose chair opens through a parting or step-down each
+  // offseason (before firings, retirements, shock exits and poach chains).
+  const MARKET_FLOOR_SHARE = 0.05;
+  // Chance, per CPU head coach per offseason, of an exit nobody saw coming.
+  const SHOCK_EXIT_CHANCE = 0.011;
+
+  // Is a routine coaching move worth a line in the national feed? With a
+  // livelier carousel, moves at small programs outside the player's own
+  // conference stay out of the news (they are still on every profile).
+  function newsworthy(gameState, school) {
+    const mine = gameState.getPlayerSchool();
+    return (school.prestige || 0) >= 50 || school.id === gameState.playerSchoolId ||
+      (!!mine && school.conference === mine.conference && (school.division || 'DI') === (mine.division || 'DI'));
+  }
+
+  function toFreeAgency(c) {
+    c.schoolId = null;
+    c.hotSeat = 0;
+    c.hotSeatYears = 0; c.podiumMissStreak = 0;
+    c.poolYears = 0;
+  }
+
+  /*
+   * One exit nobody saw coming: a resignation, a dismissal after an internal
+   * review, or a coach leaving the college ranks for a professional group.
+   * Any program can be hit — a blue blood as easily as a rebuilding one — so
+   * the top of the job board is never predictable. The chair is left open for
+   * the carousel (and the player's job board) to fill. Returns the news line.
+   */
+  function shockExit(gameState, school, rng) {
+    const Legacy = window.XCD.engine.Legacy;
+    const c = school.coachId && gameState.world.coaches[school.coachId];
+    if (!c || c.isPlayer || school.id === gameState.playerSchoolId) return null;
+    const rep = c.reputation || 20;
+    const kind = rng.weightedChoice(['resigned', 'dismissed', 'pro'],
+      (k) => k === 'pro' ? (rep >= 55 ? 1.2 : 0.15) : k === 'dismissed' ? 0.8 : 1);
+    let line;
+    if (kind === 'pro') {
+      Legacy.closeStint(gameState, c, school, gameState.year, 'pro');
+      Legacy.recordRetiredCoach(gameState, c, 'pro');
+      delete gameState.world.coaches[c.id];
+      line = `SHOCK EXIT: ${c.fullName} leaves ${school.name} to coach a professional training group. One of the sport's ${rep >= 70 ? 'biggest' : 'better'} jobs is suddenly open.`;
+    } else if (kind === 'dismissed') {
+      Legacy.closeStint(gameState, c, school, gameState.year, 'dismissed');
+      toFreeAgency(c);
+      c.reputation = Utils.clamp(rep - 8, 1, 99);
+      line = `SHOCK EXIT: ${school.name} dismisses ${c.fullName} after an internal review of the program.`;
+    } else if ((c.age || 45) >= 58) {
+      Legacy.closeStint(gameState, c, school, gameState.year, 'retired');
+      Legacy.recordRetiredCoach(gameState, c, 'retired');
+      delete gameState.world.coaches[c.id];
+      line = `SHOCK EXIT: ${c.fullName} retires without warning after ${c.yearsAtSchool || 0} season${c.yearsAtSchool === 1 ? '' : 's'} at ${school.name}.`;
+    } else {
+      Legacy.closeStint(gameState, c, school, gameState.year, 'resigned');
+      toFreeAgency(c);
+      line = `SHOCK EXIT: ${c.fullName} resigns at ${school.name}, citing a need for a fresh start.`;
+    }
+    school.coachId = null;
+    school.coachChangedYear = gameState.year;
+    if (newsworthy(gameState, school)) gameState.logNews(line);
+    return line;
+  }
+
+  function shockExits(gameState, rng) {
+    let n = 0;
+    Object.values(gameState.world.schools).forEach((s) => {
+      if (rng.bool(SHOCK_EXIT_CHANCE) && shockExit(gameState, s, rng)) n++;
+    });
+    return n;
+  }
+
+  /*
+   * The carousel keeps turning after the market opens: in any offseason week
+   * a late domino can fall — one more surprise exit somewhere in the country.
+   * It runs for the whole world whatever the player is doing; if the player
+   * is still looking, the new chair joins their job board the same week.
+   */
+  const LATE_DOMINO_CHANCE = 0.3;
+  function offseasonChurn(gameState, rng) {
+    if (gameState.seasonPhase !== 'Offseason' || gameState.week >= OFFER_EXPIRY_WEEK) return;
+    if (!rng.bool(LATE_DOMINO_CHANCE)) return;
+    const pool = Object.values(gameState.world.schools).filter((s) => s.id !== gameState.playerSchoolId &&
+      s.coachId && gameState.world.coaches[s.coachId] && !gameState.world.coaches[s.coachId].isPlayer &&
+      s.coachChangedYear !== gameState.year);
+    if (pool.length) shockExit(gameState, rng.choice(pool), rng);
   }
 
   function generateHeadCoachOffers(gameState, rng) {
@@ -200,7 +308,7 @@
       kind: crossDiv && (s.division === 'DII' || s.division === 'DIII') && (school.division === 'DI')
           ? `Move to ${s.division}`
         : crossDiv && school.division !== 'DI' && s.division === 'DI' ? 'Jump to DI'
-        : s.prestige >= 85 && s.conferenceTier === 1 ? 'Dream job'
+        : s.prestige >= 85 && window.XCD.data.effectiveTier(s) === 1 ? 'Dream job'
         : s.prestige >= school.prestige + 10 ? 'Step up'
         : s.prestige >= school.prestige - 8 ? 'Lateral move'
         : 'Step down'
@@ -215,7 +323,7 @@
    */
   function evolveJobMarket(gameState, rng) {
     if (searchClosed(gameState)) return; // committed for the season — no new listings
-    if (gameState.isAssistant()) return;
+    if (gameState.isAssistant()) { refreshInternalPromotion(gameState); return; }
     if (gameState.seasonPhase !== 'Offseason' || gameState.week >= OFFER_EXPIRY_WEEK) return;
     const school = gameState.getPlayerSchool();
     const coach = gameState.getPlayerCoach();
@@ -309,6 +417,9 @@
     if (!coach || gameState.isAssistant()) return;
     const rep = coach.reputation || 20;
     if (rep < 22) return;               // big staffs don't court total unknowns
+    // Stature (Version 15.16): nobody offers a 75+ reputation head coach an
+    // assistant's job.
+    if (rep >= (window.XCD.engine.Coaching.STAFF_HEAD_REP_MAX || 75)) return;
     // The weaker the current program (and the hotter the seat), the more
     // attractive the springboard — and the more often the phone rings.
     let chance = 0.22;
@@ -400,20 +511,83 @@
       });
     }
 
+    // C) Promotion from within (user request): an assistant who now out-rates
+    //    their own head coach is offered the head job at their program.
+    const internal = internalPromotionOffer(gameState);
+    if (internal) offers.push(internal);
+
     if (!offers.length) { gameState.jobOffers = null; return; }
-    offers.sort((a, b) => b.prestige - a.prestige);
+    offers.sort((a, b) => (b.internal ? 1 : 0) - (a.internal ? 1 : 0) || b.prestige - a.prestige);
     const promos = offers.filter((o) => o.promotion).length;
     gameState.jobOffers = {
       year: gameState.year, expiresWeek: OFFER_EXPIRY_WEEK, offers,
       promotion: promos > 0
     };
-    if (promos) {
-      gameState.logNews(`📞 Head-coaching interest: ${promos === 1 ? offers.find((o) => o.promotion).schoolName + ' wants' : promos + ' programs want'} to make you a head coach.`);
+    if (internal) announceInternalPromotion(gameState, internal);
+    const outside = promos - (internal ? 1 : 0);
+    if (outside) {
+      gameState.logNews(`📞 Head-coaching interest: ${outside === 1 ? offers.find((o) => o.promotion && !o.internal).schoolName + ' wants' : outside + ' programs want'} to make you a head coach.`);
     }
     const seats = offers.filter((o) => o.assistantRole);
     if (seats.length) {
       gameState.logNews(`📞 ${seats.map((o) => o.schoolName).join(' and ')} ${seats.length === 1 ? 'wants' : 'want'} you on staff — a bigger assistant job, a step up the ladder.`);
     }
+  }
+
+  /*
+   * Promotion from within (user request). When the player, as an assistant,
+   * surpasses their head coach's overall rating, the athletic director offers
+   * them the head job at their own program. It arrives with the job offers
+   * after Nationals — or later in the offseason, the moment spent dynasty
+   * points push the assistant past the boss — and, like any offer, it can be
+   * taken or turned down. Returns the offer row, or null.
+   */
+  function internalPromotionOffer(gameState) {
+    if (!gameState.isAssistant()) return null;
+    const school = gameState.getPlayerSchool();
+    const coach = gameState.getPlayerCoach();
+    const head = school && school.coachId && gameState.world.coaches[school.coachId];
+    if (!coach || !head || head.isPlayer || head.id === coach.id) return null;
+    if (coach.overallRating <= head.overallRating) return null;
+    const hs = school.historicalSuccess || {};
+    return {
+      schoolId: school.id, schoolName: school.name, prestige: school.prestige, conference: school.conference,
+      division: school.division || 'DI', budget: school.budget.total, facilities: school.facilitiesOverall,
+      academics: school.academics, bestRank: null,
+      expectations: Math.round((window.XCD.data.divisionFor(school).expectations || 1) * 100),
+      natTitles: (hs.nationalTitlesM || 0) + (hs.nationalTitlesW || 0),
+      confTitles: (hs.conferenceTitlesM || 0) + (hs.conferenceTitlesW || 0),
+      repFit: 100,
+      promotion: true,
+      internal: true,
+      replacesId: head.id,
+      kind: 'Head coach — promotion from within'
+    };
+  }
+
+  function announceInternalPromotion(gameState, offer) {
+    const coach = gameState.getPlayerCoach();
+    const head = gameState.getCoach(offer.replacesId);
+    gameState.logNews(`📞 PROMOTION OFFER: Your ${coach.overallRating} overall now tops head coach ${head ? head.fullName : 'your boss'}'s ${head ? head.overallRating : '?'} — ${offer.schoolName} offers you its head-coaching job. Take it from the job offers before the offseason ends.`);
+    const Events = window.XCD.engine.Events;
+    if (Events) Events.emit(gameState, 'jobs:promotionOffer', { schoolId: offer.schoolId, name: offer.schoolName });
+  }
+
+  // Later in the offseason (spent points can tip the balance), add the
+  // promotion-from-within offer to the board if it is newly earned.
+  function refreshInternalPromotion(gameState) {
+    if (gameState.seasonPhase !== 'Offseason' || gameState.week >= OFFER_EXPIRY_WEEK) return;
+    const market = gameState.jobOffers;
+    if (market && market.offers.some((o) => o.internal)) return;
+    const offer = internalPromotionOffer(gameState);
+    if (!offer) return;
+    if (market) {
+      market.offers.unshift(offer);
+      market.promotion = true;
+    } else {
+      gameState.jobOffers = { year: gameState.year, expiresWeek: OFFER_EXPIRY_WEEK, offers: [offer], promotion: true };
+    }
+    announceInternalPromotion(gameState, offer);
   }
 
   /*
@@ -533,6 +707,57 @@
       return { ok: true, message: `Welcome to the ${newSchool.name} staff!` };
     }
 
+    // Promotion from within: the assistant takes over their own program and
+    // the head coach they out-rated steps aside (retiring if 62+, otherwise
+    // into the free-agent pool). Recruiting, roster, and board carry over.
+    if (gameState.isAssistant() && offer && offer.internal) {
+      const Legacy = window.XCD.engine.Legacy;
+      const school = gameState.getPlayerSchool();
+      const coach = gameState.getPlayerCoach();
+      Legacy.closeStint(gameState, coach, school, gameState.year, 'promoted', true);
+      if (school.assistantId === coach.id) school.assistantId = null;
+      Legacy.creditPromotion(gameState, coach, school, gameState.year);
+
+      const head = school.coachId && gameState.world.coaches[school.coachId];
+      let headLine = '';
+      if (head && !head.isPlayer) {
+        const retiring = (head.age || 45) >= 62;
+        Legacy.closeStint(gameState, head, school, gameState.year, retiring ? 'retired' : 'fired');
+        if (retiring) {
+          Legacy.recordRetiredCoach(gameState, head, 'retired');
+          delete gameState.world.coaches[head.id];
+          headLine = ` ${head.fullName} retires.`;
+        } else {
+          head.schoolId = null;
+          head.hotSeat = 0;
+          head.hotSeatYears = 0; head.podiumMissStreak = 0;
+          head.poolYears = 0;
+          headLine = ` ${head.fullName} steps aside and enters the coaching market.`;
+        }
+      }
+      coach.role = 'Head';
+      gameState.playerRole = 'Head';
+      window.XCD.engine.Coaching.convertAssistantPrestige(coach);
+      school.coachId = coach.id;
+      coach.yearsAtSchool = 0;
+      coach.hotSeat = 0;
+      coach.hotSeatYears = 0; coach.podiumMissStreak = 0;
+      coach.seatTrack = null;
+      Legacy.openStint(gameState, coach, school, gameState.year + 1);
+      school.coachChangedYear = gameState.year;
+
+      gameState.training.overrides = {};
+      gameState.training.mileageOverrides = {};
+      closeJobSearch(gameState);
+      gameState.weeklyFlow.trainingConfirmed = false; // a head coach plans training
+
+      gameState.career.stops = gameState.career.stops || [];
+      gameState.career.stops.push({ school: school.name, startYear: gameState.year + 1, role: 'Head' });
+
+      gameState.logNews(`🎉 PROMOTION: ${school.name} names you head coach — promoted from within after out-rating your boss.${headLine} Hire an assistant from the staff market (My Program → Staff).`);
+      return { ok: true, message: `You're the head coach at ${school.name}!` };
+    }
+
     // Assistant → head coach promotion: a distinct transition. The assistant
     // leaves no head-coaching vacancy behind, and takes over the new program
     // (its incumbent, if any, hits the market).
@@ -630,7 +855,9 @@
     gameState.career.stops.push({ school: newSchool.name, startYear: gameState.year + 1 });
 
     gameState.logNews(`🚨 COACHING MOVE: You leave ${oldSchool.name} for ${newSchool.name} (${newSchool.conference}). The rebuild begins.`);
-    return { ok: true, message: `Welcome to ${newSchool.name}!` };
+    // A few runners who trust you may follow you there.
+    const followers = window.XCD.engine.Followers.openForMove(gameState, coach, oldSchool, newSchool);
+    return { ok: true, message: `Welcome to ${newSchool.name}!`, followers: !!followers };
   }
 
   /*
@@ -763,6 +990,18 @@
     return rng.bool(Utils.clamp(p, 0.1, 0.9));
   }
 
+  // Does a sitting HEAD coach take a bigger head job? Usually — it is the
+  // ladder — but the smaller the step and the stronger the pull to stay, the
+  // more often the answer is no.
+  const POACH_DEPTH = 3;
+  function acceptsPoach(coach, fromSchool, toSchool, rng) {
+    const am = ambitionOf(coach);
+    const step = (toSchool.prestige || 40) - (fromSchool.prestige || 40);
+    let p = 0.55 + Utils.clamp(step / 60, 0, 0.35) * am.prestigePull;
+    p /= Math.max(0.7, am.stay);
+    return rng.bool(Utils.clamp(p, 0.15, 0.97));
+  }
+
   // The player just lost their coordinator (Update 16): a major offseason
   // event. Post the headline, flag it for the dashboard, and leave the seat
   // OPEN — the player replaces them from the hiring pool.
@@ -774,7 +1013,7 @@
     const verb = kind === 'head'
       ? `accepts the head coaching job at ${destSchool.name}`
       : `leaves for a bigger assistant post at ${destSchool.name}`;
-    gameState.logNews(`📣 STAFF DEPARTURE: your assistant coach ${coach.fullName} ${verb}. Replace them from the hiring pool on My Program.`);
+    gameState.logNews(`📣 STAFF DEPARTURE: your assistant coach ${coach.fullName} ${verb}. Replace them from the staff market (My Program → Staff).`);
     if (window.XCD.engine.Events) window.XCD.engine.Events.emit(gameState, 'staff:assistantLeft', { name: coach.fullName, school: destSchool.name, kind });
   }
 
@@ -793,19 +1032,26 @@
     // 1) Poach a sitting coach whose reputation outgrew their program —
     //    the natural ladder: DIII champion → DII → low-major → power
     //    conference → blue blood (division-agnostic by design).
-    if (depth < 2 && school.prestige >= 45 && rng.bool(0.6)) {
+    //    Chains run three deep, a near-lateral move is on the table (a coach
+    //    will trade a job for a slightly better one), and the search looks
+    //    past the single biggest name, so who lands where is hard to call.
+    if (depth < POACH_DEPTH && school.prestige >= 40 && rng.bool(0.68)) {
       const targets = Object.values(gameState.world.schools)
         .filter((s) => {
           if (s.id === school.id || s.id === gameState.playerSchoolId) return false;
-          if (s.prestige > school.prestige - 10) return false;
+          if (s.prestige > school.prestige - 5) return false;
           const c = s.coachId && gameState.world.coaches[s.coachId];
           if (!c || c.isPlayer) return false;
+          if (s.coachChangedYear === gameState.year) return false; // just hired — not moving again
           if (Legacy.hasLeftSchool(school, c.id)) return false; // never re-hire a coach who left (Update 19)
           return (c.reputation || 0) >= school.prestige * 0.65 - 5 || (rankIndex[s.id] || 999) <= 35;
         })
         .sort((a, b) => (gameState.world.coaches[b.coachId].reputation || 0) - (gameState.world.coaches[a.coachId].reputation || 0));
-      if (targets.length) {
-        const from = targets[rng.int(0, Math.min(2, targets.length - 1))];
+      // Court the shortlist in a shuffled order; ambition decides who says yes
+      // (a Loyal coach in a good spot turns down a modest step up).
+      const shortlist = rng.shuffle(targets.slice(0, 6));
+      const from = shortlist.find((s) => acceptsPoach(gameState.world.coaches[s.coachId], s, school, rng));
+      if (from) {
         const c = gameState.world.coaches[from.coachId];
         Legacy.closeStint(gameState, c, from, gameState.year, 'left');
         from.coachId = null;
@@ -818,6 +1064,8 @@
         Legacy.openStint(gameState, c, school, gameState.year);
         school.coachChangedYear = gameState.year;
         gameState.logNews(`POACHED: ${school.name} hires ${c.fullName} away from ${from.name} (${(c.reputationLevel || {}).label || 'rising name'}).`);
+        // Their closest runners may follow them (only while the fall window is open).
+        window.XCD.engine.Followers.cpuFollow(gameState, c, from, school);
         fillVacancy(gameState, from, rng, depth + 1);
         return c;
       }
@@ -907,13 +1155,14 @@
     replacement.schoolId = school.id;
     Legacy.openStint(gameState, replacement, school, gameState.year);
     school.coachChangedYear = gameState.year;
-    gameState.logNews(`${school.name} promotes ${replacement.fullName} to head coach — a first big break.`);
+    if (newsworthy(gameState, school)) gameState.logNews(`${school.name} promotes ${replacement.fullName} to head coach — a first big break.`);
     return replacement;
   }
 
   /*
    * The offseason carousel, run at the year rollover (after coach aging).
-   *  - Retirements: random, always 75+.
+   *  - Retirements: certain at the coach's retirement age (75+), and
+   *    increasingly likely every year from 60 on.
    *  - Vacancies (from firings + retirements + moves) get filled.
    *  - Free agents nobody calls eventually retire quietly.
    */
@@ -927,7 +1176,9 @@
       // Some coaches retire earlier than their clock (Update 3): a small,
       // age-scaled chance from the late 60s on — burnout, health, a good
       // stopping point. Most still coach until 75+.
-      const earlyRetire = coach.age >= 66 && rng.bool(Math.min(0.14, (coach.age - 65) * 0.02));
+      // The window opens at 60 and widens every year, so a chair is rarely
+      // held into a coach's seventies.
+      const earlyRetire = coach.age >= 60 && rng.bool(Math.min(0.24, (coach.age - 59) * 0.022));
       if (coach.age >= coach.retireAge || earlyRetire) {
         Legacy.closeStint(gameState, coach, school, gameState.year, 'retired');
         Legacy.recordRetiredCoach(gameState, coach, 'retired');
@@ -1005,7 +1256,7 @@
         school.assistantId = null;
         if (playerAsst) {
           gameState.assistantDeparture = { year: gameState.year, coachName: asst.fullName, school: null, kind: 'retired' };
-          gameState.logNews(`📣 STAFF DEPARTURE: your assistant coach ${asst.fullName} retires after ${asst.careerRecord.seasons || 'many'} seasons. Hire a replacement from the pool on My Program.`);
+          gameState.logNews(`📣 STAFF DEPARTURE: your assistant coach ${asst.fullName} retires after ${asst.careerRecord.seasons || 'many'} seasons. Hire a replacement from the staff market (My Program → Staff).`);
           if (window.XCD.engine.Events) window.XCD.engine.Events.emit(gameState, 'staff:assistantLeft', { name: asst.fullName, school: null, kind: 'retired' });
         }
         return;
@@ -1034,7 +1285,7 @@
       // The player controls their own staff, but the program makes its concern
       // known when the coordinator's recruiting keeps lagging.
       if (playerAsst && (asst.poorRecruitingYears || 0) >= 2) {
-        gameState.logNews(`⚠️ Your assistant ${asst.fullName}'s recruiting classes have lagged expectations ${asst.poorRecruitingYears} years running — a change at coordinator is worth considering (Manage Staff on My Program).`);
+        gameState.logNews(`⚠️ Your assistant ${asst.fullName}'s recruiting classes have lagged expectations ${asst.poorRecruitingYears} years running — a change at coordinator is worth considering (My Program → Staff).`);
       }
 
       // Programs churn staff: a weak, stagnating assistant is occasionally let
@@ -1091,6 +1342,46 @@
         if (wasPlayerAsst) notePlayerAssistantDeparture(gameState, c, school, 'lateral');
       });
 
+    // 2b) Elite staffs raid smaller programs' HEAD coaches: a blue blood with
+    //     an open coordinator seat sometimes talks a proven small-program
+    //     head coach into joining its staff — the same move the player can
+    //     make from the staff market. The chair they leave opens for real and
+    //     is filled through the head-coach carousel (chains and all).
+    Object.values(gameState.world.schools)
+      .filter((s) => (!s.assistantId || !gameState.world.coaches[s.assistantId]) &&
+        s.prestige >= 78 && s.id !== gameState.playerSchoolId)
+      .sort((a, b) => b.prestige - a.prestige)
+      .forEach((school) => {
+        if (!rng.bool(0.3)) return;
+        const gap = window.XCD.engine.Coaching.STAFF_HEAD_GAP || 22;
+        const cands = Object.values(gameState.world.schools)
+          .filter((s) => s.id !== gameState.playerSchoolId && s.prestige <= school.prestige - gap - 6)
+          .map((s) => ({ s, c: s.coachId && gameState.world.coaches[s.coachId] }))
+          .filter(({ c, s }) => c && !c.isPlayer && (c.age || 45) < 58 &&
+            s.coachChangedYear !== gameState.year &&
+            (c.reputation || 0) >= school.prestige * 0.3 && (c.reputation || 0) <= school.prestige * 0.75 &&
+            (c.reputation || 0) < (window.XCD.engine.Coaching.STAFF_HEAD_REP_MAX || 75) && // stature: never a 75+ head coach
+            !['loyal', 'careerBuilder', 'builder'].includes(c.ambition) &&
+            !Legacy.hasLeftSchool(school, c.id))
+          .sort((a, b) => b.c.overallRating - a.c.overallRating);
+        if (!cands.length) return;
+        const { s: from, c } = cands[rng.int(0, Math.min(4, cands.length - 1))];
+        Legacy.closeStint(gameState, c, from, gameState.year, 'left');
+        from.coachId = null;
+        from.coachChangedYear = gameState.year;
+        c.role = 'Assistant';
+        c.reputation = Math.min(c.reputation || 0, 92);
+        c.schoolId = school.id;
+        c.yearsAtSchool = 0;
+        c.hotSeat = 0;
+        c.hotSeatYears = 0; c.podiumMissStreak = 0;
+        c.origin = `Former head coach at ${from.name}`;
+        school.assistantId = c.id;
+        Legacy.openStint(gameState, c, school, gameState.year);
+        gameState.logNews(`STAFF COUP: ${c.fullName} gives up the head job at ${from.name} to join the ${school.name} staff.`);
+        fillVacancy(gameState, from, rng, 1);
+      });
+
     // 3) Regenerate: every program must have an assistant coach — except the
     //    player's own program when they're a head coach. A vacancy there is a
     //    strategic decision for the player to resolve from the hiring pool, so
@@ -1131,6 +1422,41 @@
   }
 
   /*
+   * The player's coach retires: the career is sealed into the permanent
+   * registry and into the dynasty's own lineage ledger (viewable forever on
+   * My Career), and the chair is emptied. Shared by both retirements: a
+   * successor coach (retireAndSucceed) or a new runner (retireIntoAthlete).
+   */
+  function sealPlayerCoach(gameState, old, oldSchool, year = gameState.year) {
+    const Legacy = window.XCD.engine.Legacy;
+    Legacy.closeStint(gameState, old, oldSchool, year, 'retired');
+    Legacy.recordRetiredCoach(gameState, old, 'retired');
+    const registryEntry = gameState.history.coachRegistry[gameState.history.coachRegistry.length - 1];
+    gameState.history.playerCareers = gameState.history.playerCareers || [];
+    gameState.history.playerCareers.push({
+      ...JSON.parse(JSON.stringify(registryEntry)),
+      hometown: old.hometown || '',
+      almaMater: old.almaMater || '',
+      retiredYear: year,
+      // Athlete Career: a coach who started as your runner keeps that record.
+      formerRunner: old.formerRunner ? JSON.parse(JSON.stringify(old.formerRunner)) : null,
+      dynastyCareer: JSON.parse(JSON.stringify(gameState.career))
+    });
+    // The tutorial belongs to the dynasty's first coach alone (Update 15):
+    // a successor never sees the origin story or the first-season tips.
+    gameState.tutorial = null;
+    if (old.role === 'Assistant') {
+      if (oldSchool.assistantId === old.id) oldSchool.assistantId = null;
+    } else if (oldSchool.coachId === old.id) {
+      oldSchool.coachId = null;
+      oldSchool.coachChangedYear = year;
+    }
+    delete gameState.world.coaches[old.id];
+    const cr = old.careerRecord || {};
+    gameState.logNews(`🏁 END OF AN ERA: ${old.fullName} retires after ${cr.seasons || 0} season${cr.seasons === 1 ? '' : 's'} — ${cr.nationalTitles || 0} national title${cr.nationalTitles === 1 ? '' : 's'}, ${cr.conferenceTitles || 0} conference title${cr.conferenceTitles === 1 ? '' : 's'}. The career enters the record books; the world keeps turning.`);
+  }
+
+  /*
    * One atomic operation: seal the old career, install the successor.
    * Nothing else about the world resets — that is the whole point.
    */
@@ -1147,31 +1473,8 @@
     const year = gameState.year;
     const rng = new window.XCD.core.SeededRNG((gameState.seed ^ (year * 2654435761)) >>> 0);
 
-    // 1) The retirement: career sealed into the permanent registry, and into
-    //    the dynasty's own lineage ledger (viewable forever on My Career).
-    Legacy.closeStint(gameState, old, oldSchool, year, 'retired');
-    Legacy.recordRetiredCoach(gameState, old, 'retired');
-    const registryEntry = gameState.history.coachRegistry[gameState.history.coachRegistry.length - 1];
-    gameState.history.playerCareers = gameState.history.playerCareers || [];
-    gameState.history.playerCareers.push({
-      ...JSON.parse(JSON.stringify(registryEntry)),
-      hometown: old.hometown || '',
-      almaMater: old.almaMater || '',
-      retiredYear: year,
-      dynastyCareer: JSON.parse(JSON.stringify(gameState.career))
-    });
-    // The tutorial belongs to the dynasty's first coach alone (Update 15):
-    // a successor never sees the origin story or the first-season tips.
-    gameState.tutorial = null;
-    if (old.role === 'Assistant') {
-      if (oldSchool.assistantId === old.id) oldSchool.assistantId = null;
-    } else if (oldSchool.coachId === old.id) {
-      oldSchool.coachId = null;
-      oldSchool.coachChangedYear = year;
-    }
-    delete gameState.world.coaches[old.id];
-    const cr = old.careerRecord || {};
-    gameState.logNews(`🏁 END OF AN ERA: ${old.fullName} retires after ${cr.seasons || 0} season${cr.seasons === 1 ? '' : 's'} — ${cr.nationalTitles || 0} national title${cr.nationalTitles === 1 ? '' : 's'}, ${cr.conferenceTitles || 0} conference title${cr.conferenceTitles === 1 ? '' : 's'}. The career enters the record books; the world keeps turning.`);
+    // 1) The retirement.
+    sealPlayerCoach(gameState, old, oldSchool);
 
     // 2) The successor takes their first job.
     const isAssistant = spec.startRole === 'Assistant';
@@ -1280,7 +1583,7 @@
     gameState.training.overrides = {};
     gameState.training.mileage = { M: D.MILEAGE.DEFAULT.M, W: D.MILEAGE.DEFAULT.W };
     gameState.training.mileageOverrides = {};
-    gameState.training.lineup = { M: { mode: 'overall', ids: [] }, W: { mode: 'overall', ids: [] } };
+    gameState.training.lineup = { M: { mode: 'season', ids: [], v: 2 }, W: { mode: 'season', ids: [], v: 2 } };
     gameState.culture.captains = { M: [], W: [] };
     gameState.recruiting.board = { M: [], W: [] };
     gameState.recruiting.auto = false;
@@ -1295,6 +1598,100 @@
 
     gameState.logNews(`🌅 A NEW ERA: ${successor.fullName} ${isAssistant ? `joins ${newSchool.name} as recruiting coordinator` : `takes over as head coach at ${newSchool.name}`}. The dynasty continues.`);
     return { ok: true, retired: old.fullName, successor: successor.fullName };
+  }
+
+  /* ---------------- Retire into an Athlete Career ---------------- *
+   * The other way to retire: instead of a successor coach, the player starts
+   * over as a high-school senior in the same world. The choice is made in
+   * the offseason; the coach finishes the year, and at the rollover the
+   * career is sealed and the runner's senior fall begins (week 1 is when
+   * every high-school season starts). Until then it can be called off.
+   */
+  function requestAthleteRetirement(gameState, spec) {
+    if (gameState.isAthlete()) return { ok: false, message: 'Only a coach can retire.' };
+    if (!gameState.getPlayerCoach()) return { ok: false, message: 'No coach to retire.' };
+    if (!canRetire(gameState)) return { ok: false, message: 'Coaches announce retirement in the offseason.' };
+    gameState.pendingAthlete = { spec: JSON.parse(JSON.stringify(spec)), y: gameState.year, w: gameState.week };
+    const coach = gameState.getPlayerCoach();
+    gameState.logNews(`🏁 ${coach.fullName} announces a retirement at the end of the ${gameState.year} season.`);
+    return { ok: true };
+  }
+
+  function cancelAthleteRetirement(gameState) {
+    if (!gameState.pendingAthlete) return { ok: false };
+    gameState.pendingAthlete = null;
+    const coach = gameState.getPlayerCoach();
+    if (coach) gameState.logNews(`${coach.fullName} changes course and will coach another season.`);
+    return { ok: true };
+  }
+
+  // At the rollover (GameState.advanceWeek, right after rolloverYear).
+  function retireIntoAthlete(gameState) {
+    const pend = gameState.pendingAthlete;
+    if (!pend || gameState.isAthlete()) return { ok: false };
+    const Legacy = window.XCD.engine.Legacy;
+    const WG = window.XCD.engine.WorldGenerator;
+    const D = window.XCD.data;
+    const year = gameState.year;
+    const rng = new window.XCD.core.SeededRNG((gameState.seed ^ (year * 2654435761) ^ 0xA7E1) >>> 0);
+    const old = gameState.getPlayerCoach();
+    const oldSchool = gameState.getPlayerSchool();
+    const retired = old ? old.fullName : null;
+
+    if (old && oldSchool) {
+      // The season just ended was the coach's last.
+      sealPlayerCoach(gameState, old, oldSchool, pend.y || year - 1);
+      // The program the coach left is staffed for the new season.
+      if (!oldSchool.coachId || !gameState.world.coaches[oldSchool.coachId]) fillVacancy(gameState, oldSchool, rng, 0);
+      Object.values(gameState.world.schools).forEach((s) => {
+        if (s.assistantId && gameState.world.coaches[s.assistantId]) return;
+        const a = WG.buildAssistant(rng, s);
+        a.age = rng.int(25, 42);
+        a.reputation = Utils.clamp(a.reputation || 12, 3, 30);
+        a.yearsAtSchool = 0;
+        if (a.careerRecord) a.careerRecord.seasons = 0;
+        a.stints = [{ schoolId: s.id, school: s.name, division: s.division || 'DI', startYear: year, endYear: null }];
+        gameState.world.coaches[a.id] = a;
+        s.assistantId = a.id;
+      });
+      window.XCD.engine.Portal.resetPlayerPortal(gameState, oldSchool.id, null);
+      Legacy.linkStaff(gameState, oldSchool, year);
+    } else if (old) {
+      delete gameState.world.coaches[old.id];
+    }
+
+    // Nothing of the coach's desk carries into the new life.
+    gameState.training.M = D.DEFAULT_WEEK_PLAN.slice();
+    gameState.training.W = D.DEFAULT_WEEK_PLAN.slice();
+    gameState.training.overrides = {};
+    gameState.training.mileage = { M: D.MILEAGE.DEFAULT.M, W: D.MILEAGE.DEFAULT.W };
+    gameState.training.mileageOverrides = {};
+    gameState.training.lineup = { M: { mode: 'season', ids: [], v: 2 }, W: { mode: 'season', ids: [], v: 2 } };
+    gameState.culture.captains = { M: [], W: [] };
+    gameState.recruiting.board = { M: [], W: [] };
+    gameState.recruiting.auto = false;
+    gameState.jobOffers = null;
+    gameState.coachFollowers = null;
+    gameState.assistantDeparture = null;
+    gameState.offseasonReport = null;
+    gameState.lastPlayerMeetId = null;
+    gameState.career = {
+      seasons: 0, conferenceTitles: 0, nationalTitles: 0,
+      nationalsAppearances: 0, podiums: 0, bestFinish: null, awards: [], stops: []
+    };
+    // Achievements: coaching unlocks stay earned; the new runner's own record
+    // starts from zero (no adding a past runner's All-Americans to theirs).
+    const ach = gameState.achievements;
+    if (ach && ach.track) { ach.track.acc = {}; delete ach.track.gpa; delete ach.track.peakFollowers; }
+    // A coach who was once your runner keeps that runner on the coach record
+    // (history.playerCareers); the new runner gets a clean career.
+    gameState.pendingAthlete = null;
+    window.XCD.engine.GameState.installAthlete(gameState, pend.spec, rng);
+    gameState.athleteTutorial = gameState.athleteTutorial || { pending: true };
+    const rec = gameState.world.recruits[gameState.playerAthleteId];
+    gameState.logNews(`🔄 A NEW LIFE: ${retired ? `the retired ${retired} is` : 'you are'} back at the start line, as ${rec ? rec.fullName : 'a high-school senior'}.`);
+    if (window.XCD.engine.Events) window.XCD.engine.Events.emit(gameState, 'career:retiredToAthlete', { retired, runner: rec ? rec.fullName : null });
+    return { ok: true, retired };
   }
 
   /* ---------------- Coach rankings ---------------- */
@@ -1412,7 +1809,8 @@
 
   window.XCD.engine.Careers = {
     generateOffers, generateAssistantOffers, acceptOffer, applyForJob, applicationRoll,
-    declineOffers, expireOffers, evolveJobMarket, runCarousel, runAssistantCarousel,
-    fillVacancy, coachRankings, canRetire, retireAndSucceed, firePlayer
+    declineOffers, expireOffers, evolveJobMarket, offseasonChurn, runCarousel, runAssistantCarousel,
+    fillVacancy, coachRankings, canRetire, retireAndSucceed, firePlayer,
+    requestAthleteRetirement, cancelAthleteRetirement, retireIntoAthlete
   };
 })();
