@@ -2812,6 +2812,13 @@ html[data-theme="light"] .card { box-shadow: var(--shadow-card); }
 .ac-board table.data .ac-row-ctl { display: flex; gap: 4px; justify-content: flex-end; }
 .ac-board table.data .ac-row-ctl .btn { margin: 0; padding-left: 8px; padding-right: 8px; }
 .ac-school-line { display: inline-flex; align-items: center; gap: 6px; }
+/* The school column takes the width the other columns leave, never more: a
+   long one-word name (Chattanooga) ends in an ellipsis instead of pushing
+   the actions off the board. Multi-word names still wrap. */
+.ac-board table.data td.col-grow { max-width: 0; }
+.ac-board table.data td.col-grow .ac-school-line { display: flex; min-width: 0; }
+.ac-board table.data td.col-grow .school-cell { min-width: 0; }
+.ac-board table.data td.col-grow .school-cell > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ac-cmp { display: inline-flex; align-items: center; cursor: pointer; }
 .ac-cmp input { width: 15px; height: 15px; margin: 0; cursor: pointer; }
 .ac-compare-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
