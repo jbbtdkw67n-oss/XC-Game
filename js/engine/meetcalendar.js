@@ -130,9 +130,15 @@
     const usedNames = new Set(entries.map((e) => e.name));
     const addLocal = (host) => {
       const st = host.state;
-      // The emptiest weekend around this host (then nationwide).
-      const week = WEEKS.slice().sort((a, b) =>
-        (stateLoad[st][a] * 4 + globalLoad[a]) - (stateLoad[st][b] * 4 + globalLoad[b]) || rng.next() - 0.5)[0];
+      // The emptiest weekend around this host (then nationwide), ties broken
+      // at random. The tie-break keys are drawn up front, one per weekend in
+      // a fixed order: a comparator that draws from the RNG is inconsistent,
+      // and the engine may then sort (and draw) differently once the code is
+      // JIT-compiled, so the same seed built a different calendar run to run.
+      const tie = {};
+      WEEKS.forEach((w) => { tie[w] = rng.next(); });
+      const load = (w) => stateLoad[st][w] * 4 + globalLoad[w];
+      const week = WEEKS.slice().sort((a, b) => (load(a) - load(b)) || (tie[a] - tie[b]))[0];
       const major = host.prestige >= 68 && facilityAvg(host) >= 55 && rng.bool(0.65);
       let name = window.XCD.data.customMeetName && window.XCD.data.customMeetName(entries.length + 1);
       if (!name || usedNames.has(name)) name = `${host.name} ${rng.choice(NAME_STYLES)}`;

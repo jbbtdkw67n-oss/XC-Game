@@ -167,13 +167,15 @@ async function run() {
     out.notSkippedChamps = !C.skipsMeet(g, a, { type: 'conference' });
     C.state(g).skipNext = false;
 
-    // A season of meetings.
+    // A season of meetings, for a runner who stays healthy (an injured
+    // runner is rightly left out of the championship lineup call).
     const inbox0 = new Set(g.inbox.map((i) => i.id));
     while (!(g.week === 21)) {
       answer();
       const h = AC.blockingDecision(g);
       if (h) { const ch = C.state(g).change; if (ch && !ch.decided) C.decideChange(g, 'stay'); if (P.view(g) && P.view(g).open) P.withdraw(g); }
       g.advanceWeek();
+      if (a.injury) { a.injury = null; a.health = 'Healthy'; a.recentInjuryWeeks = 0; }
     }
     out.meetings = Object.assign({}, meetings);
     out.goal = C.state(g).goalLog.length >= 1 || !!C.state(g).goal;
