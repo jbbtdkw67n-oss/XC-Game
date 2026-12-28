@@ -121,8 +121,14 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
     const ath = Object.values(g.world.athletes);
     const mine = ath.filter((a) => a.schoolId === g.playerSchoolId);
     const others = ath.filter((a) => a.schoolId && a.schoolId !== g.playerSchoolId);
+    // A runner who left the player's team keeps a longer log until their
+    // next race (or the next load) trims it; everyone else is at 4.
+    const stillLong = others.filter((a) => (a.raceLog || []).length > 4);
+    const loadedBack = GS.fromJSON(structuredClone(g.toJSON()));
     out.raceLog = {
-      othersMax: Math.max(...others.map((a) => (a.raceLog || []).length)),
+      othersMax: Math.max(...Object.values(loadedBack.world.athletes).filter((a) => a.schoolId && a.schoolId !== g.playerSchoolId).map((a) => (a.raceLog || []).length)),
+      stillLong: stillLong.length,
+      stillLongLeft: stillLong.every((a) => (a.raceLog || []).length <= 8),
       mineMax: Math.max(...mine.map((a) => (a.raceLog || []).length)),
       cap: [R.raceLogCap(g, others[0]), R.raceLogCap(g, mine[0])]
     };
@@ -157,7 +163,8 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   ok(r.renamed === 'Pieces 🏁 Ñ', 'rename sticks: ' + r.renamed);
   ok(r.listed === 0, 'history records never show up as saves');
   ok(r.leftover.length === 0, 'delete removes every record, history included: ' + r.leftover.join(','));
-  ok(r.raceLog.othersMax <= 4 && r.raceLog.cap[0] === 4, 'other teams\' runners keep their last 4 races: ' + JSON.stringify(r.raceLog));
+  ok(r.raceLog.othersMax <= 4 && r.raceLog.cap[0] === 4, 'other teams\' runners keep their last 4 races (after a load): ' + JSON.stringify(r.raceLog));
+  ok(r.raceLog.stillLong < 40 && r.raceLog.stillLongLeft, 'only a few runners who left the player\'s team still carry a longer log: ' + JSON.stringify(r.raceLog));
   ok(r.raceLog.mineMax > 4 && r.raceLog.mineMax <= 8 && r.raceLog.cap[1] === 8, 'the player\'s team keeps 8: ' + JSON.stringify(r.raceLog));
   ok(r.trimOnLoad.others === 4 && r.trimOnLoad.mine === 8, 'an old save\'s 8-race logs are trimmed on load for other teams only: ' + JSON.stringify(r.trimOnLoad));
 

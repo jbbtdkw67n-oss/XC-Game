@@ -325,7 +325,7 @@
           }
           const SC = window.XCD.engine.GameState.SaveCodec;
           history[section] = SC.unpack(JSON.parse(await gunzipText(hr.gz)));
-          if (o.out) o.out[section] = { stamp: hr.stamp, gz: hr.gz };
+          if (o.out) o.out[section] = { stamp: hr.stamp, fp: hr.fp, gz: hr.gz };
         }
         obj.history = history;
       }
@@ -564,20 +564,21 @@
     const dirty = [];
     const history = gameState.history;
     if (history) {
-      // Fingerprint and pack in one pass, before anything pauses.
-      const changed = [];
-      Object.keys(history).forEach((k) => {
-        if (skipValue(history[k])) return;
+      // One section at a time: fingerprint it, and if it changed, pack it
+      // at once (the same moment), then gzip it. Anything that changes the
+      // game in a pause makes this write stale (see live).
+      for (const k of Object.keys(history)) {
+        if (skipValue(history[k])) continue;
         const fp = fingerprint(history[k]);
         const had = cache.get(k);
-        if (had && had.fp === fp) { next.set(k, had); return; }
-        next.set(k, null);
-        changed.push({ k, fp, text: JSON.stringify(SC.pack(history[k])) });
-      });
-      for (const c of changed) {
-        next.set(c.k, { fp: c.fp, stamp: newStamp(), gz: await gzipText(c.text, !!o.fast) });
-        c.text = null;
-        dirty.push(c.k);
+        if (had && had.fp === fp) { next.set(k, had); await tick(); continue; }
+        let text = JSON.stringify(SC.pack(history[k]));
+        next.set(k, { fp, stamp: newStamp(), gz: null });
+        if (!live()) throw ABORT;
+        const gz = await gzipText(text, !!o.fast);
+        text = null;
+        next.get(k).gz = gz;
+        dirty.push(k);
         await tick();
         if (!live()) throw ABORT;
       }
@@ -588,7 +589,7 @@
     record.dataGz = await gzipLines(bodyLines(gameState), !!o.fast, live);
     if (!live()) throw ABORT;
 
-    const histRec = (slotId, k, e) => ({ slotId: histRecordKey(slotId, k), forSlot: slotId, dynastyId: dynId, section: k, stamp: e.stamp, gz: e.gz });
+    const histRec = (slotId, k, e) => ({ slotId: histRecordKey(slotId, k), forSlot: slotId, dynastyId: dynId, section: k, stamp: e.stamp, fp: e.fp, gz: e.gz });
     await withStore('readwrite', (store) => {
       store.put(record);
       store.put(buildMeta(record));
@@ -633,8 +634,11 @@
     lastWrite[dynId] = { year: game.year, week: game.week, at: Date.now() };
     const cache = new Map();
     if (rec.enc === ENC_PARTS && rec.slotId === canonicalKey(dynId) && game.history) {
+      // The fingerprint stored with each section (no walk over the history
+      // on load). If loading changed a section, the next save sees a
+      // different fingerprint and rewrites it.
       Object.keys(read).forEach((k) => {
-        if (game.history[k] !== undefined) cache.set(k, { fp: fingerprint(game.history[k]), stamp: read[k].stamp, gz: read[k].gz });
+        if (game.history[k] !== undefined) cache.set(k, { fp: read[k].fp || fingerprint(game.history[k]), stamp: read[k].stamp, gz: read[k].gz });
       });
     }
     histCache[dynId] = cache;
