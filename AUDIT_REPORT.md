@@ -390,3 +390,58 @@ C3, C5, D2, D3, E1, E2 and H are unchanged; see each item.
   - The test now averages every race of that meet week, with the same thresholds. It passes on both the new code (0.958) and the old (0.955).
 - **UI tests that click Advance:** fixed to wait for the sliced week, and all pass.
 - **UI sweep:** 18 screens × desktop/tablet/phone × 4 points in the season, with no console errors, no screen-error cards and no page overflow.
+
+## 9. Athlete mode check (requested after the fixes)
+
+Checked on the current branch, with this session's changes included. **Report only: nothing below has been fixed yet.**
+
+### How it was checked
+- **The 20 athlete tests**, including `test-athlete-soak` (whole careers) and the recruiting-balance soak: 19 passed. `test-athlete-phase2` failed once under heavy parallel load and passed when rerun alone (see AM6).
+- **A career harness (11 careers):** each plays a runner from senior fall through five college seasons into the first coaching season, checking every week that:
+  - the runner exists exactly when the career says they should;
+  - the runner is on exactly one roster, the one the career names;
+  - ratings are numbers between 0 and 100, eligibility is never negative, and the points ledger balances;
+  - the save round-trips at every rollover with no change.
+
+  It covers DIII 1-star, DII 2-star, a DI 4-star who transferred twice (DI → DII → DI), a generational talent, a 5-star, a never-commit runner, and forced coach changes in the offseason and in the summer window (five portal transfers in all). Decisions were picked at random from a seeded sequence to explore branches. **All invariants held in every career.** The never-commit runner stops at "Signing Day: choose your school", which is the intended hold.
+- **A UI sweep:** every athlete screen and tab at desktop, tablet and phone, at 11 career points from senior week 1 through the graduation weeks into the first coaching season.
+- **Code review:** how athlete mode interacts with this session's changes (sliced week advance, roster trim, walk-on release, DI backfill, calendar training plans). The runner is protected from every cut and release (`isPlayerAthlete`). In athlete mode `playerSchoolId` is null, so every school runs as a CPU program, as intended.
+
+### Findings
+
+#### AM1. Courses → Record Log crashes during senior year — **Medium · CONFIRMED**
+- **Repro:** Athlete mode, senior year (before enrolling). Once the record log has entries (by Signing Day week in the sweep), open Courses → Record Log. A page error is thrown: `Cannot read properties of null (reading 'id')` at `courses.js:344`. Reproduced at all three viewports.
+- **Root cause:** `logTab`'s `row()` compares `e.schoolId === school.id`, but `UI.homeSchool(game)` is null until the runner has a college. The "mine" filter a few lines up already guards with `!!school`, and the My Program tab is hidden in this case (`noHome`).
+- **Fix:** use `!!school && e.schoolId === school.id` for the row's `tone` and `mine`. Coach mode is unaffected, because a coach always has a school.
+
+#### AM2. A summer transfer can push a DI squad to 15 — **Low · CONFIRMED**
+- **Repro:** A coach change in weeks 1–3 → enter the portal → commit to a DI offer. In three runs the destination squad went to 15 (Colgate, Wyoming, Portland) and stayed there all season. Moves into DII (15–21) stayed within the 24 limit.
+- **Root cause:** `AthletePortal.candidates` doesn't check roster room, and `move()` pushes onto the destination roster. A fall transfer moves at rollover before the trim, so that path is fine. A summer move comes after the trim, and almost every DI squad sits at exactly 14 then.
+- **Fix (pick one):** in the summer window, only take offers from programs with room under their division limit; or have the destination release its lowest walk-on (the same surplus rule CPU programs use) when the runner arrives.
+
+#### AM3. For the first 120 ms of an advance, the screen still takes input — **Low · CONFIRMED by code reading · introduced this session (F1)**
+- **Root cause:** `UI.advanceOneWeek` shows the input-blocking "Simulating…" card only after 120 ms, to avoid a flash on fast weeks. A click in that window (for example on an athlete decision) runs between slices while the engine is mid-week. Not reproduced by hand; it needs a very fast click.
+- **Fix:** put up a transparent input blocker at once, and show the visible card after 120 ms as now. Affects coach mode too.
+
+#### AM4. The high school week step runs as one block of up to ~0.55 s — **Low · CONFIRMED (performance)**
+- **Measured:** over 46 sliced weeks (senior year plus the first college season), the longest stretch without a repaint was 551 ms, at senior week 12. All of it was `HighSchool.processWeek`. Every other athlete hook was under 10 ms. Coach mode's worst is about 445 ms.
+- **Fix:** add yields inside `HighSchool.processWeek` (per meet), as was done for college races.
+
+#### AM5. Division and filter chips on the Recruitment screen are 22 px tall on touch screens — **Low · cosmetic**
+- The D1/D2/D3 toggles and the All/Offers/D1/D2/D3 filters measure 22 px tall at 390 px wide, just under the 24 px minimum tap size the sweep checks. They're usable, but tight.
+
+#### AM6. `test-athlete-phase2` is timing-sensitive — **Low · test only, NOT reproduced**
+- It failed once while about a dozen browsers shared the CPU: it timed out waiting for a Signing Day commit button. Rerun alone, it passed (25 offers, 25 commit buttons, hold card shown). The test closes pop-ups on timers (a 900 ms "quiet" wait), so under heavy load it can take a different path through the career. No game bug found.
+
+### Passed
+- Recruiting → signing → enrolment, at every star level and division tried.
+- Coach changes (stay or portal), voluntary portal entry, and fall and summer transfers, including back-to-back moves.
+- The roster-limit and walk-on changes never touch the player's runner.
+- Graduation → assistant coach: the old assistant is released properly, points carry over, and you hold one staff seat.
+- Save round-trips at every rollover in every career.
+- No console errors, screen-error cards or page overflow on any athlete screen, except AM1.
+
+### Not tested
+- Real phones and tablets.
+- Loading athlete saves made by older versions of the game.
+- Athlete-mode saves written to IndexedDB mid-week through the UI. Only the JSON round trip was checked here; the save-piece tests cover coach mode.
