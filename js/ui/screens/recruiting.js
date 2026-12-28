@@ -92,7 +92,7 @@
     const signingOver = game.week > D.RECRUITING.SIGNING_WEEK;
 
     const motivationHtml = rec.motivations.map((key) => {
-      const label = D.MOTIVATIONS.find((m) => m.key === key)?.label || key;
+      const label = D.motivationLabel(key, rec);
       return know.revealed.includes(key)
         ? `<div class="attr-row"><span>🔓 ${label}</span></div>`
         : `<div class="attr-row"><span style="color:var(--text-faint);">🔒 Unknown motivation</span></div>`;
@@ -138,15 +138,23 @@
         </button>`;
     }).join('');
 
+    // Scout's notebook: only lines that are true of this recruit's real upside.
+    const notes = RE().scoutNotesFor(rec);
+
+    if (UI.isMobile()) {
+      phoneRecruitCard(game, rec, { school, st, scout, prob, rivals, dist, onBoard, signingOver, terms, notes, physical, statusLine });
+      return;
+    }
+
     UI.showModal(`
       <button class="btn small modal-close" data-modal-close>✕ Close</button>
       <div class="player-card-header">
         <div style="flex:0 0 auto; margin-right:14px;">${UI.avatar(rec, { size: 64, outfit: 'jersey' })}</div>
         <div class="who">
-          <h2>${rec.generational ? '⭐ ' : ''}${stars(rec.starRating)} ${Utils.escapeHtml(rec.fullName)}${rec.nxn && rec.nxn.champion ? ' <span title="NXN Champion">👟</span>' : rec.nxn && rec.nxn.allAmerican ? ' <span title="NXN All-American">🎽</span>' : ''}${rec.hsStateChampion ? ' <span title="HS State Champion">🥇</span>' : ''}</h2>
+          <h2>${rec.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${stars(rec.starRating)} ${Utils.escapeHtml(rec.fullName)}${rec.nxn && rec.nxn.champion ? ' <span data-keep-emoji title="NXN Champion">👟</span>' : rec.nxn && rec.nxn.allAmerican ? ' <span data-keep-emoji title="NXN All-American">🎽</span>' : ''}${rec.hsStateChampion ? ' <span data-keep-emoji title="HS State Champion">🥇</span>' : ''}</h2>
           ${rec.generational ? '<div class="sub" style="color:var(--gold, #d4af37); font-weight:700;">GENERATIONAL RECRUIT — the story of this class</div>' : ''}
           ${rec.nxn && (rec.nxn.champion || rec.nxn.allAmerican) ? `<div class="sub" style="color:var(--accent); font-weight:600;">${rec.nxn.champion ? '👟 NXN Champion' : '🎽 NXN All-American'} (${rec.nxn.champion || rec.nxn.allAmerican})${rec.nxn.finish ? ` — NXN finish: ${rec.nxn.finish === 1 ? '🥇 1st' : '#' + rec.nxn.finish}` : ''} — a decorated prep runner</div>` : rec.nxn && rec.nxn.finish ? `<div class="sub" style="color:var(--text-dim);">NXN finish: #${rec.nxn.finish} (${rec.nxn.year})</div>` : ''}
-          ${rec.hsStateChampion ? `<div class="sub" style="color:var(--accent);">🥇 ${rec.hometownState} HS State Champion (${rec.gradYear})</div>` : ''}
+          ${rec.hsStateChampion ? `<div class="sub" style="color:var(--accent);">🥇 ${rec.hometownState} HS State Champion (${rec.hsStateTitle || rec.gradYear - 1})</div>` : ''}
           <div class="sub">
             ${rec.hsPB !== undefined ? `<strong style="color:var(--text); font-size:14px;" title="Official high-school 5K personal best">5K PB ${window.XCD.engine.Races.formatTime(rec.hsPB)}</strong> • ` : ''}Class of ${rec.gradYear} •
             ${rec.gender === 'M' ? "Men's" : "Women's"} • ${rec.source}${rec.country !== 'USA' ? ` (${rec.country})` : ''} •
@@ -165,10 +173,10 @@
         </div>
       </div>
 
-      ${scout >= 35 && rec.scoutNotes && rec.scoutNotes.length ? `
+      ${scout >= 35 && notes.length ? `
       <div class="card" style="padding:8px 12px; margin-bottom:14px; border-left:3px solid var(--accent);">
         <span style="font-size:12px; color:var(--text-dim);">Scout's notebook:</span>
-        <em style="font-size:13px;">&ldquo;${rec.scoutNotes.map((n) => Utils.escapeHtml(n)).join(' ')}&rdquo;</em>
+        <em style="font-size:13px;">&ldquo;${notes.map((n) => Utils.escapeHtml(n)).join(' ')}&rdquo;</em>
       </div>` : ''}
 
       <div class="grid cols-3" style="margin-bottom:14px;">
@@ -264,6 +272,136 @@
 
   UI.showRecruitCard = showRecruitCard;
 
+  /* ---------------- Recruit card: phone (the approved Recruit mockup) ----------------
+   * A pop-up like the player card: who they are, four numbers, then the
+   * recruiting actions as a two-column grid of tap targets. Acting refreshes
+   * the card in place (same scroll, no re-open), so working a recruit feels
+   * like one card, not a page reloading. */
+  function phoneRecruitCard(game, rec, c) {
+    const esc = Utils.escapeHtml;
+    const R = game.recruiting;
+    const myRank = c.rivals.findIndex((r) => r.school.id === c.school.id);
+    const ord = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
+    const money = (n) => (n >= 1000 ? `$${(n / 1000).toFixed(n % 1000 ? 1 : 0)}k` : `$${n}`);
+    const he = rec.gender === 'M' ? 'he' : 'she';
+    const honors = [
+      rec.generational ? 'Generational' : '',
+      rec.nxn && rec.nxn.champion ? 'NXN champion' : rec.nxn && rec.nxn.allAmerican ? 'NXN All-American' : '',
+      rec.hsStateChampion ? `${rec.hometownState} state champ` : ''
+    ].filter(Boolean);
+
+    const actions = Object.entries(D.RECRUIT_ACTIONS).map(([key, a]) => {
+      const used = R.actionsThisWeek[rec.id] || 0;
+      let why = '';
+      if (rec.signed || c.signingOver) why = 'Signing over';
+      else if (R.pointsLeft < a.points) why = 'Not enough points';
+      else if (R.budgetLeft < a.cost) why = 'Over budget';
+      else if (used >= D.MAX_ACTIONS_PER_RECRUIT_WEEK) why = 'Contact limit this week';
+      else if (key === 'offer' && c.st.offered) why = 'Offered';
+      else if (a.requires === 'interest30' && c.st.interest < 30) why = 'Needs 30 interest';
+      else if (a.requires === 'visited' && !c.st.visited) why = 'Needs a campus visit';
+      else if (a.requires === 'sway') {
+        if (!rec.committedTo || rec.committedTo === c.school.id) why = 'Only if committed elsewhere';
+        else if (RE().commitChance(game, c.school, rec) < 0.10) why = 'Needs 10%+ commit chance';
+      }
+      const label = key === 'offer' ? c.terms.action : a.label;
+      return `<button class="rc-act${key === 'offer' ? ' rc-offer' : ''}" data-action="${key}" ${why ? 'disabled' : ''} title="${esc(why || a.tip || '')}">
+        <b>${esc(label)}</b><span class="rc-cost">${a.points} pt${a.points === 1 ? '' : 's'}${a.cost ? ` · ${money(a.cost)}` : ''}</span>
+        ${why ? `<span class="rc-why">${esc(why)}</span>` : ''}</button>`;
+    }).join('');
+
+    const meterRow = (label, v, tone) => `<div class="rc-meter"><span>${label}</span><div class="rc-bar">${UI.meter(v, tone)}</div><b>${Math.round(v)}</b></div>`;
+    const html = `
+      <button class="btn small modal-close" data-modal-close>✕ Close</button>
+      <div class="rc-head">
+        ${UI.avatar(rec, { size: 56, outfit: 'jersey' })}
+        <div class="rc-who">
+          <h2>${esc(rec.fullName)}</h2>
+          <div class="rc-line"><span class="rc-stars">${stars(rec.starRating)}</span> #${rec.nationalRank} nationally</div>
+          <div class="rc-line dim">${esc(rec.hometownCity)}, ${rec.hometownState === 'INT' ? esc(rec.country) : rec.hometownState}${c.dist !== null ? ` · ${c.dist.toLocaleString()} mi` : ''}${rec.hsPB !== undefined ? ` · 5K ${window.XCD.engine.Races.formatTime(rec.hsPB)}` : ''}</div>
+          <div class="rc-line dim">Class of ${rec.gradYear} · ${rec.source} · Pot ${potDisplay(rec, c.scout)} · ${c.statusLine}</div>
+        </div>
+      </div>
+      ${honors.length ? `<div class="rc-honors">${honors.map((h) => `<span class="soft-chip">${esc(h)}</span>`).join('')}</div>` : ''}
+      <div class="rc-tiles">
+        <div><b class="gold">${fogRange(rec.currentOverall, c.scout)}</b><span>OVR range</span></div>
+        <div><b class="green">${Math.round(c.st.interest)}</b><span>Interest</span></div>
+        <div><b>${c.prob === null ? '—' : c.prob + '%'}</b><span>${c.prob === null ? 'No offer yet' : 'Commit'}</span></div>
+        <div><b>${myRank >= 0 ? ord(myRank + 1) : '—'}</b><span>Your rank</span></div>
+      </div>
+      ${c.scout >= 35 && c.notes.length ? `<div class="rc-note">“${c.notes.map(esc).join(' ')}”</div>` : ''}
+
+      <div class="rc-sec"><span>Spend points</span><span>${R.pointsLeft} pts · ${money(R.budgetLeft)} left${c.st.offered ? ` · <span class="green">${esc(c.terms.offered)}</span>` : ''}</span></div>
+      <div class="rc-actions" id="action-row">${actions}</div>
+      <div class="rc-hint">Up to ${D.MAX_ACTIONS_PER_RECRUIT_WEEK} actions a week per recruit · scouted ${c.scout}%</div>
+
+      <div class="rc-sec"><span>Where ${he} stands</span></div>
+      ${meterRow('Relationship', c.st.relationship)}
+      ${meterRow('Interest', c.st.interest, 'green')}
+      ${c.prob !== null ? meterRow('Commit chance', c.prob, 'yellow') : ''}
+      <div class="rc-sec"><span>Interest ranking · top ${Math.min(9, Math.max(c.rivals.length, 1))}</span></div>
+      <div class="rc-hint" style="margin:-2px 0 8px;">When recruiting closes, signing odds follow the final ranking: 1st ≈ 40%, 2nd ≈ 25%, 3rd ≈ 15%, then 10 / 5 / 3 / 1 / 0.5 / 0.5%.</div>
+      <div class="rc-rank">
+        ${c.rivals.length ? c.rivals.map((r, i) => {
+          const me = r.school.id === c.school.id;
+          const tag = rec.committedTo === r.school.id ? '<span class="rc-tag warn">Committed</span>' : r.st.offered ? '<span class="rc-tag ok">Offered</span>' : '';
+          return `<div class="rc-rank-row${me ? ' me' : ''}">
+            <div class="rc-rank-top"><span class="n">${i + 1}</span><span class="s">${esc(r.school.name)}${me ? ' (You)' : ''}</span>${tag}<b>${r.appeal}</b></div>
+            <div class="rc-rank-bar">${UI.meter(r.appeal, me ? '' : 'yellow')}</div>
+          </div>`;
+        }).join('')
+          : '<div class="rc-hint">No programs have made contact yet.</div>'}
+      </div>
+
+      <div class="rc-sec"><span>What ${he} wants</span></div>
+      <div class="rc-wants">${rec.motivations.map((k) => (rec.playerKnowledge.revealed.includes(k)
+        ? `<span class="soft-chip">${esc(D.motivationLabel(k, rec))}</span>` : '<span class="soft-chip dim">Unknown</span>')).join('')}</div>
+      ${['prestige', 'location', 'development', 'playingTime', 'academics', 'facilities', 'nil'].map((k) => `<div class="rc-meter"><span>${k === 'playingTime' ? 'Playing time' : k === 'nil' ? 'NIL' : k[0].toUpperCase() + k.slice(1)}</span><div class="rc-bar">${UI.meter(rec.importance[k])}</div></div>`).join('')}
+      <div class="kv-row"><span>Parents' influence</span><b>${rec.parentsInfluence >= 70 ? 'Heavy' : rec.parentsInfluence >= 40 ? 'Moderate' : 'Light'}</b></div>
+
+      <div class="rc-sec"><span>Scouting report</span></div>
+      <div class="rc-attrs">${c.physical.map(([k, label]) => `<div><span>${label}</span>${fogBadge(rec[k], c.scout)}</div>`).join('')}</div>
+
+      <button class="btn ${c.onBoard ? '' : 'primary'} rc-board" id="btn-board-toggle">${c.onBoard ? 'Remove from board' : 'Add to board'}</button>`;
+
+    const wire = (modal) => {
+      modal.classList.add('rc-modal');
+      modal.querySelectorAll('[data-action]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const result = RE().doAction(game, rec.id, btn.dataset.action);
+          UI.toast(result.message, result.ok ? 'success' : 'error');
+          if (result.ok && (!game.recruiting.board[rec.gender].includes(rec.id) || RE().isStaffPick(game, rec))) RE().boardAdd(game, rec);
+          if (result.ok) { UI.markChanged(); showRecruitCard(game, rec); }
+        });
+      });
+      modal.querySelector('#btn-board-toggle').addEventListener('click', () => {
+        if (game.recruiting.board[rec.gender].includes(rec.id)) {
+          RE().boardRemove(game, rec);
+          UI.toast(`${rec.lastName} removed from your board.`);
+        } else {
+          RE().boardAdd(game, rec);
+          UI.toast(`${rec.lastName} added to your board.`, 'success');
+        }
+        UI.markChanged();
+        showRecruitCard(game, rec);
+      });
+    };
+    // Already showing this recruit: redraw in place.
+    const open = document.getElementById('active-modal');
+    const modal = open && open.dataset.recruit === rec.id ? open.querySelector('.modal') : null;
+    if (modal) {
+      const top = modal.scrollTop;
+      modal.innerHTML = html;
+      const x = modal.querySelector('[data-modal-close]');
+      if (x) x.addEventListener('click', UI.closeModal);
+      wire(modal);
+      modal.scrollTop = top;
+      return;
+    }
+    UI.showModal(html, (m) => { m.parentNode.dataset.recruit = rec.id; wire(m); });
+  }
+
+
   // Last week's Auto Recruiting work, in one line.
   function autoReportHtml(game) {
     const rep = game.recruiting.autoReport;
@@ -313,7 +451,7 @@
       return `
         <div class="m-head">
           ${UI.avatar(r, { size: 42 })}
-          <div class="m-title">${r.generational ? '⭐ ' : ''}${r.nxn && r.nxn.champion ? '👟 ' : r.nxn && r.nxn.allAmerican ? '🎽 ' : ''}${Utils.escapeHtml(r.fullName)}${r.source !== 'HS' ? ` <span style="font-size:10px; color:var(--warning);">${r.source}</span>` : ''}
+          <div class="m-title">${r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${r.nxn && r.nxn.champion ? '👟 ' : r.nxn && r.nxn.allAmerican ? '🎽 ' : ''}${Utils.escapeHtml(r.fullName)}${r.source !== 'HS' ? ` <span style="font-size:10px; color:var(--warning);">${r.source}</span>` : ''}
             <div class="m-sub">${stars(r.starRating)} • Natl #${r.nationalRank}${staffTag(r)}</div>
           </div>
           <div class="m-badge">${fogBadge(r.currentOverall, r.playerKnowledge.scout)}
@@ -346,7 +484,7 @@
       columns: [
         { key: 'starRating', label: 'Stars', numeric: true, align: 'left', render: (r) => stars(r.starRating) },
         { key: 'nationalRank', label: 'Natl', numeric: true, align: 'left', render: (r) => `#${r.nationalRank}` },
-        { key: 'lastName', label: 'Name', render: (r) => `${UI.avatar(r, { size: 24 })} ${r.generational ? '<span title="Generational Recruit">⭐</span> ' : ''}${r.nxn && r.nxn.champion ? '<span title="NXN Champion">👟</span> ' : r.nxn && r.nxn.allAmerican ? '<span title="NXN All-American">🎽</span> ' : ''}<strong>${Utils.escapeHtml(r.fullName)}</strong>${r.source !== 'HS' ? ` <span style="font-size:10px; color:var(--warning);">${r.source}</span>` : ''}${staffTag(r)}` },
+        { key: 'lastName', label: 'Name', render: (r) => `${UI.avatar(r, { size: 24 })} ${r.generational ? '<span data-keep-emoji class="gen-mark" title="Generational talent">⭐</span> ' : ''}${r.nxn && r.nxn.champion ? '<span data-keep-emoji title="NXN Champion">👟</span> ' : r.nxn && r.nxn.allAmerican ? '<span data-keep-emoji title="NXN All-American">🎽</span> ' : ''}<strong>${Utils.escapeHtml(r.fullName)}</strong>${r.source !== 'HS' ? ` <span style="font-size:10px; color:var(--warning);">${r.source}</span>` : ''}${staffTag(r)}` },
         { key: 'hometownState', label: 'From', render: (r) => r.hometownState === 'INT' ? Utils.escapeHtml(r.country) : `${Utils.escapeHtml(r.hometownCity)}, ${r.hometownState}` },
         {
           key: 'dist', label: 'Dist', numeric: true,
@@ -554,9 +692,8 @@
     if (activeTab === 'rankings') { renderClassRankings(game, body); return; }
 
     const isSearch = activeTab === 'search';
-    // Filters collapse into an expandable menu on phones (Update 14) so the
-    // recruit list starts right below the fold; on desktop they stay inline.
-    const mobile = UI.isMobile();
+    // On phones the shell folds these filters into one Filter button beside
+    // the search box (mshell.js); on desktop they stay inline.
     const filterControls = isSearch ? `
       <select class="search-input" id="star-filter" style="min-width:120px;">
         ${[0, 2, 3, 4, 5].map((s) => `<option value="${s}" ${starFilter === s ? 'selected' : ''}>${s === 0 ? 'All Stars' : s + '★ +'}</option>`).join('')}
@@ -564,7 +701,6 @@
       <select class="search-input" id="source-filter" style="min-width:110px;">
         ${['All', 'HS', 'JUCO', 'International'].map((s) => `<option ${sourceFilter === s ? 'selected' : ''}>${s}</option>`).join('')}
       </select>` : '';
-    const activeFilterCount = (starFilter !== 0 ? 1 : 0) + (sourceFilter !== 'All' ? 1 : 0);
     body.innerHTML = `
       <div class="screen-header" style="margin-bottom:12px;">
         <div class="actions">
@@ -572,15 +708,11 @@
             <button id="g-m" class="${activeGender === 'M' ? 'active' : ''}">Men</button>
             <button id="g-w" class="${activeGender === 'W' ? 'active' : ''}">Women</button>
           </div>
-          ${mobile && isSearch ? '' : filterControls}
+          ${filterControls}
           <input class="search-input" id="rec-search" placeholder="Search recruits...">
         </div>
       </div>
-      ${mobile && isSearch ? `
-        <details class="filter-collapse" style="margin-bottom:12px;" ${activeFilterCount ? 'open' : ''}>
-          <summary>Filters${activeFilterCount ? ` (${activeFilterCount} active)` : ''}</summary>
-          <div class="filter-body">${filterControls}</div>
-        </details>` : ''}
+
       <div class="card"><div id="rec-table"></div>
         ${isSearch ? `<div style="color:var(--text-faint); font-size:12px; margin-top:8px;">Click any recruit to scout and recruit them. Sorted lists show the full class.</div>` : ''}
       </div>`;
@@ -617,5 +749,16 @@
     }
   }
 
-  UI.screens.recruiting = { render };
+  // Back to the screen's load-in defaults (tabs, sub-tabs, toggles, filters).
+  // Called by the shell whenever the player navigates INTO this screen, so
+  // leaving a tab and coming back always lands on its default view.
+  function reset() {
+    activeTab = 'board';
+    activeGender = 'M';
+    starFilter = 0;
+    sourceFilter = 'All';
+    classRankDiv = null;
+  }
+
+  UI.screens.recruiting = { render, reset };
 })();

@@ -64,6 +64,9 @@
       prestige = Utils.clamp(seed + rng.int(-3, 3), pMin, 99);
       heritage = seed;
     }
+    // Blue-blood floor and division ceiling (no RNG draw, so worlds stay
+    // deterministic).
+    prestige = D.clampPrestige({ name, division }, prestige);
     const divRules = D.divisionFor(division);
 
     // Consume the same RNG draws as before (world determinism is preserved),
@@ -91,14 +94,17 @@
 
     // Budgets scale by conference tier AND by division: DII operates on a
     // fraction of DI money, DIII on far less (data-driven via divisionFor).
-    const budgetScale = ({ 1: 1.0, 2: 0.65, 3: 0.4, 4: 0.22 }[tier]) * divRules.budgetScale;
+    // Elite parity (Version 15.16): an 85+ DI program starts with a power
+    // school's money whatever its conference.
+    const budgetTier = division === 'DI' && prestige >= D.ELITE_PARITY_PRESTIGE ? 1 : tier;
+    const budgetScale = ({ 1: 1.0, 2: 0.65, 3: 0.4, 4: 0.22 }[budgetTier]) * divRules.budgetScale;
     const budgetTotal = Math.round((300000 + prestige * 4000) * budgetScale);
     const budget = {
       total: budgetTotal,
       recruiting: Math.round(budgetTotal * 0.16),
       travel: Math.round(budgetTotal * 0.22),
       scholarships: divRules.scholarshipModel === 'none' ? 0 : Math.round(budgetTotal * 0.42),
-      nil: divRules.nil ? Math.round(budgetTotal * 0.08 * (tier === 1 ? 2 : 1)) : 0,
+      nil: divRules.nil ? Math.round(budgetTotal * 0.08 * (budgetTier === 1 ? 2 : 1)) : 0,
       facilitiesFund: Math.round(budgetTotal * 0.12)
     };
 
@@ -147,6 +153,9 @@
     return { city: rng.choice(towns), state, region };
   }
 
+  // Race IQ banked by class year at world creation (years of races behind them).
+  const RACE_IQ_CLASS_BONUS = { Freshman: 0, Sophomore: 5, Junior: 10, Senior: 14, Graduate: 17 };
+
   function buildAthlete(rng, school, gender) {
     const classYear = rng.weightedChoice(D.CLASS_YEARS, (c) => (c === 'Graduate' ? 6 : 24));
     const devFactor = CLASS_DEV_FACTOR[classYear];
@@ -185,8 +194,11 @@
       confidence: rng.gaussianRange(58, 15, 15, 99),
       consistency: rng.gaussianRange(58, 14, 15, 99),
       workEthic: rng.gaussianRange(62, 14, 20, 99),
-      mentalToughness: statFor(),
-      raceIQ: rng.gaussianRange(statMean - 5, 10, 15, 99),
+      // The mental side follows talent only loosely (a gifted runner can be
+      // fragile or naive; a modest one tough and savvy), and race IQ is
+      // mostly experience: upperclassmen have simply raced more.
+      mentalToughness: rng.gaussianRange(statMean * 0.65 + 15, 13, 10, 99),
+      raceIQ: rng.gaussianRange((statMean - 5) * 0.45 + 13 + RACE_IQ_CLASS_BONUS[classYear], 14, 10, 99),
       personality: rng.choice(D.ATHLETE_PERSONALITIES),
 
       preferredDistance: rng.choice(D.PREFERRED_DISTANCES),
@@ -206,7 +218,8 @@
       sharpness: rng.int(45, 65),
       chronicMileage: gender === 'M' ? rng.int(55, 80) : rng.int(45, 70),
       morale: rng.int(55, 85),
-      devProfile: rng.weightedChoice(D.DEV_PROFILES, (p) => p.weight).type,
+      // Phenom: a very rare ordinary runner develops fast every year.
+      devProfile: rng.bool(D.PHENOM_RATE) ? 'legend' : rng.weightedChoice(D.DEV_PROFILES, (p) => p.weight).type,
 
       // Eligibility (Update 20 — redshirts removed): every athlete gets five
       // straight years; a Freshman has all five, a Senior two, and so on.
@@ -216,6 +229,7 @@
       yearsOnCampus: { Freshman: 1, Sophomore: 2, Junior: 3, Senior: 4, Graduate: 5 }[classYear],
       schoolId: school.id
     });
+    M.Athlete.rollBuild(rng, athlete, 10, 99); // a clear strength and weakness
     athlete.recalculateOverall();
     return athlete;
   }
@@ -223,7 +237,7 @@
   function buildCoach(rng, school, isPlayer, role = 'Head') {
     const gender = rng.bool(0.75) ? 'M' : 'W';
     const firstName = gender === 'M' ? rng.choice(D.FIRST_NAMES_M) : rng.choice(D.FIRST_NAMES_W);
-    const tierBonus = { 1: 14, 2: 6, 3: 0, 4: -6 }[school.conferenceTier];
+    const tierBonus = { 1: 14, 2: 6, 3: 0, 4: -6 }[D.effectiveTier(school)]; // elite parity (Version 15.16)
     // Strong programs are led by strong coaches (Realism Update): a head
     // coach's quality tracks the PROGRAM'S prestige and heritage, so an elite
     // historical program is never handed a poor coach — even when it sits in a
@@ -312,7 +326,7 @@
     if (t.includes('mileage-heavy') && rng.bool(0.6)) return 'high-mileage';
     if (t.includes('low-mileage') && rng.bool(0.6)) return 'speed';
     if (coach.archetype === 'Developer' && rng.bool(0.4)) return 'polarized';
-    if (coach.archetype === 'Tactician' && rng.bool(0.4)) return 'threshold';
+    if (coach.archetype === 'Tactician' && rng.bool(0.4)) return 'strength-endurance';
     if (coach.lactateThreshold >= 72 && rng.bool(0.4)) return 'norwegian';
     return rng.choice(D.TRAINING_PHILOSOPHIES).key;
   }
@@ -594,7 +608,21 @@
   }
 
   function applyCustomLeague(world, spec, seed) {
-    if (!spec || !Array.isArray(spec.teams) || !spec.teams.length) return world;
+    if (!spec) return world;
+    // Whole-conference renames ({ "Big Ten": "Heartland League" }) first, so
+    // team entries can name the new conference. The tier carries over.
+    const confNames = spec.conferenceNames && typeof spec.conferenceNames === 'object' ? spec.conferenceNames : null;
+    if (confNames) {
+      Object.values(world.schools).forEach((school) => {
+        const to = confNames[school.conference];
+        if (!to || typeof to !== 'string') return;
+        if (!D.CONFERENCES[to]) D.CONFERENCES[to] = Object.assign({}, D.CONFERENCES[school.conference] || { tier: school.conferenceTier || 3 });
+        // The real conference still decides the DII/DIII championship region.
+        school.homeConference = school.homeConference || school.conference;
+        school.conference = to;
+      });
+    }
+    if (!Array.isArray(spec.teams) || !spec.teams.length) return world;
     const rng = new window.XCD.core.SeededRNG((seed ^ 0xC0FFEE) >>> 0);
     const byName = {};
     Object.values(world.schools).forEach((s) => { byName[s.name.toLowerCase()] = s; });

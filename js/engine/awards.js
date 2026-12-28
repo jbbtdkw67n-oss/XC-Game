@@ -144,7 +144,7 @@
         addHonor(gameState, champ.athleteId, 'natChamp');
         addHonor(gameState, champ.athleteId, 'Runner of the Year');
         creditStaffHonor(gameState, champ.schoolId, 'indivNatChamp'); // Update 16
-        if (division === (gameState.getPlayerSchool().division || 'DI')) {
+        if (division === ((gameState.getPlayerSchool() || gameState.focusSchool() || {}).division || 'DI')) {
           gameState.logNews(`🏅 ${champ.name} (${yearAwards[gender].runnerOfYear.school}) is the ${label} ${divLabel} ${window.XCD.data.awardLabel('runnerOfYear', 'Runner of the Year')}.`);
         }
       }
@@ -544,7 +544,7 @@
       // heats. CPU athletic directors are also more impulsive than the
       // player's, with a little year-to-year unpredictability.
       const struggle = Utils.clamp((actualPct - STRUGGLE_LINE) / (1 - STRUGGLE_LINE), 0, 1);
-      let volatility = 1 + big * 0.55 + ((school.division || 'DI') === 'DI' && school.conferenceTier === 1 ? 0.15 : 0) +
+      let volatility = 1 + big * 0.55 + ((school.division || 'DI') === 'DI' && window.XCD.data.effectiveTier(school) === 1 ? 0.15 : 0) +
         struggle * 0.6;
       if (!coach.isPlayer) volatility *= 1.2 * (0.85 + rng.next() * 0.3);
 
@@ -614,6 +614,10 @@
       // of a slide does not by itself save the job.
       const onHotSeat = window.XCD.data.seatStatus(coach.hotSeat).key === 'hot';
       coach.hotSeatYears = onHotSeat ? (coach.hotSeatYears || 0) + 1 : 0;
+      // The season's job security goes in the coach's permanent ledger
+      // (Version 15.16): Coach Profile → History shows it beside each season.
+      coach.seatLog = coach.seatLog || {};
+      coach.seatLog[gameState.year] = Math.round(coach.hotSeat);
 
       // Repeated failure to meet the podium expectations the program was
       // handed is itself a firing offense (user request): three straight
@@ -725,6 +729,7 @@
       name: athlete.fullName,
       gender: athlete.gender,
       portrait: athlete.generational ? '⭐' : '🏛',
+      appearance: athlete.appearance && athlete.appearance.skin !== undefined ? Object.assign({}, athlete.appearance, { gender: athlete.gender }) : undefined,
       school: school ? school.name : '?',
       schoolId: athlete.schoolId,
       inducted: gameState.year,
@@ -777,25 +782,35 @@
       if (field.length < 10) return;
       // A race score: ability plus genuine race-day variance so upsets happen
       // and it isn't simply the highest-rated recruit every time.
-      const scored = field.map((r) => ({
+      let scored = field.map((r) => ({
         r,
         score: (r.currentOverall * 0.6 + r.potential * 0.4) + rng.gaussian(0, 6) +
                ((r.mentalToughness || 60) - 60) * 0.05
       })).sort((a, b) => b.score - a.score);
+      // Athlete Career: when the senior season was raced, NXN is the real
+      // race (js/engine/highschool.js) and its finish order stands.
+      const HS = window.XCD.engine.HighSchool;
+      const real = HS && gameState.isAthlete && gameState.isAthlete() ? HS.nxnOrder(gameState, gender) : null;
+      if (real && real.length >= 10) scored = real.map((x) => ({ r: x.r, score: 0, place: x.place }));
+      else {
+        // The player's runner races only if they qualified.
+        const AR = window.XCD.engine.AthleteRecruiting;
+        if (AR && gameState.isAthlete && gameState.isAthlete()) scored = AR.onNXN(gameState, gender, scored, rng);
+      }
 
       const top = scored.slice(0, 30);
       top.forEach((entry, i) => {
-        result[gender].push({ recruitId: entry.r.id, name: entry.r.fullName, place: i + 1, state: entry.r.hometownState });
+        result[gender].push({ recruitId: entry.r.id, name: entry.r.fullName, place: entry.place || i + 1, state: entry.r.hometownState });
         // The finish lives on the athlete forever (Section 16): part of the
         // permanent high-school history that follows them through college.
         entry.r.nxn = entry.r.nxn || {};
-        entry.r.nxn.finish = i + 1;
+        entry.r.nxn.finish = entry.place || i + 1;
         entry.r.nxn.year = year;
       });
 
-      top.slice(0, AA_PER_GENDER).forEach((entry, i) => {
+      top.map((entry, i) => Object.assign(entry, { place: entry.place || i + 1 })).filter((entry) => entry.place <= AA_PER_GENDER).forEach((entry) => {
         const rec = entry.r;
-        const isChamp = i === 0;
+        const isChamp = entry.place === 1;
         const key = isChamp ? 'nxnChampion' : 'nxnAllAmerican';
         Legacy.athleteHonor(gameState, rec, key);
         Legacy.recordAccolade(rec, {

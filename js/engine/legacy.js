@@ -143,7 +143,7 @@
       ['natChamp', '🏆', 'National Champion'],
       ['natRunnerUp', '🥈', 'National Runner-Up'],
       ['allAmerican', '🇺🇸', 'All-American'],
-      ['regChamp', '🗺', 'Regional Champion'],
+      ['regChamp', ':trophy-regional:', 'Regional Champion'],
       ['confChamp', '🥇', 'Conference Champion'],
       ['allConference', '🏅', 'All-Conference'],
       // Nike Cross Nationals prep honors (Update 5, Part 9) — permanent, and
@@ -171,7 +171,8 @@
     // The ledger remembers genuine careers, not every all-conference
     // season: All-Americans, champions, generational talents, repeat
     // all-conference runners, and prolific winners.
-    const notable = athlete.generational ||
+    // Athlete Career: the player's own runner is always remembered.
+    const notable = athlete.isPlayerAthlete || athlete.generational ||
       (hy.allAmerican && hy.allAmerican.length) ||
       (hy.natChamp && hy.natChamp.length) ||
       (hy.confChamp && hy.confChamp.length) ||
@@ -190,6 +191,9 @@
       gradYear: gameState.year,
       generational: !!athlete.generational,
       genProfile: athlete.genProfile || null,
+      // A built face (the Athlete Career runner) stays the same face on
+      // every profile after graduation; everyone else's is drawn from the name.
+      appearance: athlete.appearance && athlete.appearance.skin !== undefined ? Object.assign({}, athlete.appearance, { gender: athlete.gender }) : undefined,
       badges: Legacy.badgesFor(athlete),
       // The full career accolade ledger travels into the alumni record, so a
       // graduated athlete's profile still shows every division/conference honor.
@@ -419,7 +423,8 @@
     if (entry.reason) {
       const map = {
         fired: 'Fired', retired: 'Retired', released: 'Let go',
-        left: 'Left for another program', promoted: 'Promoted away', faded: 'Left the profession'
+        left: 'Left for another program', promoted: 'Promoted away', faded: 'Left the profession',
+        parted: 'Parted ways', resigned: 'Resigned', dismissed: 'Dismissed', pro: 'Left for the pros'
       };
       return { label: map[entry.reason] || entry.reason };
     }
@@ -427,7 +432,8 @@
     const reg = (gameState.history.coachRegistry || []).slice().reverse().find((r) =>
       (entry.coachId && r.coachId === entry.coachId) || r.name === entry.name);
     if (reg && Math.abs((reg.year || 0) - entry.endYear) <= 1) {
-      return { label: reg.reason === 'retired' ? 'Retired' : reg.reason === 'faded' ? 'Left the profession' : 'Let go' };
+      return { label: reg.reason === 'retired' ? 'Retired' : reg.reason === 'faded' ? 'Left the profession'
+        : reg.reason === 'pro' ? 'Left for the pros' : 'Let go' };
     }
     // A later stint elsewhere: they left for another job.
     const live = entry.coachId && gameState.getCoach && gameState.getCoach(entry.coachId);
@@ -458,6 +464,7 @@
       careerRecord: { ...coach.careerRecord },
       winPct: coach.winPct,
       stints: (coach.stints || []).map((s) => ({ ...s, endYear: s.endYear || gameState.year })),
+      seatLog: coach.seatLog ? { ...coach.seatLog } : undefined,
       trainingPhilosophy: coach.trainingPhilosophy || 'balanced',
       racePhilosophy: coach.racePhilosophy || 'even',
       coachAccolades: (coach.coachAccolades || []).slice(),
@@ -774,7 +781,7 @@
         const g = key.endsWith('W') ? "women's" : "men's";
         if (rec.teamId === sid || rec.team === name) {
           natCount += 1;
-          push(year, '🏆', natCount === 1
+          push(year, ':trophy-national:', natCount === 1
             ? `Won the program's first National Championship (${g}).`
             : `Won the ${g} National Championship — title #${natCount}.`);
         }
@@ -792,7 +799,7 @@
         confCount += 1;
         const conf = key.slice(0, key.lastIndexOf('-'));
         const g = key.endsWith('-W') ? "women's" : "men's";
-        push(year, '🏅', confCount === 1
+        push(year, ':trophy-conference:', confCount === 1
           ? `Won the program's first conference championship (${conf}, ${g}).`
           : `Won the ${conf} ${g} title — conference championship #${confCount}.`);
       });
@@ -803,7 +810,7 @@
       Object.keys(slate).forEach((key) => {
         if (slate[key] !== name) return;
         const g = key.endsWith('-W') ? "women's" : "men's";
-        push(year, '🗺', `Won the ${key.slice(0, key.lastIndexOf('-'))} ${g} regional championship.`);
+        push(year, ':trophy-regional:', `Won the ${key.slice(0, key.lastIndexOf('-'))} ${g} regional championship.`);
       });
     });
 

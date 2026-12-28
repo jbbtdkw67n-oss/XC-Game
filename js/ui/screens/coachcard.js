@@ -15,10 +15,18 @@
       .map((k) => (D.COACH_TENDENCIES.find((t) => t.key === k) || {}).label || k);
   }
 
+  // Athlete Career (Phase 7): the honors a runner-turned-coach brought along.
+  function runnerHonors(fr) {
+    const h = fr.honors || {};
+    const bits = [h.natChamp ? `${h.natChamp}× NCAA champ` : '', h.allAmerican ? `${h.allAmerican}× All-American` : '', h.confChamp ? `${h.confChamp}× conf champ` : '']
+      .filter(Boolean);
+    return bits.length ? ` • ${bits.join(', ')}` : '';
+  }
+
   function philosophyLine(coach) {
     const tp = D.trainingPhilosophy(coach.trainingPhilosophy);
     const rp = D.racePhilosophy(coach.racePhilosophy);
-    return `${tp.icon} ${tp.label} · ${rp.icon} ${rp.label}`;
+    return `<span data-keep-emoji>${tp.icon}</span> ${tp.label} · <span data-keep-emoji>${rp.icon}</span> ${rp.label}`;
   }
 
   /*
@@ -74,8 +82,9 @@
             ${retired ? '<span style="color:var(--text-faint);">Retired</span> • ' : ''}Age ${coach.age || '—'} •
             ${school ? schoolHeader(school) : (retired ? 'Career complete' : 'Free agent')}
           </div>
-          <div class="sub">${repIcon} ${Utils.escapeHtml(repLabel)} • ${Utils.escapeHtml(coach.archetype || 'Developer')}${coach.role === 'Assistant' ? ` • <span style="color:var(--accent);">${coach.isPlayer ? 'Recruiting Coordinator' : 'Assistant Coach'}</span>` : ''}</div>
+          <div class="sub"><span data-keep-emoji>${repIcon}</span> ${Utils.escapeHtml(repLabel)} • ${Utils.escapeHtml(coach.archetype || 'Developer')}${coach.role === 'Assistant' ? ` • <span style="color:var(--accent);">${coach.isPlayer ? 'Recruiting Coordinator' : 'Assistant Coach'}</span>` : ''}</div>
           ${(coach.hometown || coach.almaMater) ? `<div class="sub">${coach.hometown ? `🏠 ${Utils.escapeHtml(coach.hometown)}` : ''}${coach.hometown && coach.almaMater ? ' • ' : ''}${coach.almaMater ? `🎓 ${Utils.escapeHtml(coach.almaMater)}` : ''}${coach.careerRecord && coach.careerRecord.seasons ? ` • ${coach.careerRecord.seasons} yr${coach.careerRecord.seasons === 1 ? '' : 's'} experience` : ''}</div>` : ''}
+          ${coach.formerRunner ? `<div class="sub" title="This coach started the dynasty as your runner.">🏃 Former runner: ${Utils.escapeHtml((coach.formerRunner.schools || []).join(' → '))}${coach.formerRunner.years ? ` (${coach.formerRunner.years[0]}–${coach.formerRunner.years[1]})` : ''}${runnerHonors(coach.formerRunner)}</div>` : ''}
           <div class="sub">${philosophyLine(coach)}</div>
           ${(!retired && school && coach.role !== 'Assistant' && coach.reputation !== undefined) ? (() => {
             const st = D.seatStatus(coach.hotSeat || 0);
@@ -99,7 +108,7 @@
       <div class="grid cols-4" style="margin-bottom:16px;">
         ${stat('Team Wins', cr.teamWins || 0, `meets won · ${cr.seasons || 0} season${cr.seasons === 1 ? '' : 's'}`)}
         ${stat('National Titles', cr.nationalTitles || 0, `${cr.conferenceTitles || 0} conf · ${cr.regionalTitles || 0} reg`)}
-        ${stat('Coach of Year', `${cr.natCOY || 0}🇺🇸 ${cr.confCOY || 0}🏅`, 'national · conference')}
+        ${stat(UI.isMobile() ? 'COY nat/conf' : 'Coach of Year', UI.isMobile() ? `${cr.natCOY || 0} / ${cr.confCOY || 0}` : `${cr.natCOY || 0}🇺🇸 ${cr.confCOY || 0}🏅`, 'national · conference')}
         ${stat('Nationals Trips', cr.nationalsAppearances || 0, `best class #${cr.bestClassRank || '—'}`)}
       </div>
 
@@ -163,16 +172,16 @@
               ['M', 'W'].forEach((g) => {
                 const key = div === 'DI' ? g : `${div}-${g}`;
                 if (nat[key] && nat[key].teamId === st.schoolId) {
-                  add(0, `nat-${div}`, '🏆', `${short[div] || div} National Championships`, y, g);
+                  add(0, `nat-${div}`, ':trophy-national:', `${short[div] || div} National Championships`, y, g);
                 }
               });
               Object.entries((H.regionalChampions || {})[y] || {}).forEach(([rkey, name]) => {
                 if (name !== st.school) return;
-                add(1, 'reg', '🗺', 'Regional Championships', y, `${rkey.slice(0, -2)}, ${rkey.endsWith('-M') ? 'M' : 'W'}`);
+                add(1, 'reg', ':trophy-regional:', 'Regional Championships', y, `${rkey.slice(0, -2)}, ${rkey.endsWith('-M') ? 'M' : 'W'}`);
               });
               Object.entries((H.conferenceChampions || {})[y] || {}).forEach(([ckey, name]) => {
                 if (name !== st.school) return;
-                add(2, 'conf', '🥇', 'Conference Championships', y, `${ckey.slice(0, -2)}, ${ckey.endsWith('-M') ? 'M' : 'W'}`);
+                add(2, 'conf', ':trophy-conference:', 'Conference Championships', y, `${ckey.slice(0, -2)}, ${ckey.endsWith('-M') ? 'M' : 'W'}`);
               });
             }
           });
@@ -238,9 +247,31 @@
             // A head coach hired after a season's awards didn't lead it: the
             // stamped coach for that school-year says who did.
             if (!assistant && ps.coachId && myId && ps.coachId !== myId) continue;
-            seasons.push({ year: y, school: st.school, schoolId: sid, div: ps.division || div, assistant, ps });
+            seasons.push({ year: y, school: st.school, schoolId: sid, div: ps.division || div, assistant, ps, stint: st });
           }
         });
+        // Job security (Version 15.16): each head-coaching season carries the
+        // seat it ended on, from the coach's seat ledger. The last season of a
+        // tenure that ended in a firing reads Fired (or Dismissed), whatever
+        // the ledger says, so every firing shows, old saves included.
+        const seatLog = coach.seatLog || {};
+        const lastOfStint = new Map();
+        seasons.forEach((s) => {
+          if (!s.assistant && (lastOfStint.get(s.stint) || 0) < s.year) lastOfStint.set(s.stint, s.year);
+        });
+        const seatPill = (s) => {
+          if (s.assistant) return '';
+          const reason = s.stint && s.stint.reason;
+          if ((reason === 'fired' || reason === 'dismissed') && lastOfStint.get(s.stint) === s.year) {
+            const label = reason === 'dismissed' ? 'Dismissed' : 'Fired';
+            const tip = reason === 'dismissed' ? 'Let go after an internal review of the program.' : 'Let go at the end of this season.';
+            return ` <span class="seat-pill seat-fired" title="${tip}">🚪 ${label}</span>`;
+          }
+          const h = seatLog[s.year];
+          if (h === undefined || h === null) return '';
+          const st = D.seatStatus(h);
+          return ` <span class="seat-pill seat-${st.key}" title="Job security after the ${s.year} season: ${Utils.escapeHtml(st.desc)}">${st.icon} ${st.label}</span>`;
+        };
         if (!seasons.length) return '';
         seasons.sort((a, b) => b.year - a.year); // newest first
         return `
@@ -250,7 +281,7 @@
             const r = UI.seasonResult(s.ps, s.div);
             return UI.listRow({
               badge: s.assistant ? '👔' : r.badge, tone: s.assistant ? 'muted' : r.tone,
-              title: `${s.year} <span style="font-weight:400; color:var(--text-dim);">· ${Utils.escapeHtml(s.school)}</span>${s.div !== 'DI' ? ` <span class="tag">${short[s.div] || s.div}</span>` : ''}`,
+              title: `${s.year} <span style="font-weight:400; color:var(--text-dim);">· ${Utils.escapeHtml(s.school)}</span>${s.div !== 'DI' ? ` <span class="tag">${short[s.div] || s.div}</span>` : ''}${seatPill(s)}`,
               sub: `${s.assistant ? '<div class="season-line" style="color:var(--text-faint);">Assistant Coach</div>' : ''}${r.lines}`,
               attrs: schoolAttrs(s.schoolId, s.school)
             });

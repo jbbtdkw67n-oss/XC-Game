@@ -34,6 +34,7 @@
         workEthic: 60,
         mentalToughness: 60,
         raceIQ: 55,
+        raceIQProgress: 0, // fraction toward the next race IQ point
         personality: 'Grinder',
         // Relationship attributes (Update 5, Part 7): loyalty is two-sided.
         // Coach Relationship tracks the bond with the head coach (playing
@@ -77,6 +78,10 @@
         highLoadWeeks: 0,     // consecutive weeks of heavy workload/fatigue
         raceLoad: 0,          // recent race intensity, decays weekly (0-100)
         recentInjuryWeeks: 0, // reinjury window after returning from an injury
+        // Season-form bookkeeping (Update 25). Every read treats a missing
+        // value as 0 / false; listing them here keeps the common resting
+        // values out of the save (save compaction).
+        absorbBank: 0, lastAbsorbed: 0, lastBanked: 0, peakBonus: 0, peakFresh: false,
         morale: 70,        // 0-100
         devProfile: 'normal', // hidden archetype: normal | early | late | bust
         devProgress: 0,    // fractional development accumulator
@@ -184,6 +189,25 @@
       for (const key in weights) total += this[key] * weights[key];
       this.currentOverall = Math.round(Utils.clamp(total, 1, 99));
       return this.currentOverall;
+    }
+
+    /*
+     * Race IQ is learned on the course. Each race banks a fraction of a
+     * point: more from championship stakes, more for students of the sport
+     * (work ethic plus a personal knack), and less the more a runner already
+     * knows, so a raw freshman learns fast and a veteran tactician crawls.
+     */
+    learnRaceCraft(amount) {
+      const iq = this.raceIQ ?? 55;
+      const headroom = Math.max(0.05, Math.min(1.3, (99 - iq) / 60));
+      const F = window.XCD.engine && window.XCD.engine.Followers;
+      const knack = F && F.noise ? 0.7 + F.noise(this.id + '|racecraft') * 0.6 : 1;
+      const learner = 0.65 + (this.workEthic ?? 60) / 170;
+      let p = (this.raceIQProgress || 0) + amount * headroom * knack * learner;
+      let next = iq;
+      while (p >= 1 && next < 99) { next += 1; p -= 1; }
+      this.raceIQ = next;
+      this.raceIQProgress = next >= 99 ? 0 : Math.round(p * 1000) / 1000;
     }
 
     isEligible() {
@@ -331,7 +355,7 @@
         if (t.includes('mileage-heavy')) key = 'high-mileage';
         else if (t.includes('low-mileage')) key = 'speed';
         else if (this.archetype === 'Developer') key = 'polarized';
-        else if (this.archetype === 'Tactician') key = 'threshold';
+        else if (this.archetype === 'Tactician') key = 'strength-endurance';
         else if (this.lactateThreshold >= 70) key = 'norwegian';
         else if ((this.id || '').length) key = TP[(this.id.charCodeAt(this.id.length - 1)) % TP.length].key;
         this.trainingPhilosophy = key;
@@ -346,9 +370,13 @@
         else if ((this.id || '').length) key = RP[(this.id.charCodeAt(this.id.length - 1)) % RP.length].key;
         this.racePhilosophy = key;
       }
-      // Validate against the current catalogs (defensive).
-      if (!window.XCD.data.trainingPhilosophy(this.trainingPhilosophy)) this.trainingPhilosophy = 'balanced';
-      if (!window.XCD.data.racePhilosophy(this.racePhilosophy)) this.racePhilosophy = 'even';
+      // Threshold Focus was folded into the Norwegian Method (its closest
+      // relative): coaches who ran it carry on with that.
+      if (this.trainingPhilosophy === 'threshold') this.trainingPhilosophy = 'norwegian';
+      // Validate against the current catalogs (the lookups fall back to a
+      // default for unknown keys, so compare the key that comes back).
+      if (window.XCD.data.trainingPhilosophy(this.trainingPhilosophy).key !== this.trainingPhilosophy) this.trainingPhilosophy = 'balanced';
+      if (window.XCD.data.racePhilosophy(this.racePhilosophy).key !== this.racePhilosophy) this.racePhilosophy = 'even';
     }
 
     // Saves from before Update 2: derive the new fields from what exists.
@@ -574,6 +602,7 @@
 
         // Hidden decision drivers (revealed to the player via scouting)
         motivations: [],         // keys into XCD.data.MOTIVATIONS
+        philosophyPref: null,    // 'philosophy-fit' believers: the training philosophy they want
         parentsInfluence: 50,
 
         // What matters to this recruit when weighing schools (20-100 each)
@@ -622,6 +651,48 @@
       return this.interests[schoolId] || null;
     }
   }
+
+  /*
+   * A runner's physical shape at creation. Ratings drawn independently around
+   * one talent level make everyone look the same, so every new runner gets a
+   * build: a clear strength, often a second, and a real weakness (a few stay
+   * well-rounded). The offsets are re-centered on the overall's weights, so
+   * the profile changes WHAT a runner is good at, not HOW good they are.
+   * Training's natural-aptitude bias then keeps a speed type a speed type.
+   *   ratings — { vo2Max, lactateThreshold, runningEconomy, stamina, speed },
+   *   mutated in place and clamped to [min, max].
+   */
+  const PHYSICAL = ['vo2Max', 'lactateThreshold', 'runningEconomy', 'stamina', 'speed'];
+  const PHYS_WEIGHT = { vo2Max: 0.24, lactateThreshold: 0.18, runningEconomy: 0.18, stamina: 0.18, speed: 0.14 };
+  const BUILDS = [
+    // [weight, strong, second, weak]
+    [16, 'speed', 'runningEconomy', 'stamina'],          // miler's kick, fades over 10K
+    [16, 'vo2Max', 'stamina', 'speed'],                  // big engine, no finishing gear
+    [12, 'stamina', 'lactateThreshold', 'speed'],        // grinder: strength over speed
+    [10, 'runningEconomy', 'vo2Max', 'lactateThreshold'],// smooth and efficient, still raw
+    [10, 'lactateThreshold', 'stamina', 'runningEconomy'], // tempo machine, choppy stride
+    [8, 'speed', 'vo2Max', 'lactateThreshold'],          // talented but unrefined
+    [8, 'stamina', 'runningEconomy', 'vo2Max'],          // durable plodder
+    [20, null, null, null]                                // well-rounded
+  ];
+  Athlete.rollBuild = function (rng, ratings, min = 8, max = 99) {
+    const build = rng.weightedChoice(BUILDS, (b) => b[0]);
+    const off = {};
+    PHYSICAL.forEach((k) => { off[k] = 0; });
+    if (build[1]) {
+      off[build[1]] += rng.int(6, 14);
+      if (rng.bool(0.6)) off[build[2]] += rng.int(3, 8);
+      off[build[3]] -= rng.int(6, 14);
+    } else {
+      PHYSICAL.forEach((k) => { off[k] = rng.int(-3, 3); });
+    }
+    const tw = PHYSICAL.reduce((s, k) => s + PHYS_WEIGHT[k], 0);
+    const shift = PHYSICAL.reduce((s, k) => s + off[k] * PHYS_WEIGHT[k], 0) / tw;
+    PHYSICAL.forEach((k) => {
+      ratings[k] = Math.max(min, Math.min(max, Math.round((ratings[k] || 0) + off[k] - shift)));
+    });
+    return ratings;
+  };
 
   M.Athlete = Athlete;
   M.Coach = Coach;

@@ -94,7 +94,9 @@
     const div = school.division || 'DI';
     if (div === 'DI') return DI_BY_STATE[school.state] || 'Midwest';
     const byConf = div === 'DII' ? DII_BY_CONF : DIII_BY_CONF;
-    return byConf[school.conference] || DI_BY_STATE[school.state] || 'Midwest';
+    // A conference renamed in the League Editor still resolves by its real name.
+    const conf = school.homeConference || (school.leagueBase && school.leagueBase.conference) || school.conference;
+    return byConf[conf] || byConf[school.conference] || DI_BY_STATE[school.state] || 'Midwest';
   };
 
   /* ================================================================ *

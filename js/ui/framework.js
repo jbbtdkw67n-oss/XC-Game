@@ -158,7 +158,7 @@
 
   /* ---------------- Modals ---------------- */
   UI.showModal = function (contentHtml, onMount) {
-    UI.closeModal();
+    removeModal(); // a pop-up replacing another: the screen redraws when the last one closes
     const backdrop = document.createElement('div');
     backdrop.className = 'modal-backdrop';
     backdrop.id = 'active-modal';
@@ -172,9 +172,27 @@
     if (onMount) onMount(backdrop.querySelector('.modal'));
   };
 
-  UI.closeModal = function () {
+  function removeModal() {
     const existing = document.getElementById('active-modal');
-    if (existing) existing.remove();
+    if (existing) {
+      // Phones: a short exit fade (a detached copy, so nothing waits on it).
+      if (UI.modalExitGhost) UI.modalExitGhost(existing);
+      existing.remove();
+    }
+  }
+  // A pop-up that changed the game (a decision made, a talk had, an offer
+  // taken) redraws the screen behind it when it closes, however it closes:
+  // Continue, the backdrop or Escape. Nothing stale is left on screen.
+  UI.markChanged = function () { UI._changedUnderModal = true; };
+  UI.closeModal = function () {
+    removeModal();
+    if (!UI._changedUnderModal) return;
+    UI._changedUnderModal = false;
+    setTimeout(() => {
+      if (document.getElementById('active-modal') || !UI.state || !UI.state.game) return;
+      if (UI.state.currentScreen === 'racecenter') return;
+      UI.renderShell();
+    }, 0);
   };
 
   document.addEventListener('keydown', (e) => {
@@ -185,6 +203,17 @@
   // A screen title: the menu label (so every screen reads the same as the
   // sidebar), plus an optional muted context line (the season, a count, the
   // meet's name). `label` is trusted HTML-free text; `sub` may hold markup.
+  // The school a screen treats as "yours": the program you run, or (Athlete
+  // Career) the school your runner attends. Null for a high-school recruit.
+  UI.homeSchool = function (game) {
+    if (!game) return null;
+    return game.getPlayerSchool() || (game.focusSchool ? game.focusSchool() : null) || null;
+  };
+  UI.homeId = function (game) {
+    const s = UI.homeSchool(game);
+    return s ? s.id : null;
+  };
+
   UI.screenTitle = function (label, sub) {
     return `<div class="screen-title"><h1>${Utils.escapeHtml(label)}</h1>${sub ? `<div class="screen-sub">${sub}</div>` : ''}</div>`;
   };
@@ -211,9 +240,12 @@
   UI.honorAthlete = function (game, label, x, gender, sub) {
     if (!x || !x.name) return '';
     const person = UI.resolvePerson ? UI.resolvePerson(game, 'ath', x.athleteId, x.name, { gender, schoolId: x.schoolId }) : { name: x.name, gender };
+    // Athlete Career: your runner shows under the school they run for now.
+    const live = game.isAthlete && game.isAthlete() && x.athleteId && x.athleteId === game.playerAthleteId && game.world.athletes[x.athleteId];
+    const nowSchool = live && live.schoolId ? game.getSchool(live.schoolId) : null;
     return honorTile(label, ` data-ath="${x.athleteId || ''}" data-ath-name="${Utils.escapeHtml(x.name)}"`,
       UI.avatar(person, { size: 34, outfit: 'jersey' }), Utils.escapeHtml(x.name),
-      sub != null ? sub : Utils.escapeHtml(x.school || ''));
+      sub != null ? sub : Utils.escapeHtml(nowSchool ? nowSchool.name : (x.school || '')));
   };
   // x = { coachId, name, school }
   UI.honorCoach = function (game, label, x, sub) {
@@ -278,6 +310,30 @@
     else if (v >= 50) cls = 'r-avg';
     return `<span class="rating ${cls}">${v}</span>`;
   };
+  UI.ratingClass = function (value) {
+    const v = Math.round(value || 0);
+    return v >= 85 ? 'r-elite' : v >= 75 ? 'r-great' : v >= 62 ? 'r-good' : v >= 50 ? 'r-avg' : 'r-poor';
+  };
+
+  /*
+   * Phone list badges (the big lists only; player and recruit cards keep the
+   * pill). Overall: a thin gold ring that fills to the rating, the number in
+   * its grade colour. Prestige: a plain bold number in its grade colour with
+   * a small label. Desktop keeps the pill.
+   */
+  UI.ovrRing = function (value, label = 'OVR') {
+    if (!UI.isMobile()) return UI.ratingBadge(value);
+    const v = Math.round(value || 0);
+    const r = 17, c = 2 * Math.PI * r, f = Math.max(0, Math.min(100, v)) / 100;
+    return `<span class="ovr-ring ${UI.ratingClass(v)}" title="${label} ${v}">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="${r}" class="t"/><circle cx="20" cy="20" r="${r}" class="a" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}"/></svg>
+      <b>${v}</b></span>${label ? `<span class="ovr-ring-l">${label}</span>` : ''}`;
+  };
+  UI.prestigeNum = function (value, label = 'Prestige') {
+    if (!UI.isMobile()) return UI.ratingBadge(value);
+    const v = Math.round(value || 0);
+    return `<span class="pres-num ${UI.ratingClass(v)}"><b>${v}</b>${label ? `<span>${label}</span>` : ''}</span>`;
+  };
 
   /*
    * Poll rank chip: a program's place in its division's current poll — gold
@@ -317,7 +373,7 @@
     };
     const any = (k) => ps.M[k] || ps.W[k];
     const natChamp = any('nat') || ps.M.natPlace === 1 || ps.W.natPlace === 1;
-    const badge = natChamp ? '🏆' : any('reg') ? '🚩' : any('conf') ? '🥇' : (ps.M.natPlace || ps.W.natPlace) ? '🇺🇸' : '✓';
+    const badge = natChamp ? ':trophy-national:' : any('reg') ? ':trophy-regional:' : any('conf') ? ':trophy-conference:' : (ps.M.natPlace || ps.W.natPlace) ? '🇺🇸' : '✓';
     const tone = natChamp ? 'gold' : any('reg') ? 'accent' : any('conf') ? 'good' : 'muted';
     return { lines: line('M') + line('W'), badge, tone };
   };
@@ -437,6 +493,12 @@
    */
   UI.meetHonorInfo = function (meet) {
     if (!meet) return null;
+    // High school: NXN All-Americans (top 15) and All-State (top 10 at State).
+    if (meet.hs) {
+      if (meet.hsKind === 'nxn') return { count: 15, label: 'NXN All-American', icon: '🇺🇸' };
+      if (meet.hsKind === 'state') return { count: 10, label: 'All-State', icon: '🎖️' };
+      return null;
+    }
     const D = window.XCD.data;
     const champ = (D.divisionFor(meet.division || 'DI') || {}).championship;
     if (!champ) return null;
@@ -506,18 +568,40 @@
    * config: {
    *   columns: [{ key, label, numeric?, render?(row) -> html, sortValue?(row) }],
    *   rows: [...], defaultSort: key, defaultDir: 'asc'|'desc',
-   *   onRowClick?(row), searchKeys?: [key,...], rowClass?(row) -> class
+   *   onRowClick?(row), searchKeys?: [key,...], rowClass?(row) -> class,
+   *   onSort?(key, dir) — told when the player changes the sort,
+   *   pinBottom?(row) -> bool — rows kept at the bottom whatever the sort
+   *   pageSize?: n — draw the first n rows, with a "Show more" button for the
+   *     next n (big lists open fast; sorting and search still cover every row)
    * }
    */
   UI.renderSortableTable = function (container, config) {
     const state = {
       sortKey: config.defaultSort || config.columns[0].key,
       sortDir: config.defaultDir || 'desc',
-      query: ''
+      query: '',
+      shown: config.pageSize || 0
     };
+    // The footer under a cut list: "Show more" while there's a next page
+    // within the cap, then the cap notice.
+    function footHtml(drawn, total, capTotal) {
+      if (drawn < capTotal) {
+        const next = Math.min(config.pageSize, capTotal - drawn);
+        return `<div class="table-more"><button class="btn small" data-show-more>Show ${next} more</button><span>Showing ${drawn.toLocaleString()} of ${total.toLocaleString()}</span></div>`;
+      }
+      return drawn < total ? `<div style="color:var(--text-faint); font-size:12px; padding:8px 2px 0;">Showing ${drawn} of ${total.toLocaleString()} — narrow with search or sorting.</div>` : '';
+    }
+    function wireMore(root) {
+      const more = root.querySelector('[data-show-more]');
+      if (more) more.addEventListener('click', (e) => { e.stopPropagation(); state.shown += config.pageSize; draw(); });
+    }
 
     // Optional per-row class (e.g. 'mine' to highlight the player's own).
     const rowCls = (row) => (config.rowClass ? config.rowClass(row) || '' : '');
+    // Each row carries its record's id, so the Athlete Career "You"
+    // highlighter can tell your row from a same-named runner's.
+    const rowIdAttr = (row) => (row && row.id != null && row.id !== ''
+      ? ` data-row-id="${Utils.escapeHtml(String(row.id))}"` : '');
 
     function getSortValue(row, col) {
       if (col.sortValue) return col.sortValue(row);
@@ -535,6 +619,11 @@
       }
 
       rows.sort((a, b) => {
+        // Rows a screen pins to the bottom stay there whatever the sort.
+        if (config.pinBottom) {
+          const pa = config.pinBottom(a) ? 1 : 0, pb = config.pinBottom(b) ? 1 : 0;
+          if (pa !== pb) return pa - pb;
+        }
         const va = getSortValue(a, col);
         const vb = getSortValue(b, col);
         let cmp;
@@ -560,8 +649,9 @@
       // lower — hundreds of card nodes is what makes mobile Safari stutter.
       const totalRows = rows.length;
       const cap = (useCards && mobile) ? Math.min(config.maxRows || 400, 120) : (config.maxRows || 400);
-      const truncated = totalRows > cap;
-      if (truncated) rows = rows.slice(0, cap);
+      const capTotal = Math.min(totalRows, cap);
+      const drawn = state.shown ? Math.min(capTotal, state.shown) : capTotal;
+      if (drawn < totalRows) rows = rows.slice(0, drawn);
 
       /* Card rendering: a sort bar + one tappable card per row instead of a
        * wide table. The same rows, sorting, search, and row-click behavior.
@@ -569,33 +659,56 @@
       if (useCards) {
         const sortable = config.columns.filter((c) => c.label);
         const gridCls = (config.cardGrid !== false && !mobile) ? ' as-grid' : '';
-        container.innerHTML = `
-          <div class="sort-bar">
-            <select class="search-input" data-sort-select aria-label="Sort by">
-              ${sortable.map((c) => `<option value="${c.key}" ${c.key === state.sortKey ? 'selected' : ''}>Sort: ${c.label}</option>`).join('')}
-            </select>
-            <button class="btn sort-dir" data-sort-dir title="Toggle sort direction">${state.sortDir === 'asc' ? '↑' : '↓'}</button>
-          </div>
+        // The sort bar is built ONCE and then kept alive: only the cards
+        // below it are redrawn. WebKit (Safari / the iPhone app) crashes the
+        // page if a <select> is destroyed while its native picker is still
+        // dismissing — which is exactly what rebuilding the whole container
+        // from the select's own change handler used to do.
+        let bar = container.querySelector(':scope > .sort-bar');
+        let cardsBody = container.querySelector(':scope > [data-cards-body]');
+        // A bar left by an earlier table instance on this container is wired
+        // to that instance's state, so it's rebuilt rather than reused.
+        if (!bar || !cardsBody || bar._sortOwner !== state) {
+          container.innerHTML = `
+            <div class="sort-bar">
+              <select class="search-input" data-sort-select aria-label="Sort by">
+                ${sortable.map((c) => `<option value="${c.key}">Sort: ${c.label}</option>`).join('')}
+              </select>
+              <button class="btn sort-dir" data-sort-dir title="Toggle sort direction"></button>
+            </div>
+            <div data-cards-body></div>`;
+          bar = container.querySelector(':scope > .sort-bar');
+          cardsBody = container.querySelector(':scope > [data-cards-body]');
+          bar._sortOwner = state;
+          const sel = bar.querySelector('[data-sort-select]');
+          sel.addEventListener('change', () => {
+            state.sortKey = sel.value;
+            const newCol = config.columns.find((c) => c.key === state.sortKey);
+            state.sortDir = newCol && newCol.numeric ? 'desc' : 'asc';
+            if (config.onSort) config.onSort(state.sortKey, state.sortDir);
+            // Redraw after the event unwinds, with the picker fully closed.
+            setTimeout(() => { if (container.isConnected) draw(); }, 0);
+          });
+          bar.querySelector('[data-sort-dir]').addEventListener('click', () => {
+            state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+            if (config.onSort) config.onSort(state.sortKey, state.sortDir);
+            draw();
+          });
+        }
+        const sortSel = bar.querySelector('[data-sort-select]');
+        if (sortable.some((c) => c.key === state.sortKey) && sortSel.value !== state.sortKey) sortSel.value = state.sortKey;
+        bar.querySelector('[data-sort-dir]').textContent = state.sortDir === 'asc' ? '↑' : '↓';
+        cardsBody.innerHTML = `
           <div class="m-cards${gridCls}">
             ${rows.length
-              ? rows.map((row, i) => `<div class="m-card ${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}">${cardRenderer(row, i)}</div>`).join('')
+              ? rows.map((row, i) => `<div class="m-card ${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}"${rowIdAttr(row)}>${cardRenderer(row, i)}</div>`).join('')
               : `<div class="m-empty">${config.emptyMessage || 'No results match the current filters.'}</div>`}
           </div>
-          ${truncated ? `<div style="color:var(--text-faint); font-size:12px; padding:8px 2px 0;">Showing ${cap} of ${totalRows.toLocaleString()} — narrow with search or sorting.</div>` : ''}`;
+          ${footHtml(drawn, totalRows, capTotal)}`;
+        wireMore(cardsBody);
 
-        const sel = container.querySelector('[data-sort-select]');
-        sel.addEventListener('change', () => {
-          state.sortKey = sel.value;
-          const newCol = config.columns.find((c) => c.key === state.sortKey);
-          state.sortDir = newCol && newCol.numeric ? 'desc' : 'asc';
-          draw();
-        });
-        container.querySelector('[data-sort-dir]').addEventListener('click', () => {
-          state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
-          draw();
-        });
         if (config.onRowClick) {
-          container.querySelectorAll('.m-card[data-row]').forEach((el) => {
+          cardsBody.querySelectorAll('.m-card[data-row]').forEach((el) => {
             el.addEventListener('click', (e) => {
               if (e.target.closest('button, select, input, a')) return; // in-card actions win
               config.onRowClick(rows[Number(el.dataset.row)]);
@@ -624,7 +737,7 @@
           const content = c.render ? c.render(row, i) : Utils.escapeHtml(row[c.key]);
           return `<td class="${colCls(c)}">${content}</td>`;
         }).join('');
-        return `<tr class="${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}">${tds}</tr>`;
+        return `<tr class="${config.onRowClick ? 'clickable' : ''} ${rowCls(row)}" data-row="${i}"${rowIdAttr(row)}>${tds}</tr>`;
       }).join('') : `<tr><td colspan="${config.columns.length}" style="color:var(--text-dim); padding:14px; text-align:center;">${config.emptyMessage || 'No results match the current filters.'}</td></tr>`;
 
       container.innerHTML = `
@@ -634,7 +747,8 @@
             <tbody>${tbody}</tbody>
           </table>
         </div>
-        ${truncated ? `<div style="color:var(--text-faint); font-size:12px; padding:8px 2px 0;">Showing ${cap} of ${totalRows.toLocaleString()} — narrow with search or sorting.</div>` : ''}`;
+        ${footHtml(drawn, totalRows, capTotal)}`;
+      wireMore(container);
 
       container.querySelectorAll('th').forEach((th) => {
         th.addEventListener('click', () => {
@@ -646,6 +760,7 @@
             const newCol = config.columns.find((c) => c.key === key);
             state.sortDir = newCol && newCol.numeric ? 'desc' : 'asc';
           }
+          if (config.onSort) config.onSort(state.sortKey, state.sortDir);
           draw();
         });
       });
@@ -659,10 +774,10 @@
 
     draw();
     return {
-      setQuery(q) { state.query = q; draw(); },
+      setQuery(q) { state.query = q; state.shown = config.pageSize || 0; draw(); },
       // Swap the underlying dataset in place (filters, live updates) —
       // sort order and search query survive; no screen re-render needed.
-      setRows(rows) { config.rows = rows || []; draw(); },
+      setRows(rows) { config.rows = rows || []; state.shown = config.pageSize || 0; draw(); },
       refresh: draw
     };
   };
@@ -694,7 +809,33 @@
     { id: 'portal', label: 'Portal', icon: '🔄', group: 'team' },
     { id: 'school', label: 'My Program', icon: '🏫', group: 'program' },
     { id: 'shop', label: 'Shop', icon: '🛒', group: 'program' },
+    { id: 'achievements', label: 'Achievements', icon: '🏆', group: 'program' },
     { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league' },
+    { id: 'news', label: 'News', icon: '📰', group: 'league' },
+    { id: 'history', label: 'History', icon: '🏛', group: 'league' },
+    { id: 'courses', label: 'Course Records', icon: '🏁', group: 'league' },
+    { id: 'world', label: 'World', icon: '🌎', group: 'league' },
+    { id: 'settings', label: 'Settings', icon: '⚙️', group: 'game' },
+    { id: 'saves', label: 'Save / Load', icon: '💾', group: 'game' }
+  ];
+  // Athlete Career mode: a runner's menu, laid out like the coach's (same
+  // sections, same order, same shared screens). Program screens a runner
+  // can't run (training, the recruiting board, the shop) are replaced by the
+  // runner's own: My Runner, Recruitment, Life & NIL, Coach.
+  const ATHLETE_NAV_ITEMS = [
+    { id: 'athlete', label: 'My Runner', icon: '🏃', group: 'week', mobile: true, short: 'Me' },
+    { id: 'inbox', label: 'Inbox', icon: '📥', group: 'week' },
+    { id: 'athsched', label: 'Schedule', icon: '📅', group: 'week' },
+    { id: 'racecenter', label: 'Race Center', icon: '📺', group: 'week', mobile: true, short: 'Race' },
+    { id: 'athroster', label: 'Roster', icon: '👟', group: 'team', mobile: true, short: 'Team' },
+    { id: 'athrecruit', label: 'Recruitment', icon: '🎯', group: 'team', mobile: true, short: 'Offers' },
+    { id: 'athclass', label: 'Recruit Rankings', icon: '📋', group: 'team', short: 'Ranks' },
+    { id: 'athlife', label: 'Life & NIL', icon: '💸', group: 'team', mobile: true, short: 'Life' },
+    { id: 'athcoach', label: 'Coach', icon: '🧢', group: 'team' },
+    { id: 'athpoints', label: 'Dynasty Points', icon: '⭐', group: 'program' },
+    { id: 'athgrad', label: 'Graduation', icon: '🎓', group: 'program' },
+    { id: 'achievements', label: 'Achievements', icon: '🏆', group: 'program' },
+    { id: 'rankings', label: 'Rankings', icon: '🏅', group: 'league', short: 'Polls' },
     { id: 'news', label: 'News', icon: '📰', group: 'league' },
     { id: 'history', label: 'History', icon: '🏛', group: 'league' },
     { id: 'courses', label: 'Course Records', icon: '🏁', group: 'league' },
@@ -704,6 +845,21 @@
   ];
   UI.NAV_GROUPS = NAV_GROUPS;
   UI.NAV_ITEMS = NAV_ITEMS;
+  UI.ATHLETE_NAV_ITEMS = ATHLETE_NAV_ITEMS;
+  // Screens a runner may open that aren't in the menu: the League Editor
+  // lives at the top of Settings.
+  UI.ATHLETE_EXTRA_SCREENS = ['leagueEditor'];
+  UI.navItemsFor = (game) => {
+    if (!(game && game.isAthlete && game.isAthlete())) return NAV_ITEMS;
+    // Recruitment is a senior-fall screen: gone once the runner enrolls.
+    const ac = game.athleteCareer || {};
+    const phase = ac.phase;
+    // Graduation appears once coaching offers exist (Phase 7).
+    return ATHLETE_NAV_ITEMS.filter((n) =>
+      (n.id !== 'athrecruit' || phase === 'recruiting' || phase === 'signed') &&
+      (n.id !== 'athclass' || phase === 'recruiting' || phase === 'signed') &&
+      (n.id !== 'athgrad' || !!ac.graduation));
+  };
 
   // Items split into their sections, in menu order (empty sections dropped).
   function navSections(items) {
@@ -712,10 +868,20 @@
       .filter((g) => g.items.length);
   }
 
-  UI.navigate = function (screenId) {
+  // `tab` (optional) deep-links into one of the screen's tabs — applied
+  // after the screen resets to its defaults on arrival.
+  UI.navigate = function (screenId, tab) {
     UI.state.currentScreen = screenId;
+    UI.state.pendingTab = tab || null;
     UI.renderShell();
   };
+
+  // The screen the shell last drew. Arriving on a DIFFERENT screen (by any
+  // route: the nav, a link, a sim cutting to the Race Center, loading a
+  // save) resets it to its load-in defaults, so tabs, sub-tabs and filters
+  // never linger from an earlier visit. Re-drawing the same screen (a tab
+  // click, a resize, advancing the week) keeps where the player is.
+  let renderedScreen = null;
 
   // Unread count chip for the Inbox nav entry.
   function navBadge(game, id) {
@@ -726,6 +892,9 @@
 
   // True when the player's team races this week (a meet, or a nationals bid).
   function racingNowFor(game) {
+    // Athlete Career: the runner's own meets (high school or college).
+    const AR = window.XCD.engine.AthleteRaces;
+    if (AR && game.isAthlete && game.isAthlete()) return AR.racesThisWeek(game);
     const s = game.season;
     return !!(s && (s.playerMeetByWeek[game.week] ||
       (game.week === s.nationalWeek && (s.nationalsFieldIds.M?.includes(game.playerSchoolId) || s.nationalsFieldIds.W?.includes(game.playerSchoolId)))));
@@ -755,13 +924,47 @@
    * to look over the results. Never over a race broadcast.
    */
   function offerJobsAfter(game, cutToRace) {
+    // Athlete Career: NXN results and Signing Day open as pop-ups.
+    if (UI.athletePopups && UI.athletePopups(game)) return true;
     if (!UI.jobOffersPending || !UI.jobOffersPending(game)) return false;
     if (cutToRace && UI.state.currentScreen === 'racecenter') return false;
     return UI.maybeShowJobOffers(game);
   }
   UI.offerJobsAfter = offerJobsAfter;
 
+  // Athlete Career: did this meet run for the runner's gender?
+  UI.athleteMeetRan = function (game, meet) {
+    const a = game.getPlayerAthlete && game.getPlayerAthlete();
+    return !!(meet && meet.results && a && meet.results[a.gender]);
+  };
+
+  // The card a click landed in, named by its title (and which card with that
+  // title it is), so a redraw can put the same card back in the same spot.
+  const ANCHOR_SEL = '.card, .fac-tile';
+  function anchorKey(card, container) {
+    const title = (card.querySelector('h2, h3, .card-title') || card).textContent.trim().slice(0, 80);
+    const same = [...container.querySelectorAll(ANCHOR_SEL)].filter((c) => (c.querySelector('h2, h3, .card-title') || c).textContent.trim().slice(0, 80) === title);
+    return { title, i: same.indexOf(card) };
+  }
+  function findAnchor(container, key) {
+    const same = [...container.querySelectorAll(ANCHOR_SEL)].filter((c) => (c.querySelector('h2, h3, .card-title') || c).textContent.trim().slice(0, 80) === key.title);
+    return same[key.i] || null;
+  }
+  document.addEventListener('click', (e) => {
+    const container = document.getElementById('screen-container');
+    const card = container && e.target && e.target.closest && container.contains(e.target) ? e.target.closest(ANCHOR_SEL) : null;
+    UI._clickAnchor = card ? { key: anchorKey(card, container), top: card.getBoundingClientRect().top, at: performance.now() } : null;
+  }, true);
+
+  // Matches a search box across a redraw: its id, else its placeholder and
+  // position among the screen's search boxes.
+  function searchKey(el, i) {
+    return el.id ? `#${el.id}` : `${el.placeholder || ''}|${i}`;
+  }
+
   UI.renderShell = function () {
+    // Drawn fresh now, so a pop-up still open has nothing stale behind it.
+    if (!document.getElementById('active-modal')) UI._changedUnderModal = false;
     const game = UI.state.game;
     const root = document.getElementById('root');
     const staleSheet = document.getElementById('more-sheet');
@@ -770,21 +973,63 @@
     if (UI.closeSimMenu) UI.closeSimMenu();
     if (UI.applyDisplaySettings) UI.applyDisplaySettings(game);
     if (!game) {
+      renderedScreen = null;
       UI.screens.menu.render(root);
       return;
     }
 
+    const athleteMode = !!(game.isAthlete && game.isAthlete());
+    const navItems = UI.navItemsFor(game);
+    // An athlete only reaches runner screens; anything else lands on My Runner.
+    if (athleteMode && !navItems.some((n) => n.id === UI.state.currentScreen) &&
+        !(UI.ATHLETE_EXTRA_SCREENS || []).includes(UI.state.currentScreen)) {
+      UI.state.currentScreen = 'athlete';
+    }
+    // A runner who became a coach (Phase 7) leaves the runner screens behind.
+    if (!athleteMode && UI.ATHLETE_NAV_ITEMS.some((n) => n.id === UI.state.currentScreen && n.id.startsWith('ath'))) {
+      UI.state.currentScreen = 'dashboard';
+    }
     const school = game.getPlayerSchool();
+    const runner = athleteMode ? game.getPlayerAthlete() : null;
+    const runnerSchool = athleteMode ? game.focusSchool() : null;
+    const tagLine = athleteMode
+      ? `${Utils.escapeHtml(runner ? runner.fullName : 'Your runner')} • ${runnerSchool ? Utils.escapeHtml(runnerSchool.name) : (runner && runner.isRecruit ? `Class of ${runner.gradYear} recruit` : 'Alumni')}`
+      : school ? `${Utils.escapeHtml(school.name)} • ${Utils.escapeHtml(school.conference)}` : 'Between jobs';
     const mobile = UI.isMobile();
-    const primaryNav = NAV_ITEMS.filter((n) => n.mobile);
-    const moreNav = NAV_ITEMS.filter((n) => !n.mobile);
+    const primaryNav = navItems.filter((n) => n.mobile);
+    const moreNav = navItems.filter((n) => !n.mobile);
     const inMore = moreNav.some((n) => n.id === UI.state.currentScreen);
-    root.innerHTML = `
+    // Redrawing the screen you're on (an upgrade, a choice, a tab, advancing
+    // the week) keeps your place on the page; the whole shell is rebuilt, so
+    // the scroll has to be carried across. A different screen, or a jump to a
+    // named tab, starts at the top.
+    const nextScreen = UI.screens[UI.state.currentScreen] ? UI.state.currentScreen : (athleteMode ? 'athlete' : 'dashboard');
+    const oldScroller = document.getElementById('screen-container');
+    const keepScroll = nextScreen === renderedScreen && !UI.state.pendingTab
+      ? { el: oldScroller ? oldScroller.scrollTop : 0, win: window.scrollY || 0 } : null;
+    // The sidebar is rebuilt too: carry its scroll across every redraw, so
+    // picking an item low in the menu never snaps the menu back to the top.
+    // Search boxes too: a pop-up that changed something (a recruit added
+    // from their card, a talk had) redraws the screen behind it, and the
+    // list should come back exactly as you left it, query included.
+    const keptSearches = keepScroll && oldScroller
+      ? [...oldScroller.querySelectorAll('input.search-input, input[type="search"]')]
+        .map((el, i) => ({ key: searchKey(el, i), value: el.value }))
+        .filter((x) => x.value)
+      : [];
+    const oldSidebar = document.getElementById('sidebar');
+    const sidebarScroll = oldSidebar ? oldSidebar.scrollTop : 0;
+    // iPhone: the app bar + drawer + floating Advance shell (mshell.js).
+    const drawerWasOpen = !!(mobile && UI._drawerNav);
+    UI._drawerNav = false;
+    if (mobile && UI.mobileShellHtml) {
+      root.innerHTML = UI.mobileShellHtml(game, { navItems, athleteMode, racing: racingNowFor(game), navSections, navBadge });
+    } else root.innerHTML = `
       <div id="app">
         <nav id="sidebar">
           <div class="brand">XC <span>Dynasty</span></div>
-          <div class="school-tag">${Utils.escapeHtml(school.name)} • ${Utils.escapeHtml(school.conference)}</div>
-          ${navSections(NAV_ITEMS).map((g) => `
+          <div class="school-tag">${tagLine}</div>
+          ${navSections(navItems).map((g) => `
             <div class="nav-section" role="group" aria-label="${g.label}">
               <div class="nav-section-label">${g.label}</div>
               ${g.items.map((n) => `
@@ -811,7 +1056,7 @@
               <strong>${Utils.formatDate(game.week, game.year)}</strong>
               <span class="phase-pill">${game.seasonPhase}</span>
             </div>
-            ${(() => {
+            ${athleteMode ? `<div class="flow-steps athlete-flow"><span class="flow-step current">${(game.athleteCareer || {}).phase === 'signed' ? '✍️ Signed · enrolls next season' : runner && runner.isRecruit ? '🎓 Senior fall · recruitment' : '🏃 College runner'}</span></div>` : (() => {
               const f = game.weeklyFlow || { trainingConfirmed: false, recruitingDone: false };
               const step = !f.trainingConfirmed ? 1 : !f.recruitingDone ? 2 : 3;
               const cls = (n, done) => `flow-step ${done ? 'done' : step === n ? 'current' : ''}`;
@@ -844,9 +1089,15 @@
         </div>
       </div>`;
 
+    if (sidebarScroll) {
+      const sb = document.getElementById('sidebar');
+      if (sb) sb.scrollTop = sidebarScroll;
+    }
+
     root.querySelectorAll('[data-nav]').forEach((btn) => {
       btn.addEventListener('click', () => UI.navigate(btn.dataset.nav));
     });
+    if (mobile && UI.wireMobileShell) UI.wireMobileShell(game, { drawerWasOpen });
 
     // "More" bottom sheet (mobile): every secondary screen, one tap away.
     const moreToggle = root.querySelector('[data-more-toggle]');
@@ -891,6 +1142,21 @@
       // The weekly rhythm is mandatory: training plan, then recruiting,
       // then the week advances.
       const flow = game.weeklyFlow || (game.weeklyFlow = { trainingConfirmed: false, recruitingDone: false });
+      // Athlete Career: a decision only the runner can make holds the week.
+      const AthleteCareer = window.XCD.engine.AthleteCareer;
+      const hold = athleteMode && AthleteCareer.blockingDecision(game);
+      if (hold) {
+        UI.toast(`${hold.title}: ${hold.body}`, 'error', 5200);
+        UI.navigate(hold.screen || 'athlete');
+        return;
+      }
+      // A new off-course decision you haven't seen yet (it may have arrived
+      // during a race broadcast) opens first. Once seen, "Decide later"
+      // lets the week settle it.
+      if (athleteMode && UI.athleteDecisionUnseen && UI.athleteDecisionUnseen(game)) {
+        UI.athleteDecision(game);
+        return;
+      }
       if (!flow.trainingConfirmed) {
         UI.toast('Step 1: set and confirm this week\'s training plan first.', 'error');
         UI.navigate('training');
@@ -905,17 +1171,20 @@
       // locked until the season-setup checklist is complete.
       if (!week1Ready(game)) return;
       const weekBefore = game.week;
+      const AR = window.XCD.engine.AthleteRaces;
+      const myMeet = athleteMode && AR ? AR.meetThisWeek(game) : null;
       game.advanceWeek();
       // If our team just raced, cut straight to the broadcast.
-      const meet = game.lastPlayerMeetId && game.season && game.season.meets[game.lastPlayerMeetId];
-      const cutToRace = !!(meet && meet.week === weekBefore && meet.results.M);
+      const meet = athleteMode ? myMeet : game.lastPlayerMeetId && game.season && game.season.meets[game.lastPlayerMeetId];
+      const cutToRace = !!(meet && meet.week === weekBefore && (athleteMode ? UI.athleteMeetRan(game, meet) : meet.results.M));
+      if (cutToRace && athleteMode) UI.state.raceMeetId = meet.id;
       if (cutToRace) {
         UI.state.currentScreen = 'racecenter';
       }
       // A new season always starts on the Dashboard.
       const rolledOver = game.week < weekBefore;
       if (rolledOver) {
-        UI.state.currentScreen = 'dashboard';
+        UI.state.currentScreen = athleteMode ? 'athlete' : 'dashboard';
         UI.toast(`Welcome to the ${game.year} season!`, 'success', 2600);
       }
       UI.renderShell();
@@ -942,15 +1211,81 @@
     if (inboxBtn) inboxBtn.addEventListener('click', () => UI.navigate('inbox'));
 
     const container = document.getElementById('screen-container');
-    const screen = UI.screens[UI.state.currentScreen] || UI.screens.dashboard;
+    const screenId = UI.screens[UI.state.currentScreen] ? UI.state.currentScreen : (athleteMode ? 'athlete' : 'dashboard');
+    const screen = UI.screens[screenId];
+    if (screenId !== renderedScreen && screen.reset) screen.reset();
+    renderedScreen = screenId;
+    if (UI.state.pendingTab) {
+      if (screen.openTab) screen.openTab(UI.state.pendingTab);
+      UI.state.pendingTab = null;
+    }
     container.innerHTML = '';
     const wrapper = document.createElement('div');
-    wrapper.className = 'screen';
+    // A redraw of the screen you're on (a purchase, an upgrade, a choice)
+    // skips the entrance slide: replaying it reads as the page jerking.
+    wrapper.className = keepScroll ? 'screen screen-redraw' : 'screen';
     container.appendChild(wrapper);
-    screen.render(wrapper);
+    // A screen that fails to draw never locks you out of the dynasty: it shows
+    // what broke (so it can be reported and fixed) and every other screen,
+    // Save / Load included, still works.
+    try {
+      screen.render(wrapper);
+      // Achievements unlocked by the last advance get their toast now.
+      if (UI.announceAchievements) UI.announceAchievements(game);
+    } catch (err) {
+      console.error(err);
+      const where = String((err && err.stack) || '').split('\n').slice(0, 4).map((l) => l.trim()).join('\n');
+      wrapper.innerHTML = `${UI.screenTitle ? UI.screenTitle('Something went wrong') : '<h1>Something went wrong</h1>'}
+        <div class="card ac-hold screen-error"><div class="card-title"><h2>⚠️ This screen couldn't be drawn</h2></div>
+          <div>Your dynasty is safe. Use the menu to open any other screen. Please send a screenshot of this card so it can be fixed.</div>
+          <pre class="screen-error-detail">${Utils.escapeHtml((err && err.message) || String(err))}\n${Utils.escapeHtml(where)}</pre></div>`;
+    }
+    // Keep the card you clicked exactly where it was on screen, even if
+    // content above it changed size (a bought item, a new perk card).
+    if (keepScroll && keepScroll.el) {
+      const anchor = UI._clickAnchor;
+      UI._clickAnchor = null;
+      if (anchor && performance.now() - anchor.at < 1500) {
+        const card = findAnchor(container, anchor.key);
+        if (card) {
+          container.scrollTop = keepScroll.el;
+          const delta = card.getBoundingClientRect().top - anchor.top;
+          if (Math.abs(delta) >= 1) { container.scrollTop += delta; keepScroll.el = container.scrollTop; }
+        }
+      }
+    }
+    if (keepScroll && (keepScroll.el || keepScroll.win)) {
+      const restore = () => {
+        if (keepScroll.el && container.scrollTop !== keepScroll.el) container.scrollTop = keepScroll.el;
+        if (keepScroll.win && window.scrollY !== keepScroll.win) window.scrollTo(0, keepScroll.win);
+      };
+      restore();
+      // Again once late content (charts, avatars, images) has laid out,
+      // unless the player has already scrolled somewhere else.
+      let moved = false;
+      const mark = () => { moved = true; };
+      ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach((ev) => container.addEventListener(ev, mark, { once: true, passive: true }));
+      const again = () => { if (!moved && container.isConnected) restore(); };
+      requestAnimationFrame(() => { again(); requestAnimationFrame(again); });
+      setTimeout(again, 150);
+    }
+
+    if (keptSearches.length) {
+      const now = [...container.querySelectorAll('input.search-input, input[type="search"]')];
+      keptSearches.forEach((k) => {
+        const el = now.find((n, i) => searchKey(n, i) === k.key);
+        if (el && !el.value) {
+          el.value = k.value;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+    }
+    if (mobile && UI.syncMobileTitle) UI.syncMobileTitle(wrapper);
 
     // First-season tutorial (Update 15): the intro story for a brand-new
     // dynasty, then one-time tip banners per screen for season one only.
     if (UI.tutorial) UI.tutorial.onShellRender(game, wrapper);
+    // Athlete Career walkthrough and the runner-turned-coach intro (Phase 7).
+    if (UI.athleteTutorial) UI.athleteTutorial.onShellRender(game, wrapper);
   };
 })();
