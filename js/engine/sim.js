@@ -21,11 +21,11 @@
  *              the weekly flow satisfied, exactly as Sim to Race does today).
  *
  * Returns { weeks, reason, events } where reason is 'target' | 'event' |
- * 'seasonSetup' | 'maxWeeks', and events are the stop-worthy events seen.
+ * 'seasonSetup' | 'maxWeeks' (or 'stopped' when the player pressed Stop
+ * during Sim.advanceUntilAsync), and events are the stop-worthy events seen.
  *
- * Nothing in the UI calls this yet: the existing ⏩ Sim to Race button keeps
- * its own loop. A future sim menu calls Sim.advanceUntil, then autosaves and
- * re-renders once at the end.
+ * The ⏩ Sim menu (js/ui/simmenu.js) runs Sim.advanceUntilAsync, which pauses
+ * after every week so the screen shows progress instead of freezing.
  */
 (function () {
   const D = window.XCD.data;
@@ -113,7 +113,11 @@
     return t;
   }
 
-  Sim.advanceUntil = function (game, target, opts) {
+  // The sim, one week per step: a generator that yields after every week it
+  // advances and returns the result. advanceUntil runs it straight through;
+  // advanceUntilAsync pauses between weeks so the screen keeps drawing (and
+  // can show progress and a Stop button). Both advance exactly the same weeks.
+  function* steps(game, target, opts) {
     const o = opts || {};
     const t = resolve(target);
     const stopOn = o.stopOn ? new Set(o.stopOn) : null;
@@ -133,6 +137,8 @@
     let first = true;
     while (weeks < maxWeeks) {
       if (!first && reachedNow()) return { weeks, reason: 'target', events: seen };
+      // The player pressed Stop (async runs only): end before the next week.
+      if (!first && o.shouldStop && o.shouldStop()) return { weeks, reason: 'stopped', events: seen };
       first = false;
       // Athlete Career: a decision only the runner can make holds the sim.
       const AC = window.XCD.engine.AthleteCareer;
@@ -153,8 +159,37 @@
         return { weeks, reason: reachedNow() ? 'target' : 'seasonSetup', events: seen };
       }
       if (t.newSeason && game.year > startYear) return { weeks, reason: 'target', events: seen };
+      yield weeks;
     }
     return { weeks, reason: reachedNow() ? 'target' : 'maxWeeks', events: seen };
+  }
+
+  Sim.advanceUntil = function (game, target, opts) {
+    const it = steps(game, target, opts);
+    let r = it.next();
+    while (!r.done) r = it.next();
+    return r.value;
+  };
+
+  /*
+   * The same sim with a pause after every week, so a long run (a whole
+   * season) never freezes the screen. Extra opts:
+   *   onWeek(weeksDone) — called after each week (progress display)
+   *   shouldStop()      — true ends the sim before the next week; the result
+   *                       then has reason 'stopped'
+   * Pauses are skipped while the page is hidden (timers are slowed there).
+   */
+  Sim.advanceUntilAsync = async function (game, target, opts) {
+    const o = opts || {};
+    const it = steps(game, target, o);
+    let r = it.next();
+    while (!r.done) {
+      if (o.onWeek) o.onWeek(r.value);
+      const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+      if (!hidden) await new Promise((res) => setTimeout(res, 0));
+      r = it.next();
+    }
+    return r.value;
   };
 
   window.XCD.engine.Sim = Sim;

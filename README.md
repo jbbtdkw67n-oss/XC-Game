@@ -14,6 +14,58 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.14 — Phone Performance Pass 2: Long Dynasties
+
+Long dynasties no longer get slower to save as the years pile up, and the
+screen no longer freezes while saving, loading or simming.
+
+- **Sim To shows its progress.** ⏩ Sim pauses after every week, so the
+  screen keeps drawing: a card shows where the sim is going, a progress bar,
+  the current week, and **Stop**, which ends the sim cleanly at the end of
+  the week. A whole season used to freeze the screen until it was done.
+- **Saves are written in pieces.** The save used to be built as one copy of
+  the whole world and one huge string before it was compressed. Now each
+  piece (a batch of 500 athletes, the schools, a season's meets…) is
+  compacted, compressed and dropped before the next, with a pause every few
+  milliseconds. Loading reads it back piece by piece too. If the week
+  advances while a save is being written, that save is thrown away and the
+  new week is written instead, so a save never mixes two weeks.
+- **History is stored on its own.** Each part of the history (alumni,
+  coach registry, records, awards…) has its own record and is rewritten
+  only when it changed. During a season most autosaves rewrite 4 of its 26
+  parts, so an autosave writes about 11 MB whether the dynasty is in year 5
+  or year 200 (it used to grow to 24 MB). The main save and its history land
+  together, and a history part that doesn't match falls back to the yearly
+  backup.
+- **Shorter race logs for other teams.** Runners outside your team keep
+  their last 4 races on their player card (your team and your Athlete Career
+  runner keep 8). That cuts about 5 MB from every save and changes no
+  results. Older saves are trimmed when they load.
+- Older saves (one-piece compressed or plain) still load. Export and import
+  are unchanged.
+
+Measured on one dynasty saved at seasons 0 to 200 (Chromium on a cloud
+machine; "4× slower CPU" stands in for an older iPhone). Use the
+before/after, not the absolute numbers:
+
+| | Season 10 | Season 100 | Season 200 |
+|---|---|---|---|
+| Longest freeze while autosaving | 1.0 → 0.1 s | 1.8 → 0.2 s | 3.1 → 0.4 s |
+| … with a 4× slower CPU | 4.7 → 0.3 s | 9.2 → 0.8 s | 13.6 → 1.4 s |
+| Data written per autosave | 11.9 → 10.4 MB | 17.9 → 11.0 MB | 24.1 → 11.2 MB |
+| Extra memory while saving | 300 → 123 MB | 443 → 68 MB | 580 → 128 MB |
+| Longest freeze while loading | 1.4 → 0.2 s | 2.0 → 0.2 s | 2.4 → 0.5 s |
+| Longest freeze in a 4-week sim | 2.2 → 1.2 s | 2.4 → 1.2 s | 2.5 → 1.3 s |
+
+Loading takes about as long as before in total (at season 200, 3.3 s → 3.6 s),
+but the screen keeps drawing through it.
+
+The smallest amount of script memory a dynasty needs to load, play a week and
+save (below it the page runs out of memory, which is how a phone closes the
+app) is about half what it was: **264 → 144 MB** at season 0, **456 → 200 MB**
+at season 25, **648 → 304 MB** at season 100 and **about 920 → 440 MB** at
+season 200. It now grows about 1.4 MB a season (it was about 2.5).
+
 ## Version 16.13 — Achievements & a Speed Pass
 
 ### Achievements (sidebar → Program → 🏆 Achievements)

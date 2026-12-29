@@ -31,7 +31,7 @@
   }
 
   function schoolCell(school) {
-    return `<span class="school-cell">${UI.kitSwatch(school, 18)}<span><strong>${esc(school.name)}</strong></span></span>`;
+    return `<span class="school-cell">${UI.kitSwatch(school, 18)}<span title="${esc(school.name)}"><strong>${esc(school.name)}</strong></span></span>`;
   }
 
   // The team's national rank in its own division's poll, wherever it sits.

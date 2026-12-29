@@ -465,11 +465,19 @@
     const ACD = AC().ACADEMICS;
     A.probation = { since: { y: gs.year, w: gs.week, term: row.term }, gpa: row.gpa, fails: 1 };
     applyFloor(gs);
-    gs.logNews(`📚 Academic probation: a ${row.gpa.toFixed(2)} ${row.term} semester. You can still race, but another semester under 2.0 makes you ineligible.`);
-    Events().emit(gs, 'athlete:probation', { gpa: row.gpa, floor: studyFloor(gs), clear: ACD.PROBATION_CLEAR });
-    // The coach isn't thrilled.
+    // The coach isn't thrilled: probation costs relationship (at least a
+    // point unless it is already at the floor, more under a coach who holds a
+    // grudge). The change the runner took is kept on the probation record
+    // and told in the notice.
     const C = window.XCD.engine.AthleteCoach;
-    if (C && C.coachFx && C.active && C.active(gs)) C.coachFx(gs, { rel: -4 }, null, []);
+    const a = gs.getPlayerAthlete && gs.getPlayerAthlete();
+    if (a && C && C.coachFx && C.active && C.active(gs)) {
+      const before = a.coachRelationship ?? 60;
+      C.coachFx(gs, { rel: -4 }, null, []);
+      A.probation.coachHit = Math.round(((a.coachRelationship ?? 60) - before) * 100) / 100;
+    }
+    gs.logNews(`📚 Academic probation: a ${row.gpa.toFixed(2)} ${row.term} semester. You can still race, but another semester under 2.0 makes you ineligible.`);
+    Events().emit(gs, 'athlete:probation', { gpa: row.gpa, floor: studyFloor(gs), clear: ACD.PROBATION_CLEAR, coachHit: A.probation.coachHit || 0 });
   }
 
   function clearIneligible(gs, why) {

@@ -217,9 +217,12 @@ async function run() {
   // Give the asked school a comparable better offer to point to.
   const askSid = await page.evaluate(() => {
     const AR = window.XCD.engine.AthleteRecruiting, g = window.__g;
+    // Ask the weakest offer you can still ask, and point to the strongest
+    // (live offers come in the order they arrived, not by strength).
     const live = AR.liveOffers(g);
-    const sid = live[live.length - 1];
-    const peer = live[0];
+    const byTier = live.slice().sort((x, y) => AR.offerTier(g, x).rank - AR.offerTier(g, y).rank);
+    const sid = byTier.find((x) => AR.canAsk(g, x).ok);
+    const peer = byTier[byTier.length - 1];
     g.getSchool(peer).prestige = Math.max(g.getSchool(peer).prestige, g.getSchool(sid).prestige);
     return sid;
   });
