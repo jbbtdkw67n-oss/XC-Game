@@ -121,7 +121,10 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   });
   console.log('rating/finish correlation:', corr.toFixed(3));
   if (corr < 0.55) errors.push('Ratings not respected enough: ' + corr);
-  if (corr > 0.965) errors.push('Race outcome too deterministic: ' + corr);
+  // The "too deterministic" ceiling is checked on the controlled race below:
+  // one real meet's correlation swings with its field and course (0.94-0.97
+  // across random worlds, even averaged over replays of the same meet), so a
+  // ceiling on it fails ordinary worlds.
 
   // Race center replay renders with ticker + moving bars
   await page.click('[data-nav="racecenter"]');
@@ -212,10 +215,20 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
         .forEach((x, i) => { m[x.id] = i + 1; });
       return m;
     };
+    // Spearman correlation of race rating vs finishing place.
+    const ratingCorr = (res) => {
+      const rows = res.finishers.map((f) => ({ place: f.place, rating: R.raceRating(g.world.athletes[f.athleteId], 8000) }));
+      const rank = new Map();
+      rows.slice().sort((a, b) => b.rating - a.rating).forEach((r, i) => rank.set(r, i + 1));
+      const n = rows.length;
+      const d2 = rows.reduce((sum, r) => sum + (r.place - rank.get(r)) ** 2, 0);
+      return 1 - (6 * d2) / (n * (n * n - 1));
+    };
     const times = [];
-    let moves = 0, field = 0;
+    let moves = 0, field = 0, corrSum = 0;
     for (let seed = 1; seed <= 5; seed++) {
       const res = window.__isolatedRace(meet, seed * 7919);
+      corrSum += ratingCorr(res);
       times.push(res.finishers[0].time);
       field = res.finishers.length;
       const mid = placeAt(res.splits, 7), fin = placeAt(res.splits, S - 1);
@@ -226,12 +239,17 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
       field,
       winTimes8k: times,
       meanWinTime8k: +(times.reduce((s, t) => s + t, 0) / times.length).toFixed(1),
-      avgAbsMoveMidToFin: +(moves / 5).toFixed(2)
+      avgAbsMoveMidToFin: +(moves / 5).toFixed(2),
+      ratingCorr: +(corrSum / 5).toFixed(4)
     };
   });
   console.log('controlled elite 8K:', JSON.stringify(controlled));
   if (controlled.avgAbsMoveMidToFin < 2) errors.push('Race too static: avg move mid->fin ' + controlled.avgAbsMoveMidToFin);
   if (controlled.meanWinTime8k < 1370 || controlled.meanWinTime8k > 1440) errors.push('Winning 8K time off: ' + JSON.stringify(controlled));
+  // Same field, same neutral course, fixed seeds: a sound engine lands at
+  // 0.969-0.976 across random worlds (mean ~0.973, SD ~0.002), so 0.982 sits
+  // about 4 SD above it. A race settled by ratings alone scores ~0.99+.
+  if (controlled.ratingCorr > 0.982) errors.push('Race outcome too deterministic: ' + controlled.ratingCorr);
 
   console.log(errors.length ? 'FAIL\n' + errors.join('\n---\n') : 'PASS');
   await browser.close();
