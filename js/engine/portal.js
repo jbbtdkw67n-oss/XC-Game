@@ -1732,6 +1732,18 @@
     return released;
   }
 
+  // Whether an athlete arriving now (a summer transfer) has a place on the
+  // squad: room under the division's roster limit, or a surplus walk-on who
+  // would step aside for them (releaseSurplusWalkOns).
+  function hasRoomFor(gameState, school, key, arrivingId) {
+    if (!school) return false;
+    const size = school[key].filter((id) => id !== arrivingId).length;
+    if (size < D.rosterLimitFor(school)) return true;
+    const ranked = school[key].filter((id) => id !== arrivingId).map((id) => gameState.world.athletes[id]).filter(Boolean)
+      .sort((x, y) => keepScore(y) - keepScore(x));
+    return ranked.slice(WALKON_KEEP_TOP).some((x) => x.isWalkOn && !x.isPlayerAthlete);
+  }
+
 
   /* ================================================================ *
    * Weekly driver (called after the week increments)
@@ -1813,6 +1825,8 @@
     openPortal,
     cutAthlete,
     trimRosters,
+    releaseSurplusWalkOns,
+    hasRoomFor,
     // Transfer Points system (Update 15)
     playerTransferBudget,
     ensurePlayerPoints,

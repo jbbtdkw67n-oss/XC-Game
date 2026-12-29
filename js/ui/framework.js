@@ -922,24 +922,25 @@
     UI.state.simming = true;
     const label = game.week >= window.XCD.data.CALENDAR.WEEKS_PER_YEAR
       ? 'Starting the new season…' : `Simulating ${Utils.formatDate(game.week, game.year)}…`;
-    let card = null;
-    const show = setTimeout(() => {
-      card = document.createElement('div');
-      card.id = 'sim-progress';
-      card.className = 'sim-busy';
-      card.setAttribute('role', 'status');
-      card.setAttribute('aria-live', 'polite');
-      card.innerHTML = `<div class="sim-progress-card">
-          <div class="sim-progress-title">${Utils.escapeHtml(label)}</div>
-          <div class="sim-progress-bar indeterminate"><span></span></div>
-        </div>`;
-      document.body.appendChild(card);
-    }, 120);
+    // The cover goes up at once, clear, so no click lands while the world
+    // is part-way through the week; the card itself only shows if the week
+    // takes a noticeable moment (no flash on a fast week).
+    const card = document.createElement('div');
+    card.id = 'sim-progress';
+    card.className = 'sim-busy sim-quiet';
+    card.setAttribute('role', 'status');
+    card.setAttribute('aria-live', 'polite');
+    card.innerHTML = `<div class="sim-progress-card">
+        <div class="sim-progress-title">${Utils.escapeHtml(label)}</div>
+        <div class="sim-progress-bar indeterminate"><span></span></div>
+      </div>`;
+    document.body.appendChild(card);
+    const show = setTimeout(() => card.classList.remove('sim-quiet'), 120);
     try {
       await game.advanceWeekAsync();
     } finally {
       clearTimeout(show);
-      if (card) card.remove();
+      card.remove();
       UI.state.simming = was;
     }
   };

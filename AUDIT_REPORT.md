@@ -393,7 +393,7 @@ C3, C5, D2, D3, E1, E2 and H are unchanged; see each item.
 
 ## 9. Athlete mode check (requested after the fixes)
 
-Checked on the current branch, with this session's changes included. **Report only: nothing below has been fixed yet.**
+Checked on the current branch, with this session's changes included. AM1–AM5 were fixed afterwards; see "Fixes" at the end of this section.
 
 ### How it was checked
 - **The 20 athlete tests**, including `test-athlete-soak` (whole careers) and the recruiting-balance soak: 19 passed. `test-athlete-phase2` failed once under heavy parallel load and passed when rerun alone (see AM6).
@@ -409,25 +409,25 @@ Checked on the current branch, with this session's changes included. **Report on
 
 ### Findings
 
-#### AM1. Courses → Record Log crashes during senior year — **Medium · CONFIRMED**
+#### AM1. Courses → Record Log crashes during senior year — FIXED — **Medium · CONFIRMED**
 - **Repro:** Athlete mode, senior year (before enrolling). Once the record log has entries (by Signing Day week in the sweep), open Courses → Record Log. A page error is thrown: `Cannot read properties of null (reading 'id')` at `courses.js:344`. Reproduced at all three viewports.
 - **Root cause:** `logTab`'s `row()` compares `e.schoolId === school.id`, but `UI.homeSchool(game)` is null until the runner has a college. The "mine" filter a few lines up already guards with `!!school`, and the My Program tab is hidden in this case (`noHome`).
 - **Fix:** use `!!school && e.schoolId === school.id` for the row's `tone` and `mine`. Coach mode is unaffected, because a coach always has a school.
 
-#### AM2. A summer transfer can push a DI squad to 15 — **Low · CONFIRMED**
+#### AM2. A summer transfer can push a DI squad to 15 — FIXED — **Low · CONFIRMED**
 - **Repro:** A coach change in weeks 1–3 → enter the portal → commit to a DI offer. In three runs the destination squad went to 15 (Colgate, Wyoming, Portland) and stayed there all season. Moves into DII (15–21) stayed within the 24 limit.
 - **Root cause:** `AthletePortal.candidates` doesn't check roster room, and `move()` pushes onto the destination roster. A fall transfer moves at rollover before the trim, so that path is fine. A summer move comes after the trim, and almost every DI squad sits at exactly 14 then.
 - **Fix (pick one):** in the summer window, only take offers from programs with room under their division limit; or have the destination release its lowest walk-on (the same surplus rule CPU programs use) when the runner arrives.
 
-#### AM3. For the first 120 ms of an advance, the screen still takes input — **Low · CONFIRMED by code reading · introduced this session (F1)**
+#### AM3. For the first 120 ms of an advance, the screen still takes input — FIXED — **Low · CONFIRMED by code reading · introduced this session (F1)**
 - **Root cause:** `UI.advanceOneWeek` shows the input-blocking "Simulating…" card only after 120 ms, to avoid a flash on fast weeks. A click in that window (for example on an athlete decision) runs between slices while the engine is mid-week. Not reproduced by hand; it needs a very fast click.
 - **Fix:** put up a transparent input blocker at once, and show the visible card after 120 ms as now. Affects coach mode too.
 
-#### AM4. The high school week step runs as one block of up to ~0.55 s — **Low · CONFIRMED (performance)**
+#### AM4. The high school week step runs as one block of up to ~0.55 s — FIXED — **Low · CONFIRMED (performance)**
 - **Measured:** over 46 sliced weeks (senior year plus the first college season), the longest stretch without a repaint was 551 ms, at senior week 12. All of it was `HighSchool.processWeek`. Every other athlete hook was under 10 ms. Coach mode's worst is about 445 ms.
 - **Fix:** add yields inside `HighSchool.processWeek` (per meet), as was done for college races.
 
-#### AM5. Division and filter chips on the Recruitment screen are 22 px tall on touch screens — **Low · cosmetic**
+#### AM5. Division and filter chips on the Recruitment screen are 22 px tall on touch screens — FIXED — **Low · cosmetic**
 - The D1/D2/D3 toggles and the All/Offers/D1/D2/D3 filters measure 22 px tall at 390 px wide, just under the 24 px minimum tap size the sweep checks. They're usable, but tight.
 
 #### AM6. `test-athlete-phase2` is timing-sensitive — **Low · test only, NOT reproduced**
@@ -445,3 +445,11 @@ Checked on the current branch, with this session's changes included. **Report on
 - Real phones and tablets.
 - Loading athlete saves made by older versions of the game.
 - Athlete-mode saves written to IndexedDB mid-week through the UI. Only the JSON round trip was checked here; the save-piece tests cover coach mode.
+
+### Fixes
+- **AM1** (`screens/courses.js`): the Record Log rows check that you have a school before comparing. The sweep at Signing Day week is now clean at all three viewports.
+- **AM2** (`athleteportal.js`, `portal.js`): new `Portal.hasRoomFor`. A summer-window offer comes only from a program with room under its division limit, or with a surplus walk-on who would step aside. On arrival, `Portal.releaseSurplusWalkOns` runs, the same rule as for any other transfer. Rerunning the forced summer coach changes, DI destinations ended at 14 (Cornell, Arkansas, Iowa State) and DII/DIII at 16–19, and DI offers still came in.
+- **AM3** (`framework.js`, `simmenu.js`, `main.css`): the cover over the screen goes up at once, but clear (`sim-quiet`). The card itself shows after 120 ms as before, so there's no flash on a fast week. Sim To does the same from the start of its run; before, its card only appeared after the first week.
+- **AM4** (`highschool.js`, `gamestate.js`): `HighSchool.processWeekSteps` yields between the other states' championship races, which took about 670 ms of the state-meet week in one block. The sync `processWeek` still runs the same steps in one go. The longest senior-year stretch without a repaint fell from 551 ms to 130 ms. Sliced and one-go weeks still give identical saves over 16 weeks.
+- **AM5** (`main.css`): on touch screens the division toggles and filter chips are at least 32 px tall. The sweep no longer flags them.
+- **Verification:** 30/30 passed: all 20 athlete tests (including the career soak and the recruiting-balance soak), test-save-pieces (the Sim To card), test-hspb, test-state-champions, test-racecenter-speed, test-roadmap-features, test-update12b, test-week1, test-offseason, test-portal-contender and test-transferrisk.

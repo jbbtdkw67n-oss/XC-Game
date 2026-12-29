@@ -783,7 +783,7 @@
       yield* window.XCD.engine.Races.processWeekSteps(this, rng);
       yield;
       // Athlete Career: the senior high-school season races the same week.
-      if (this.isAthlete() && window.XCD.engine.HighSchool) window.XCD.engine.HighSchool.processWeek(this);
+      if (this.isAthlete() && window.XCD.engine.HighSchool) yield* window.XCD.engine.HighSchool.processWeekSteps(this);
       this.lastPlayerMeetId = meetBefore ||
         (this.season && this.week === this.season.nationalWeek ? this.season.nationalsMeetId : null) ||
         this.lastPlayerMeetId;
