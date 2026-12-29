@@ -20,7 +20,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 109 });
 
   // ---- 1) Coach Relationship varies within a squad, in season ----
   const spread = await page.evaluate(() => {

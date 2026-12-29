@@ -3,7 +3,7 @@
 // attributes, job-security labels, altitude programs, blue-chip talent floor,
 // and a multi-season stability check that the assistant→head promotion works.
 const { chromium } = require('playwright');
-const { newDynasty, skipTutorial, wireErrors, launchOpts } = require('./helpers');
+const { newDynasty, skipTutorial, wireErrors, launchOpts, pinRandom } = require('./helpers');
 const path = require('path');
 
 async function run() {
@@ -15,6 +15,7 @@ async function run() {
   const ok = (c, m) => { if (!c) fails.push(m); };
 
   // ---- 1) Assistant-coach start flow via the real menu UI ----
+  await pinRandom(page, 154);
   await page.goto('file://' + path.resolve(__dirname, '../index.html'));
   await page.click('#btn-new');
   const { walkCoachWizard } = require('./helpers');
@@ -118,7 +119,7 @@ async function run() {
 
   // ---- 4) Head-coach start: seat status + expectations + altitude ----
   await page.goto('file://' + path.resolve(__dirname, '../index.html'));
-  await newDynasty(page, { archetype: 'Developer' });
+  await newDynasty(page, { archetype: 'Developer', seed: 204 });
   const head = await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
     // Seat-status helper covers the full range.

@@ -11,7 +11,7 @@
 //   - The first-season tutorial walks every step, and the origin story no
 //     longer names a state
 const { chromium } = require('playwright');
-const { newDynasty, wireErrors, launchOpts } = require('./helpers');
+const { newDynasty, wireErrors, launchOpts, pinRandom } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -35,6 +35,7 @@ async function run() {
   });
 
   // ---- 1) The tutorial, from the origin story to the last step ----
+  await pinRandom(page, 150);
   await page.goto('file://' + require('path').resolve(__dirname, '../index.html'));
   await page.click('#btn-new');
   await require('./helpers').walkCoachWizard(page, {});

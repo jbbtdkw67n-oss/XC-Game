@@ -58,6 +58,15 @@
   const inflight = new Map();
   const forceNext = new Set();   // a dropped write: the next autosave writes
   const ABORT = { stale: true };
+  // Writes dropped in a row, per dynasty. After two, the next write runs in
+  // one go (no pauses, like older builds), so a save always lands even while
+  // the player keeps tapping or advancing.
+  const drops = new Map();
+  const ATOMIC_AFTER = 2;
+  const retryTimers = new Map(); // dynastyId → timer of a waiting retry
+  // The last tap, key or edit. A user action may change the game without
+  // advancing the week, so it makes a streaming write stale too (see touch).
+  let lastTouch = 0;
   const pending = new Map();     // dynastyId → game with changes not yet written
   const dynOf = (g) => g.dynastyId || 'legacy';
   const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -255,6 +264,8 @@
    * Walking the section costs far less than packing, gzipping and writing
    * it, so each save rewrites only the sections whose fingerprint changed.
    */
+  const F64 = new Float64Array(1);
+  const U32 = new Uint32Array(F64.buffer);
   function fingerprint(v) {
     const P = 16777619;
     let h = 0x811c9dc5 | 0;
@@ -271,7 +282,8 @@
         for (let i = 0; i < x.length; i++) h = Math.imul(h ^ x.charCodeAt(i), P);
         continue;
       }
-      if (t === 'number') { h = Math.imul(h ^ (x | 0), P); h = Math.imul(h ^ ((x * 4096) | 0), P); continue; }
+      // Every bit of the number: a change in the last decimal counts.
+      if (t === 'number') { F64[0] = x; h = Math.imul(h ^ U32[0], P); h = Math.imul(h ^ U32[1], P); continue; }
       if (t === 'boolean') { h = Math.imul(h ^ (x ? 3 : 5), P); continue; }
       if (t !== 'object') continue;
       if (Array.isArray(x)) {
@@ -287,7 +299,8 @@
         const y = x[k];
         if (y === undefined || typeof y === 'function' || typeof y === 'symbol') continue;
         m++;
-        h = Math.imul(h ^ (k.length + (k.charCodeAt(0) << 8)), P);
+        h = Math.imul(h ^ (k.length + 13), P);
+        for (let j = 0; j < k.length; j++) h = Math.imul(h ^ k.charCodeAt(j), P);
         stack.push(y);
       }
       h = Math.imul(h ^ (m + 211), P);
@@ -359,6 +372,10 @@
         const result = fn(store);
         tx.oncomplete = () => resolve(result && result.__value !== undefined ? result.__value : result);
         tx.onerror = () => reject(tx.error);
+        // A transaction can also end in an abort with no error event (a full
+        // disk at commit, an exception in a callback). Without this the write
+        // would never settle, and every save queued after it would wait forever.
+        tx.onabort = () => reject(tx.error || new DOMException('The save was not stored', 'AbortError'));
       });
     } finally {
       db.close();
@@ -467,6 +484,10 @@
     meta.dynastyName = cleanName(record);
     meta.forSlot = record.slotId;
     meta.slotId = META_PREFIX + record.slotId;
+    // Which history sections the stored save goes with (pieces saves): a
+    // write checks it, so a save from another tab can't leave this one's
+    // sections out of step.
+    if (record.hist) meta.hist = record.hist;
     return meta;
   }
 
@@ -530,25 +551,72 @@
       lastWrite[dynId] = at;
       return record;
     }
-    const token = { stale: false, rev: gameState._rev };
+    // After two dropped writes in a row this one runs in one go: nothing
+    // else runs until it has read the whole game, so it can't be dropped.
+    const atomic = (drops.get(dynId) || 0) >= ATOMIC_AFTER;
+    const token = { stale: false, rev: gameState._rev, atomic, touched: false, cancelled: false };
     inflight.set(dynId, token);
     const live = () => !token.stale && gameState._rev === token.rev;
     try {
-      return await writePieces(gameState, type, o, dynId, at, live);
+      const rec = await writePieces(gameState, type, atomic ? Object.assign({}, o, { fast: true }) : o, dynId, at, live);
+      drops.delete(dynId);
+      // A tap during a one-go write: write again shortly, to be sure.
+      if (token.touched) waitAndRetry(dynId, gameState);
+      return rec;
     } catch (e) {
-      if (e !== ABORT) throw e;
+      if (e !== ABORT) {
+        // Not stored: the game stays unsaved, so leaving the app tries again.
+        if (!token.cancelled) pending.set(dynId, gameState);
+        throw e;
+      }
+      if (token.cancelled) return null; // the dynasty was deleted
       // Dropped: the game moved on mid-write. What's waiting gets written by
-      // the next save (due at once), or shortly if nothing else saves.
-      pending.set(dynId, gameState);
-      forceNext.add(dynId);
-      setTimeout(() => {
-        const g = pending.get(dynId);
-        if (g && !inflight.has(dynId)) SaveManager.autoSave(g).catch(() => { /* the next save retries */ });
-      }, 1500);
+      // the next save (due at once), or once the game has been quiet a moment.
+      drops.set(dynId, (drops.get(dynId) || 0) + 1);
+      waitAndRetry(dynId, gameState);
       return null;
     } finally {
       if (inflight.get(dynId) === token) inflight.delete(dynId);
     }
+  }
+
+  // Mark the game unsaved and write it once nothing has changed for a
+  // moment: no week advanced and no tap in RETRY_MS. During a long Sim To
+  // this waits for the end instead of starting saves the next week drops.
+  const RETRY_MS = 1500;
+  function waitAndRetry(dynId, gameState) {
+    pending.set(dynId, gameState);
+    forceNext.add(dynId);
+    if (retryTimers.has(dynId)) return;
+    let rev = gameState._rev;
+    let seen = lastTouch;
+    const arm = () => retryTimers.set(dynId, setTimeout(fire, RETRY_MS));
+    function fire() {
+      retryTimers.delete(dynId);
+      const g = pending.get(dynId);
+      if (!g || inflight.has(dynId)) return; // saved, deleted, or a write under way
+      if (g._rev !== rev || lastTouch !== seen) { rev = g._rev; seen = lastTouch; arm(); return; }
+      SaveManager.autoSave(g).catch(() => { /* the next save retries */ });
+    }
+    arm();
+  }
+
+  // A tap, key or edit: a write streaming now may not match the game any
+  // more, so it is dropped (a one-go write is only marked to write again).
+  function touch() {
+    lastTouch = performance.now();
+    inflight.forEach((t) => { if (t.atomic) t.touched = true; else t.stale = true; });
+  }
+
+  // Forget everything waiting for a dynasty that is being deleted.
+  function forget(dynId) {
+    const cur = inflight.get(dynId);
+    if (cur) { cur.stale = true; cur.cancelled = true; }
+    pending.delete(dynId);
+    forceNext.delete(dynId);
+    drops.delete(dynId);
+    clearTimeout(retryTimers.get(dynId));
+    retryTimers.delete(dynId);
   }
 
   async function writePieces(gameState, type, o, dynId, at, live) {
@@ -590,18 +658,30 @@
     if (!live()) throw ABORT;
 
     const histRec = (slotId, k, e) => ({ slotId: histRecordKey(slotId, k), forSlot: slotId, dynastyId: dynId, section: k, stamp: e.stamp, fp: e.fp, gz: e.gz });
+    const dirtySet = new Set(dirty);
+    let failure = null;
     await withStore('readwrite', (store) => {
-      store.put(record);
-      store.put(buildMeta(record));
-      dirty.forEach((k) => store.put(histRec(slot, k, next.get(k))));
-      // Sections the history no longer has.
-      cache.forEach((e, k) => { if (!next.has(k)) store.delete(histRecordKey(slot, k)); });
-      // Retire the old separate autosave slot (and its backup) so a dynasty
-      // never shows both an autosave and a main save again.
-      store.delete('auto_' + dynId);
-      store.delete('auto_' + dynId + BAK_SUFFIX);
-      store.delete(META_PREFIX + 'auto_' + dynId);
-    });
+      // What the store holds now (its index record lists the stamps). A
+      // section this game didn't change but the store has from another
+      // write (another tab) is written again from this game's copy.
+      const q = store.get(META_PREFIX + slot);
+      q.onsuccess = () => { try { putAll(); } catch (e) { failure = e; try { store.transaction.abort(); } catch (_) { /* already over */ } } };
+      const putAll = () => {
+        const stored = (q.result && q.result.hist) || null;
+        store.put(record);
+        store.put(buildMeta(record));
+        next.forEach((e, k) => {
+          if (dirtySet.has(k) || !stored || stored[k] !== e.stamp) store.put(histRec(slot, k, e));
+        });
+        // Sections the history no longer has.
+        cache.forEach((e, k) => { if (!next.has(k)) store.delete(histRecordKey(slot, k)); });
+        // Retire the old separate autosave slot (and its backup) so a dynasty
+        // never shows both an autosave and a main save again.
+        store.delete('auto_' + dynId);
+        store.delete('auto_' + dynId + BAK_SUFFIX);
+        store.delete(META_PREFIX + 'auto_' + dynId);
+      };
+    }).catch((e) => { throw failure || e; });
     histCache[dynId] = next;
     lastWrite[dynId] = at;
     forceNext.delete(dynId);
@@ -614,10 +694,11 @@
       backupYears[dynId] = gameState.year;
       const bak = slot + BAK_SUFFIX;
       const copy = Object.assign({}, record, { slotId: bak });
-      withStore('readwrite', (store) => {
+      // In the queue, so a delete or rename that follows comes after it.
+      enqueue(() => withStore('readwrite', (store) => {
         store.put(copy);
         next.forEach((e, k) => store.put(histRec(bak, k, e)));
-      }).catch(() => { /* best-effort */ });
+      })).catch(() => { /* best-effort */ });
     }
     return record;
   }
@@ -712,6 +793,10 @@
     },
 
     hasUnsaved() { return pending.size > 0; },
+
+    // Something may have changed outside a week (the listeners below call
+    // this on every tap, key and edit; game code may call it too).
+    touch,
 
     // Resolves once no save is queued or being written.
     idle() { return queue; },
@@ -835,18 +920,23 @@
      * shape it was stored under, including backups.
      */
     async deleteDynasty(dynId) {
-      const db = await openDB();
-      let keys;
-      try {
-        keys = await keysForDynasty(db, dynId);
-      } finally {
-        db.close();
-      }
-      await withStore('readwrite', (store) => { keys.forEach((k) => store.delete(k)); });
-      delete histCache[dynId];
-      delete lastWrite[dynId];
-      delete backupYears[dynId];
-      return keys.length;
+      // A write under way or waiting for this dynasty is dropped for good,
+      // and the delete runs after it, so nothing brings the dynasty back.
+      forget(dynId);
+      return enqueue(async () => {
+        const db = await openDB();
+        let keys;
+        try {
+          keys = await keysForDynasty(db, dynId);
+        } finally {
+          db.close();
+        }
+        await withStore('readwrite', (store) => { keys.forEach((k) => store.delete(k)); });
+        delete histCache[dynId];
+        delete lastWrite[dynId];
+        delete backupYears[dynId];
+        return keys.length;
+      });
     },
 
     /*
@@ -854,6 +944,11 @@
      * belongs to it (and the embedded state) so the new name sticks.
      */
     async renameDynasty(dynId, newName) {
+      // After any write under way (it would put the old name back).
+      return enqueue(() => this._rename(dynId, newName));
+    },
+
+    async _rename(dynId, newName) {
       const db = await openDB();
       let matches;
       try {
@@ -920,6 +1015,10 @@
     const leave = () => { if (pending.size) SaveManager.flush({ fast: true }).catch(() => { /* best-effort */ }); };
     document.addEventListener('visibilitychange', () => { if (isHidden()) leave(); });
     window.addEventListener('pagehide', leave);
+    // Before any handler runs (capture), so a write never mixes the game
+    // from before a tap with the game after it.
+    ['click', 'input', 'change', 'keydown', 'submit'].forEach((t) =>
+      document.addEventListener(t, touch, { capture: true, passive: true }));
   }
 
   window.XCD.engine.SaveManager = SaveManager;

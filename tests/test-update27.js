@@ -24,7 +24,7 @@ async function run() {
   const page = await ctx1.newPage();
   wireErrors(page, errors);
   page.setDefaultTimeout(600000);
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 149 });
   const ab = await page.evaluate(() => {
     const g0 = window.XCD.ui.state.game;
     const GS = window.XCD.engine.GameState;
@@ -84,7 +84,7 @@ async function run() {
   const tab = await ctx2.newPage();
   wireErrors(tab, errors);
   tab.setDefaultTimeout(600000);
-  await newDynasty(tab, {});
+  await newDynasty(tab, { seed: 199 });
   const coarse = await tab.evaluate(() => matchMedia('(pointer: coarse)').matches);
   ok(coarse, 'the tablet context must report a coarse pointer');
   const small = [];

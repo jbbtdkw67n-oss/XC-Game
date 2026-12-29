@@ -6,7 +6,7 @@
 // recruiting + pivots, generational HS/INT-only sourcing, staff management,
 // and elite assistant offers for sitting head coaches.
 const { chromium } = require('playwright');
-const { wireErrors, launchOpts, skipTutorial } = require('./helpers');
+const { wireErrors, launchOpts, skipTutorial, pinRandom } = require('./helpers');
 const path = require('path');
 
 async function run() {
@@ -18,6 +18,7 @@ async function run() {
   const ok = (c, m) => { if (!c) fails.push(m); };
 
   // ---- 1) The creation wizard, step by step, with identity fields ----
+  await pinRandom(page, 155);
   await page.goto('file://' + path.resolve(__dirname, '../index.html'));
   await page.click('#btn-new');
   await page.waitForSelector('#coach-first');

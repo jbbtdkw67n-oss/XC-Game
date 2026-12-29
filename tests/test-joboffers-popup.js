@@ -12,7 +12,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 114 });
 
   // Advance into the offseason so the coaching market opens with offers.
   const reached = await page.evaluate(() => {

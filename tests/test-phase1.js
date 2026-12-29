@@ -10,7 +10,7 @@ const { newDynasty, dismissJobOffers, wireErrors, launchOpts } = require('./help
   page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message + '\n' + (e.stack || '')));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('CONSOLE: ' + m.text()); });
 
-  await newDynasty(page);
+  await newDynasty(page, { seed: 117 });
 
   // Advance through one full year via the UI button (21 weeks)
   const log = [];

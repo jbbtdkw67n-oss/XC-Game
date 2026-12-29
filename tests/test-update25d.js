@@ -24,7 +24,7 @@ async function run() {
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
   page.setDefaultTimeout(600000);
-  await newDynasty(page, {});
+  await newDynasty(page, { seed: 148 });
 
   // ---- 1) One peak per season (player squad) ----
   const peak = await page.evaluate(() => {

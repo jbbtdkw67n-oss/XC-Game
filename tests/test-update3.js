@@ -16,7 +16,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   const page = await browser.newPage();
   const errors = [];
   wireErrors(page, errors);
-  await newDynasty(page);
+  await newDynasty(page, { seed: 152 });
   page.setDefaultTimeout(300000);
   const fail = (m) => errors.push(m);
 

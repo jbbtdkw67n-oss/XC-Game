@@ -17,7 +17,7 @@
  */
 const { chromium } = require('playwright');
 const path = require('path');
-const { walkCoachWizard, wireErrors, launchOpts } = require('./helpers');
+const { walkCoachWizard, wireErrors, launchOpts, pinRandom } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch(launchOpts());
@@ -29,6 +29,7 @@ const { walkCoachWizard, wireErrors, launchOpts } = require('./helpers');
   page.setDefaultTimeout(180000);
 
   // ---- 1) New dynasty at a blue blood, walking the REAL tutorial flow ----
+  await pinRandom(page, 138);
   await page.goto('file://' + path.resolve(__dirname, '../index.html'));
   await page.click('#btn-new');
   await walkCoachWizard(page, { archetype: 'Recruiter' });
