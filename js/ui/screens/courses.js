@@ -342,8 +342,8 @@
     });
     const row = (e) => UI.listRow({
       badge: e.gender,
-      tone: e.schoolId === school.id ? 'gold' : 'accent',
-      mine: e.schoolId === school.id,
+      tone: school && e.schoolId === school.id ? 'gold' : 'accent',
+      mine: !!school && e.schoolId === school.id,
       title: esc(e.courseName),
       tag: `${e.gender === 'M' ? "Men's" : "Women's"} ${e.distanceKey}${e.week ? ` • Week ${e.week}` : ''}`,
       sub: `${holderTag(game, e, e.gender)} <span style="color:var(--text-faint);">• ${esc(e.school)}${e.meet ? ' • ' + esc(e.meet) : ''}</span>`,

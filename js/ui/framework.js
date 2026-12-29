@@ -910,6 +910,41 @@
     return true;
   }
 
+  /*
+   * Run one week without freezing the screen: the week runs in time slices
+   * (GameState.advanceWeekAsync) behind a "Simulating…" card that blocks
+   * input, so nothing can be clicked while the world is part-way through a
+   * week. The card only appears if the week takes a noticeable moment.
+   */
+  UI.advanceOneWeek = async function (game) {
+    if (!game.advanceWeekAsync) { game.advanceWeek(); return; }
+    const was = UI.state.simming;
+    UI.state.simming = true;
+    const label = game.week >= window.XCD.data.CALENDAR.WEEKS_PER_YEAR
+      ? 'Starting the new season…' : `Simulating ${Utils.formatDate(game.week, game.year)}…`;
+    // The cover goes up at once, clear, so no click lands while the world
+    // is part-way through the week; the card itself only shows if the week
+    // takes a noticeable moment (no flash on a fast week).
+    const card = document.createElement('div');
+    card.id = 'sim-progress';
+    card.className = 'sim-busy sim-quiet';
+    card.setAttribute('role', 'status');
+    card.setAttribute('aria-live', 'polite');
+    card.innerHTML = `<div class="sim-progress-card">
+        <div class="sim-progress-title">${Utils.escapeHtml(label)}</div>
+        <div class="sim-progress-bar indeterminate"><span></span></div>
+      </div>`;
+    document.body.appendChild(card);
+    const show = setTimeout(() => card.classList.remove('sim-quiet'), 120);
+    try {
+      await game.advanceWeekAsync();
+    } finally {
+      clearTimeout(show);
+      card.remove();
+      UI.state.simming = was;
+    }
+  };
+
   async function autoSave(game) {
     try {
       await window.XCD.engine.SaveManager.autoSave(game);
@@ -1174,7 +1209,7 @@
       const weekBefore = game.week;
       const AR = window.XCD.engine.AthleteRaces;
       const myMeet = athleteMode && AR ? AR.meetThisWeek(game) : null;
-      game.advanceWeek();
+      await UI.advanceOneWeek(game);
       // If our team just raced, cut straight to the broadcast.
       const meet = athleteMode ? myMeet : game.lastPlayerMeetId && game.season && game.season.meets[game.lastPlayerMeetId];
       const cutToRace = !!(meet && meet.week === weekBefore && (athleteMode ? UI.athleteMeetRan(game, meet) : meet.results.M));

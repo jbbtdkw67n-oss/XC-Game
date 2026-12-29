@@ -101,23 +101,38 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   if (stats.fastKickersClose >= stats.slowKickersClose) errors.push('Kickers not closing faster than the field');
   if (!stats.events) errors.push('No race events recorded');
 
-  // Ratings still respected: correlation of rating rank vs finish
+  // Ratings still respected: correlation of rating rank vs finish.
+  // Averaged over every race of the player's meet week (both genders, fields
+  // of 30+) — one race alone swings across the 0.965 line from seed to seed
+  // (the same code lands above it in about a third of single races), so a
+  // single race can't tell "too deterministic" from a lucky draw.
   const corr = await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
-    const meet = g.season.meets[g.lastPlayerMeetId];
-    const res = meet.results.M;
     const R = window.XCD.engine.Races;
-    const rows = res.finishers.map((f) => ({
-      place: f.place,
-      rating: R.raceRating(g.world.athletes[f.athleteId], res.distanceM)
-    }));
-    // Spearman-ish: rank ratings
-    const byRating = rows.slice().sort((a, b) => b.rating - a.rating);
-    const ratingRank = new Map(); byRating.forEach((r, i) => ratingRank.set(r, i + 1));
-    const n = rows.length;
-    let d2 = 0;
-    rows.forEach((r) => { const d = r.place - ratingRank.get(r); d2 += d * d; });
-    return 1 - (6 * d2) / (n * (n * n - 1));
+    const meet0 = g.season.meets[g.lastPlayerMeetId];
+    const week = meet0.week != null ? meet0.week : Object.keys(g.season.byWeek).find((w) => (g.season.byWeek[w] || []).includes(g.lastPlayerMeetId));
+    const ids = (g.season.byWeek[week] || [g.lastPlayerMeetId]);
+    const spearman = (res) => {
+      const rows = res.finishers.filter((f) => g.world.athletes[f.athleteId]).map((f) => ({
+        place: f.place,
+        rating: R.raceRating(g.world.athletes[f.athleteId], res.distanceM)
+      }));
+      const byRating = rows.slice().sort((a, b) => b.rating - a.rating);
+      const ratingRank = new Map(); byRating.forEach((r, i) => ratingRank.set(r, i + 1));
+      const byPlace = rows.slice().sort((a, b) => a.place - b.place);
+      const placeRank = new Map(); byPlace.forEach((r, i) => placeRank.set(r, i + 1));
+      const n = rows.length;
+      let d2 = 0;
+      rows.forEach((r) => { const d = placeRank.get(r) - ratingRank.get(r); d2 += d * d; });
+      return 1 - (6 * d2) / (n * (n * n - 1));
+    };
+    const cs = [];
+    ids.forEach((id) => {
+      const m = g.season.meets[id];
+      ['M', 'W'].forEach((gd) => { const res = m && m.results && m.results[gd]; if (res && res.finishers.length >= 30) cs.push(spearman(res)); });
+    });
+    if (!cs.length) cs.push(spearman(meet0.results.M));
+    return cs.reduce((a, b) => a + b, 0) / cs.length;
   });
   console.log('rating/finish correlation:', corr.toFixed(3));
   if (corr < 0.55) errors.push('Ratings not respected enough: ' + corr);

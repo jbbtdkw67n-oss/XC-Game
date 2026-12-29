@@ -1317,6 +1317,8 @@
     const key = distKey(meet.distances[gender]);
     const raceIntensity = (meet.type === 'national') ? 92
       : (meet.type === 'regional' || meet.type === 'conference') ? 84 : 62;
+    const Settings = window.XCD.engine.Settings;
+    const injuryRateMult = Settings ? Settings.mult(gameState, 'injuryRate') : 1;
     dnfs.forEach((d) => {
       const a = gameState.world.athletes[d.athleteId];
       if (!a) return;
@@ -1339,7 +1341,14 @@
       a.consistency = Utils.clamp((a.consistency ?? 60) - 1.5 * dnfStakes, 10, 99);
       // A physical mishap can leave a mark — a short layoff (illness/tweak).
       // Only the shorter injuries fit an in-race pull-up; nothing season-ending.
-      if (d.reason === 'mishap' && rng.bool(0.5)) {
+      // The Injury frequency slider scales the chance (0 = never), as in
+      // Training.rollInjury. The roll is always drawn for a mishap so the RNG
+      // stream — and with it the rest of the world — stays identical at the
+      // default of 1.
+      const hurt = d.reason === 'mishap'
+        && rng.bool(Utils.clamp(0.5 * injuryRateMult, 0, 1))
+        && injuryRateMult > 0;
+      if (hurt) {
         const short = (D.INJURIES || []).filter((i) => (i.weeks[1] || 3) <= 4);
         const src = short.length ? short : D.INJURIES;
         const pick = src && src.length ? rng.weightedChoice(src, (i) => i.weight) : null;
@@ -2258,7 +2267,15 @@
   /* ================================================================ *
    * Weekly driver
    * ================================================================ */
+  // The week's races as a generator that pauses after each meet, so the UI
+  // can run a week in slices (GameState.advanceWeekAsync). processWeek runs
+  // the same steps straight through — identical results either way.
   function processWeek(gameState, rng) {
+    const it = processWeekSteps(gameState, rng);
+    while (!it.next().done) { /* run every step */ }
+  }
+
+  function* processWeekSteps(gameState, rng) {
     const season = gameState.season;
     if (!season || season.year !== gameState.year) return;
     const week = gameState.week;
@@ -2268,9 +2285,10 @@
     const meetIds = season.byWeek[week];
     if (!meetIds || !meetIds.length) return;
 
-    meetIds.forEach((meetId) => {
+    for (const meetId of meetIds) {
+      yield;
       const meet = season.meets[meetId];
-      if (!meet) return;
+      if (!meet) continue;
       const isPlayerMeet = meet.schoolIds.includes(gameState.playerSchoolId) ||
         (meet.type === 'national' &&
           (season.nationalsFieldIds.M?.includes(gameState.playerSchoolId) ||
@@ -2337,7 +2355,8 @@
           }
         });
       }
-    });
+    }
+    yield;
 
     // Upset headlines from around the country
     meetIds.slice(0, 4).forEach((meetId) => {
@@ -2409,6 +2428,7 @@
     RACE_LOG,
     newSeason,
     processWeek,
+    processWeekSteps,
     postWeekHousekeeping,
     simulateRace,
     scoreRace,

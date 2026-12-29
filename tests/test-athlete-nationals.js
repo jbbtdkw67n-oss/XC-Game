@@ -4,7 +4,7 @@
 // advance cuts to the Race Center on the NCAA Championships with the runner
 // marked YOU, and the race lands in their raced meets and race log.
 const { chromium } = require('playwright');
-const { wireErrors, launchOpts, pinRandom } = require('./helpers');
+const { wireErrors, launchOpts, pinRandom, settleAdvance } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -43,7 +43,7 @@ async function run() {
   const label = await page.$eval('#btn-advance-week', (e) => e.textContent);
   ok(/Race/.test(label), 'the advance button reads Race: ' + label);
   await page.evaluate(() => document.querySelectorAll('.modal-overlay').forEach((m) => m.remove()));
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await page.waitForTimeout(2500);
   const ui = await page.evaluate(() => ({ screen: window.XCD.ui.state.currentScreen, id: window.XCD.ui.state.raceMeetId }));
   const natId = await page.evaluate(() => window.__t.champ.nationalsMeetId);

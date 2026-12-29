@@ -20,6 +20,7 @@
  *   HighSchool.build(gs)                     the season (newAthleteGame)
  *   HighSchool.active(gs)                    senior fall in progress
  *   HighSchool.processWeek(gs)               race day + the weekly update
+ *   HighSchool.processWeekSteps(gs)          the same, as a step generator
  *   HighSchool.entriesFor(gs, meet, gender)  race field (Races.simulateRace)
  *   HighSchool.baseTime(gs, rating, g, m)    calibrated prep 5K time
  *   HighSchool.teamTactic(gs, sid)           a high school's race plan
@@ -503,11 +504,18 @@
 
   /* ---------------- weekly ---------------- */
   function processWeek(gs) {
+    const it = processWeekSteps(gs);
+    while (!it.next().done) { /* drain */ }
+  }
+
+  // The same week in steps (GameState.weekSteps): it yields between the
+  // other states' championship races, so a sliced advance can repaint.
+  function* processWeekSteps(gs) {
     if (!active(gs)) return;
     const h = st(gs);
     const rng = rngFor(gs, `hsweek:${h.year}:${gs.week}`);
     const m = meetForWeek(gs, gs.week);
-    if (m && !m.ran) runMeet(gs, m, rng);
+    if (m && !m.ran) yield* runMeetSteps(gs, m, rng);
     weekly(gs, rng);
     if (gs.week >= 15 && !h.done) h.done = true;
   }
@@ -607,7 +615,7 @@
   }
 
   /* ---------------- race day ---------------- */
-  function runMeet(gs, m, rng) {
+  function* runMeetSteps(gs, m, rng) {
     const h = st(gs);
     if (!m.fieldSet) setField(gs, m, rng);
     m.playerIn = playerEntered(gs, m) ? (m.field.indiv.includes(gs.playerAthleteId) && !m.field.teams.includes(h.schoolId) ? 'indiv' : 'team') : null;
@@ -625,7 +633,7 @@
     m.results[h.gender] = res;
     stampRecords(gs, m, res);
     afterRace(gs, m, res, rng);
-    qualify(gs, m, res, rng);
+    yield* qualifySteps(gs, m, res, rng);
     // Keep the broadcast for the runner's own races and NXN; trim the rest.
     if (!m.playerIn && m.hsKind !== 'nxn') { delete res.splits; delete res.events; }
     if (m.playerIn || m.hsKind === 'nxn') h.lastMeetId = m.id;
@@ -754,7 +762,7 @@
   // Fields for the championship meets are set when the previous round ends.
   function setField(gs, m) { m.fieldSet = true; }
 
-  function qualify(gs, m, res, rng) {
+  function* qualifySteps(gs, m, res, rng) {
     const h = st(gs);
     const Q = HSD().QUAL;
     const reg = registry(gs);
@@ -804,7 +812,7 @@
       const champ = stateMeetAwards(gs, h.state, h.gender, res, m);
       if (champ && champ.athleteId !== gs.playerAthleteId) gs.logNews(`🏆 ${champ.name} wins the ${m.name}.`);
       // Every other state crowns its champions the same weekend.
-      otherStateMeets(gs, rng);
+      yield* otherStateMeetsSteps(gs, rng);
       h.status.stateResult = res.finishers.findIndex((f) => f.athleteId === gs.playerAthleteId) + 1 || null;
       // Nike Cross Regionals: the state's best teams and runners, plus the
       // region's other states (by strength).
@@ -941,15 +949,15 @@
 
   // The other states' championships (and both genders'): a real race on the
   // state's course between its strongest teams and runners.
-  function otherStateMeets(gs, rng) {
+  function* otherStateMeetsSteps(gs, rng) {
     const h = st(gs);
     const Q = HSD().QUAL;
-    ['M', 'W'].forEach((G) => {
+    for (const G of ['M', 'W']) {
       const reg = registry(gs, G);
-      Object.keys(reg.byState).sort().forEach((S) => {
-        if (G === h.gender && S === h.state) return;
+      for (const S of Object.keys(reg.byState).sort()) {
+        if (G === h.gender && S === h.state) continue;
         const pool = reg.byState[S];
-        if (!pool || pool.length < 3) return;
+        if (!pool || pool.length < 3) continue;
         const n = pool.length;
         const nT = Math.min(Q.stateTeams, Math.max(6, Math.round(n * 0.5)));
         const nI = Math.min(Q.stateIndiv, Math.max(10, Math.round(n * 1.1)));
@@ -974,8 +982,9 @@
         m.conditions = conditionsFor(gs, m, rng);
         const res = Races().simulateRace(gs, m, G, rng, false);
         if (res) stateMeetAwards(gs, S, G, res, m);
-      });
-    });
+        yield;
+      }
+    }
   }
 
   // NXN invitation status in the recruitment state (the same fields the
@@ -1075,7 +1084,7 @@
   }
 
   window.XCD.engine.HighSchool = {
-    build, active, has, migrate, onRollover, processWeek, entriesFor, baseTime, teamTactic,
+    build, active, has, migrate, onRollover, processWeek, processWeekSteps, entriesFor, baseTime, teamTactic,
     schoolInfo, playerSchoolId, roster, registry, meets, meet, meetForWeek, scheduleRow,
     nxnOrder, fillerById, upcoming, lastResult, meetStatus, playerEntered, setRest, injury, summary,
     isHsId, teamStrength,

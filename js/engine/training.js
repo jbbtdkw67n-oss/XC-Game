@@ -78,6 +78,48 @@
   }
 
   /*
+   * A plan nobody has touched follows the calendar: each new week it becomes
+   * the Ideal plan for that week's phase, so a coach who hasn't designed a
+   * week yet isn't left on one fixed block all season (no taper, no
+   * recovery). Changing any day hands the plan to the coach for good;
+   * pressing Ideal hands it back to the calendar. Saves from before this
+   * have no flag: their plans stay exactly as they were.
+   */
+  // Following = the flag is on AND the plan is still exactly the one the
+  // calendar last set (any other change — the plan editor, a copied plan,
+  // code that writes a plan — means someone took it over).
+  const planSig = (plan) => (Array.isArray(plan) ? plan.join(',') : '');
+  function planIsAuto(gameState, gender) {
+    const t = gameState.training;
+    const auto = t && t.planAuto && t.planAuto[gender];
+    return !!(auto && auto === planSig(t[gender]));
+  }
+  function setPlanAuto(gameState, gender, on) {
+    const t = gameState.training;
+    if (!t) return;
+    t.planAuto = t.planAuto || {};
+    if (on) t.planAuto[gender] = planSig(t[gender]); else delete t.planAuto[gender];
+  }
+  // A fresh program's plan: the Ideal week for the current phase, following
+  // the calendar.
+  function startAutoPlans(gameState) {
+    ['M', 'W'].forEach((g) => {
+      gameState.training[g] = idealPlanForPhase(gameState);
+      setPlanAuto(gameState, g, true);
+    });
+  }
+  // New week: untouched plans move with the calendar.
+  function refreshAutoPlans(gameState) {
+    if (!gameState.training) return;
+    ['M', 'W'].forEach((g) => {
+      if (planIsAuto(gameState, g)) {
+        gameState.training[g] = idealPlanForPhase(gameState);
+        setPlanAuto(gameState, g, true);
+      } else setPlanAuto(gameState, g, false);
+    });
+  }
+
+  /*
    * Reset Ideal Training (Update 13, Phase 7): a smart default that generates
    * a plan appropriate for the CURRENT periodization phase, so the "reset"
    * button no longer just drops a generic balanced week onto a taper or a
@@ -2209,13 +2251,22 @@
     return { chemistry, captainLeadership, ...asstFx };
   }
 
+  // Every school's week as a generator that pauses after each program, so
+  // the UI can run a week in slices (GameState.advanceWeekAsync).
+  // processWeek runs the same steps straight through — identical results.
   function processWeek(gameState, rng) {
+    const it = processWeekSteps(gameState, rng);
+    while (!it.next().done) { /* run every step */ }
+  }
+
+  function* processWeekSteps(gameState, rng) {
     const playerId = gameState.playerSchoolId;
     const phase = D.trainingPhaseForWeek(gameState.week);
     // Reset the once-per-postseason skipped-recovery notice outside week 16.
     if (gameState.week !== CAL.OFFSEASON_START) gameState._skippedRecoveryLogged = false;
 
     for (const school of Object.values(gameState.world.schools)) {
+      yield;
       const coach = gameState.getCoach(school.coachId);
       const isPlayer = school.id === playerId;
       // A head-coach player designs the plan; an assistant's program follows
@@ -2535,6 +2586,11 @@
 
   window.XCD.engine.Training = {
     processWeek,
+    processWeekSteps,
+    planIsAuto,
+    setPlanAuto,
+    startAutoPlans,
+    refreshAutoPlans,
     offseasonDevelopment,
     defaultPlan,
     idealPlanForPhase,

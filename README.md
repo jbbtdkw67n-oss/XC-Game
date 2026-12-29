@@ -2606,7 +2606,10 @@ Week 1 becomes the season's front office (spec Part 2, Section 15).
   history, transfer risk, and stats all on hand for the decision. Cut
   athletes enter the portal and land at programs with room (a few walk
   away). **CPU Division I programs make the same intelligent cuts every
-  rollover**; DII and DIII rosters stay unlimited.
+  rollover**. DII and DIII programs carry at most **24 athletes per
+  squad** under the same rules (CPU trims at the rollover — walk-ons go
+  first — a Week 1 cut task for the player, and the summer window never
+  pushes a squad past 24).
 
 ## Version 7.5 — Live Team Score Projection Overhaul
 
@@ -3145,7 +3148,7 @@ A ground-up gameplay overhaul: dynamic racing, a real weekly training planner, s
 - **Coach creation & progression**: every dynasty starts by creating a coach — name, portrait, and one of four archetypes (Recruiter, Developer, Tactician, Players Coach). Coaches have exactly four ratings — Recruiting, Training, Peaking, Culture — and earn upgrade points from titles, champions, All-Americans, top classes, and beating expectations.
 - **The weekly coaching rhythm**: every week you plan training → recruit → advance, in that order, tracked in the top bar.
 - **Facilities with teeth**: recruiting pull, development speed, training effectiveness, recovery, injury prevention, and long-run prestige all flow from your buildings.
-- **14 + 14 rosters**: every program always fields 14 men and 14 women; shortfalls fill with weak walk-ons — and about 1 in 1,000 walk-ons is a secret future legend.
+- **14 + 14 rosters**: every program always fields 14 men and 14 women; shortfalls fill with weak walk-ons — and about 1 in 500 walk-ons is a secret future legend.
 - **True NCAA qualifying**: top-2 teams per regional plus at-larges make the 31-team Nationals field, and the top-10 regional finishers not on qualifying teams race Nationals as individuals.
 - **Fixed**: the World → Conferences crash in Safari (the filter no longer rebuilds the screen mid-dropdown-dismiss).
 

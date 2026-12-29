@@ -62,8 +62,13 @@
     const taken = new Set((st ? st.offers : []).map((o) => o.schoolId));
     // A coach who holds a grudge from your recruitment won't take your call.
     const Drama = window.XCD.engine.AthleteDrama;
+    // A summer move lands on this season's roster, so the program needs a
+    // place for you now (fall moves arrive before rosters are trimmed).
+    const Portal = window.XCD.engine.Portal;
+    const key = a.gender === 'M' ? 'rosterM' : 'rosterW';
+    const roomNow = (s) => offseason || !Portal || !Portal.hasRoomFor || Portal.hasRoomFor(gs, s, key, a.id);
     return Object.values(gs.world.schools)
-      .filter((s) => s.id !== a.schoolId && !taken.has(s.id) && (a.gender === 'M' ? s.rosterM : s.rosterW).length && !(Drama && Drama.holdsGrudge(gs, s.coachId)))
+      .filter((s) => s.id !== a.schoolId && !taken.has(s.id) && s[key].length && !(Drama && Drama.holdsGrudge(gs, s.coachId)) && roomNow(s))
       .map((s) => {
         const spot = projectedSpot(gs, s, a, offseason);
         if (spot > 10) return null;
@@ -229,6 +234,9 @@
     from[key] = from[key].filter((id) => id !== a.id);
     if (!to[key].includes(a.id)) to[key].push(a.id);
     a.schoolId = to.id;
+    // A summer arrival takes a surplus walk-on's spot, as any transfer does.
+    const Portal = window.XCD.engine.Portal;
+    if (st.window === 'summer' && Portal && Portal.releaseSurplusWalkOns) Portal.releaseSurplusWalkOns(gs, to, key, a.id);
     // A summer move leaves a hole: a walk-on fills it.
     if (st.window === 'summer' && from[key].length < 14) {
       const rng = new window.XCD.core.SeededRNG((gs.seed + now(gs) * 23) >>> 0);

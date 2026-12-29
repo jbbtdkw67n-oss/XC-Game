@@ -3,7 +3,7 @@
 // hall of fame, clickable profiles, the mileage +10/-10 quick sets, the
 // regional/pre-nats distance fix, and unpursued transfers.
 const { chromium } = require('playwright');
-const { newDynasty, dismissJobOffers, wireErrors, launchOpts } = require('./helpers');
+const { newDynasty, dismissJobOffers, wireErrors, launchOpts, settleAdvance } = require('./helpers');
 
 function assert(cond, msg) { if (!cond) { console.log('FAIL: ' + msg); process.exitCode = 1; throw new Error(msg); } }
 
@@ -21,7 +21,7 @@ function assert(cond, msg) { if (!cond) { console.log('FAIL: ' + msg); process.e
       g.weeklyFlow = { trainingConfirmed: true, recruitingDone: true };
       g.week1 = { progressionReviewed: true, rosterConfirmed: true, scheduleFinalized: true, staffConfirmed: true, setupConfirmed: true };
     });
-    await page.click('#btn-advance-week');
+    await page.click('#btn-advance-week'); await settleAdvance(page);
     await page.waitForTimeout(40);
     await dismissJobOffers(page);
     if (errors.length) break;

@@ -32,6 +32,8 @@
       // straight years of eligibility on a five-year clock; each season on
       // campus burns one year.
       eligibility: { seasons: 5, clockYears: 5 },
+      // Roster limit per squad (men / women each): the hard 14.
+      rosterLimit: 14,
       // NCAA Division I qualification (real structure): 9 regional meets, the
       // top 2 teams in each region qualify automatically (18), and 13 at-large
       // teams are selected on season merit to complete the 31-team field.
@@ -71,6 +73,9 @@
       // eligibility identical across divisions, so a transfer never gains or
       // loses eligibility simply by changing divisions.
       eligibility: { seasons: 5, clockYears: 5 },
+      // Roster limit per squad: 24. Deeper than Division I, but capped so the
+      // summer window and walk-ons can't swell a squad to 40-60 runners.
+      rosterLimit: 24,
       // NCAA Division II qualification (real structure): 8 regional meets, the
       // top 2 teams in each region qualify automatically (16), and at-large
       // selections on season merit complete the 32-team national field. The
@@ -109,6 +114,8 @@
       // eligibility are consistent across every division and transfers carry
       // eligibility intact.
       eligibility: { seasons: 5, clockYears: 5 },
+      // Roster limit per squad: 24, the same as Division II.
+      rosterLimit: 24,
       // NCAA Division III qualification (real structure): 8 regional meets, the
       // top 2 teams in each region qualify automatically (16), with at-large
       // selections completing the 32-team field. Every regional top-10
@@ -195,6 +202,11 @@
     // Unified collegiate eligibility across all divisions (5 seasons / 5-year
     // clock); the fallback matches so any edge case stays consistent.
     return D.divisionFor(schoolOrKey).eligibility || { seasons: 5, clockYears: 5 };
+  };
+
+  // The most athletes one squad (men or women) may carry: DI 14, DII/DIII 24.
+  D.rosterLimitFor = function (schoolOrKey) {
+    return D.divisionFor(schoolOrKey).rosterLimit || 14;
   };
 
   // Resolve the division rules for a school (or a raw division key).

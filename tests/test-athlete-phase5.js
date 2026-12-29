@@ -18,7 +18,7 @@
 //   - Inbox entries; the state survives a save round-trip; the Coach
 //     screen, talk results, the coach-change pop-up and the portal work
 const { chromium } = require('playwright');
-const { wireErrors, launchOpts, pinRandom } = require('./helpers');
+const { wireErrors, launchOpts, pinRandom, settleAdvance } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -346,7 +346,7 @@ async function run() {
     X.ui.renderShell();
   });
   const wk = await page.evaluate(() => window.XCD.ui.state.game.week);
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await page.waitForTimeout(200);
   ok(await page.evaluate(() => window.XCD.ui.state.game.week) === wk, 'Advance waits for the coaching decision');
   await page.evaluate(() => { window.XCD.ui.closeModal(); window.XCD.ui.athletePopups(window.XCD.ui.state.game); });
