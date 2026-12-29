@@ -26,7 +26,9 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page);
+  // Seed 5: any world works here (a 12-seed sweep gave the same history
+  // sections, kept ledgers and race-log counts); pinned so a failure replays.
+  await newDynasty(page, { seed: 5 });
   const r = await page.evaluate(async () => {
     const X = window.XCD, SM = X.engine.SaveManager, GS = X.engine.GameState;
     const g = window.XCD.ui.state.game;

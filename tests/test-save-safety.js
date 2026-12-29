@@ -15,7 +15,7 @@
 //   - names with emoji, line breaks and U+2028 load back exactly
 //   - a failed write leaves the game marked unsaved
 const { chromium } = require('playwright');
-const { newDynasty, wireErrors, launchOpts } = require('./helpers');
+const { newDynasty, pinRandom, wireErrors, launchOpts } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch(launchOpts());
@@ -27,7 +27,9 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   const fails = [];
   const ok = (c, m) => { if (!c) fails.push(m); };
 
-  await newDynasty(page);
+  // Seed 6 (and 7 for the second tab): these checks don't depend on the
+  // world (a 12-seed sweep passed throughout); pinned so a failure replays.
+  await newDynasty(page, { seed: 6 });
   const r = await page.evaluate(async () => {
     const X = window.XCD, SM = X.engine.SaveManager, GS = X.engine.GameState;
     const g = X.ui.state.game;
@@ -208,6 +210,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   // 10) Two tabs of one dynasty, each saving after the other.
   const p2 = await ctx.newPage();
   wireErrors(p2, errors);
+  await pinRandom(p2, 7);
   await p2.goto(page.url());
   await p2.waitForFunction(() => window.XCD && window.XCD.engine && window.XCD.engine.SaveManager);
   await p2.evaluate(async (id) => {
