@@ -1,7 +1,7 @@
 // Phase 1 test: Update 2 calendar (21 weeks), full-season advance via UI,
 // rollover->dashboard, world conference filter, schedule rendering.
 const { chromium } = require('playwright');
-const { newDynasty, dismissJobOffers, wireErrors, launchOpts } = require('./helpers');
+const { newDynasty, dismissJobOffers, wireErrors, launchOpts, settleAdvance } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch(launchOpts());
@@ -27,7 +27,7 @@ const { newDynasty, dismissJobOffers, wireErrors, launchOpts } = require('./help
       g.weeklyFlow = { trainingConfirmed: true, recruitingDone: true };
       g.week1 = { progressionReviewed: true, rosterConfirmed: true, scheduleFinalized: true, staffConfirmed: true, setupConfirmed: true };
     });
-    await page.click('#btn-advance-week');
+    await page.click('#btn-advance-week'); await settleAdvance(page);
     await page.waitForTimeout(120);
     await dismissJobOffers(page);
     if (errors.length) break;

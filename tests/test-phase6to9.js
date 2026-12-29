@@ -1,7 +1,7 @@
 // Phases 6-9 test: facilities impact, 14/14 rosters + walk-ons,
 // individual nationals qualifiers, mandatory weekly flow.
 const { chromium } = require('playwright');
-const { newDynasty, wireErrors, launchOpts } = require('./helpers');
+const { newDynasty, wireErrors, launchOpts, settleAdvance } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch(launchOpts());
@@ -11,7 +11,7 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   await newDynasty(page, { seed: 120 });
 
   // --- Phase 9: weekly flow gating (UI) ------------------------------
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await page.waitForTimeout(150);
   let screen = await page.evaluate(() => window.XCD.ui.state.currentScreen);
   if (screen !== 'training') errors.push('Advance did not route to training: ' + screen);
@@ -27,14 +27,14 @@ const { newDynasty, wireErrors, launchOpts } = require('./helpers');
   await page.waitForTimeout(150);
   // The Week 1 administrative checklist (spec Part 2, Section 15) is the
   // final gate — the advance should bounce to the Dashboard until done.
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await page.waitForTimeout(150);
   week = await page.evaluate(() => window.XCD.ui.state.game.week);
   if (week !== 1) errors.push('Week advanced despite an incomplete Week 1 checklist');
   await page.evaluate(() => {
     window.XCD.ui.state.game.week1 = { progressionReviewed: true, rosterConfirmed: true, scheduleFinalized: true, staffConfirmed: true, setupConfirmed: true };
   });
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await page.waitForTimeout(300);
   week = await page.evaluate(() => window.XCD.ui.state.game.week);
   if (week !== 2) errors.push('Week did not advance after completing flow: week=' + week);

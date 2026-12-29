@@ -19,7 +19,7 @@
 //   - The Recruitment screen, school pitch, visit modal and pop-ups render
 //     through the real UI; the state survives a save round-trip
 const { chromium } = require('playwright');
-const { wireErrors, launchOpts, pinRandom } = require('./helpers');
+const { wireErrors, launchOpts, pinRandom, settleAdvance } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -289,7 +289,7 @@ async function run() {
         if (tries >= 3 || !/intercepts pointer events/.test(String(e && e.message))) throw e;
         return false;
       });
-      if (went) break;
+      if (went) { await settleAdvance(page); break; }
     }
   }
   await settleWeek();
@@ -300,6 +300,11 @@ async function run() {
   await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
     while (g.week < window.XCD.data.RECRUITING.SIGNING_WEEK) g.advanceWeek();
+    // Weeks advanced off-screen never showed their pop-ups: an NXN result
+    // earned in them (it depends on the seed's path) would otherwise open
+    // ahead of the Signing Day pop-up checked below.
+    const nxn = window.XCD.engine.AthleteRecruiting.state(g).nxn;
+    if (nxn && nxn.place) nxn.seen = true;
     // Settle any off-course decision (Phase 4) so Advance goes to signing.
     const L = window.XCD.engine.AthleteLife;
     const p = L && L.pendingView(g);
@@ -308,7 +313,7 @@ async function run() {
   });
   await dismiss();
   ok(await page.$('.ac-hold'), 'Signing Day shows the hold card');
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await dismiss();
   ok(await page.evaluate(() => window.XCD.ui.state.game.week) === 19, 'advance is held at Signing Day');
   await page.evaluate(() => window.XCD.ui.navigate('athrecruit'));
@@ -319,7 +324,7 @@ async function run() {
   ok(await page.waitForSelector('#active-modal .rx-list', { timeout: 5000 }).catch(() => null), 'committing shows the schools\' reactions');
   await page.click('#active-modal [data-modal-close]').catch(() => {});
   await page.waitForTimeout(150);
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await page.waitForTimeout(150);
   if (await page.evaluate(() => !!document.getElementById('btn-skip') && !document.getElementById('active-modal') && !window.XCD.ui.state.raceFinalShown)) { await page.click('#btn-skip'); await page.waitForTimeout(900); }
   await page.waitForFunction(() => /You signed with/.test((document.getElementById('active-modal') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});

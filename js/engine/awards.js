@@ -280,8 +280,10 @@
         // keeps only the marquee per-conference honors (RoY/FoY/CoY).
       });
 
-      // Academic All-Americans: best students among the division's top runners.
-      const scholars = divRankings(gender)
+      // Academic All-Americans: best students among the division's top
+      // runners — the individual rankings (the team polls carry no athletes).
+      const scholars = ((gameState.rankings.individuals || {})[gender] || [])
+        .filter((r) => (r.division || 'DI') === division)
         .map((r) => ({ r, a: gameState.world.athletes[r.athleteId] }))
         .filter((x) => x.a && x.a.academics >= 80)
         .slice(0, 10);

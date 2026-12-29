@@ -130,7 +130,9 @@ async function run() {
     const quiet = clone(g); L.state(quiet).fame = 5; L.state(quiet).rolls = { rumor: 0.01 };
     o.rumorUnknown = runWeeks(quiet, 6);
     const rg = clone(g); L.state(rg).fame = 60; L.state(rg).rolls = { rumor: 0.01 };
-    o.rumorStarts = runWeeks(rg, 20);
+    // Two seasons of eligible weeks: at 18% a week, one season alone misses
+    // ~8% of the time, so the outcome would hang on the shared RNG stream.
+    o.rumorStarts = runWeeks(rg, 40);
     if (o.rumorStarts) {
       const lawyer = clone(rg);
       L.resolve(lawyer, 0);

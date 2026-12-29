@@ -148,7 +148,11 @@
     const info = Sim().describeTarget(game, target);
     const total = Math.max(1, (info && info.weeks) || 1);
     let stop = false;
-    let card = null;
+    // The card covers the screen from the start (clear at first, so a sim
+    // that stops at once doesn't flash): no click lands mid-week.
+    const card = progressCard(game, target, () => { stop = true; });
+    card.update(0, total, game);
+    const show = setTimeout(() => card.reveal(), 120);
     let result;
     UI.state.simming = true;
     try {
@@ -156,13 +160,14 @@
         stopOn: o.stopOn,
         shouldStop: () => stop,
         onWeek: (done) => {
-          if (!card) card = progressCard(game, target, () => { stop = true; });
+          card.reveal();
           card.update(done, total, game);
         }
       });
     } finally {
+      clearTimeout(show);
       UI.state.simming = false;
-      if (card) card.remove();
+      card.remove();
     }
     let raced = false;
     if (o.runRace && result.reason === 'target' && Sim().playerRacesThisWeek(game)) {
@@ -170,7 +175,7 @@
       const athlete = game.isAthlete && game.isAthlete();
       const AR = window.XCD.engine.AthleteRaces;
       const myMeet = athlete && AR ? AR.meetThisWeek(game) : null;
-      game.advanceWeek();
+      await UI.advanceOneWeek(game);
       result.weeks += 1;
       const meet = athlete ? myMeet : game.lastPlayerMeetId && game.season && game.season.meets[game.lastPlayerMeetId];
       raced = !!(meet && meet.week === wk && (athlete ? UI.athleteMeetRan(game, meet) : meet.results.M));
@@ -203,6 +208,7 @@
     const t = Sim().TARGETS[target] || { label: `Week ${target}` };
     const el = document.createElement('div');
     el.id = 'sim-progress';
+    el.className = 'sim-quiet';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-live', 'polite');
     el.innerHTML = `
@@ -226,6 +232,7 @@
         bar.style.width = `${Math.min(100, Math.round(done / total * 100))}%`;
         sub.textContent = `${Utils.formatDate(g.week, g.year)} · week ${Math.min(done, total)} of ${total}`;
       },
+      reveal() { el.classList.remove('sim-quiet'); },
       remove() { el.remove(); }
     };
   }

@@ -6,11 +6,11 @@
 //   - schedule finalization locks meet selection and the Pre-Nationals
 //     answer permanently; the selection UI disappears afterward
 //   - accepting Pre-Nationals lands it directly in the finalized slate
-//   - the Division I 14-athlete limit: player cuts required when over,
+//   - the roster limits (DI 14, DII/DIII 24): player cuts required when over,
 //     cut athletes move on through the portal, CPU programs self-trim
 //   - assistants are never gated; the checklist resets every rollover
 const { chromium } = require('playwright');
-const { newDynasty, wireErrors, launchOpts } = require('./helpers');
+const { newDynasty, wireErrors, launchOpts, settleAdvance } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -27,7 +27,7 @@ async function run() {
     const g = window.XCD.ui.state.game;
     g.weeklyFlow = { trainingConfirmed: true, recruitingDone: true };
   });
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await page.waitForTimeout(150);
   const gate = await page.evaluate(() => ({
     week: window.XCD.ui.state.game.week,
@@ -106,7 +106,7 @@ async function run() {
   await page.waitForSelector('#w1-confirm');
   await page.click('#w1-confirm');
   await page.evaluate(() => { window.XCD.ui.state.game.weeklyFlow = { trainingConfirmed: true, recruitingDone: true }; });
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await page.waitForTimeout(250);
   const advanced = await page.evaluate(() => window.XCD.ui.state.game.week);
   ok(advanced === 2, 'completing the checklist must unlock Week 2: week=' + advanced);
@@ -167,16 +167,56 @@ async function run() {
     const over = Object.values(g.world.schools).filter((s) =>
       (s.division || 'DI') === 'DI' && s.id !== g.playerSchoolId &&
       (s.rosterM.length > 14 || s.rosterW.length > 14));
+    // DII/DIII squads never pass 24 — not after the trim, not through the
+    // summer window.
+    const lowerOver = Object.values(g.world.schools).filter((s) =>
+      (s.division || 'DI') !== 'DI' && s.id !== g.playerSchoolId &&
+      (s.rosterM.length > 24 || s.rosterW.length > 24));
     const fresh = g.week1;
     return {
-      week: g.week, overCount: over.length,
+      week: g.week, overCount: over.length, lowerOverCount: lowerOver.length,
       checklistReset: !fresh.setupConfirmed && !fresh.scheduleFinalized,
       scheduleUnlockedAtW1: g.week === 1 ? !g.scheduleLocked() : null
     };
   });
   ok(world.overCount === 0, 'every CPU Division I program must trim to 14 per squad: ' + world.overCount + ' over');
+  ok(world.lowerOverCount === 0, 'every CPU DII/DIII program must stay at or under 24 per squad: ' + world.lowerOverCount + ' over');
   ok(world.checklistReset, 'the Week 1 checklist must reset each season');
   console.log('world after rollover:', JSON.stringify(world));
+
+  // ---- 7) DII/DIII limit is 24: the player's Week 1 cut task applies ----
+  const lower = await page.evaluate(() => {
+    const g = window.XCD.ui.state.game;
+    const P = window.XCD.engine.Portal;
+    const D = window.XCD.data;
+    const school = g.getPlayerSchool();
+    const origDiv = school.division;
+    school.division = 'DII';
+    g.week = 1;
+    const donors = Object.values(g.world.schools).filter((s) => s.id !== g.playerSchoolId);
+    let d = 0;
+    while (school.rosterM.length < 25) {
+      const from = donors[d++];
+      if (!from.rosterM.length) continue;
+      const id = from.rosterM.pop();
+      g.world.athletes[id].schoolId = school.id;
+      school.rosterM.push(id);
+    }
+    const status = g.rosterLimitStatus();
+    const r1 = P.cutAthlete(g, school.rosterM[school.rosterM.length - 1]);
+    const r2 = P.cutAthlete(g, school.rosterM[0]); // at 24 — refused
+    const out = {
+      limits: [D.rosterLimitFor('DI'), D.rosterLimitFor('DII'), D.rosterLimitFor('DIII')],
+      limit: status.limit, over: status.over, cut: r1.ok, refusedAt24: !r2.ok,
+      after: school.rosterM.length
+    };
+    school.division = origDiv;
+    return out;
+  });
+  ok(lower.limits.join() === '14,24,24', 'division roster limits must be 14/24/24: ' + lower.limits);
+  ok(lower.limit === 24 && lower.over, 'a DII squad of 25 must be over its 24 limit: ' + JSON.stringify(lower));
+  ok(lower.cut && lower.refusedAt24 && lower.after === 24, 'DII cuts must stop at 24: ' + JSON.stringify(lower));
+  console.log('DII limit:', JSON.stringify(lower));
 
   ok(errors.length === 0, 'page errors: ' + errors.join(' | '));
 

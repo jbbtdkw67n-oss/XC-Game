@@ -68,6 +68,9 @@
   // advancing the week, so it makes a streaming write stale too (see touch).
   let lastTouch = 0;
   const pending = new Map();     // dynastyId → game with changes not yet written
+  // Games whose dynasty was deleted: no save path may write them again (an
+  // autosave on the way to the menu, a retry of a dropped write, ...).
+  const deletedGames = new WeakSet();
   const dynOf = (g) => g.dynastyId || 'legacy';
   const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
@@ -538,6 +541,13 @@
   async function writeRecord(gameState, type, opts) {
     const dynId = dynOf(gameState);
     const o = opts || {};
+    // Never save a world caught part-way through a week (advanceWeekAsync):
+    // wait for the week to finish, or — when the app is being hidden or
+    // closed and there's no time to wait — finish it now.
+    if (gameState.isAdvancing && gameState.isAdvancing()) {
+      if (o.fast) gameState.finishAdvanceNow();
+      else await gameState._weekDone;
+    }
     const at = { year: gameState.year, week: gameState.week, at: Date.now() };
     if (!CAN_GZIP) {
       const record = buildRecord(gameState, type);
@@ -554,9 +564,10 @@
     // After two dropped writes in a row this one runs in one go: nothing
     // else runs until it has read the whole game, so it can't be dropped.
     const atomic = (drops.get(dynId) || 0) >= ATOMIC_AFTER;
-    const token = { stale: false, rev: gameState._rev, atomic, touched: false, cancelled: false };
+    const token = { stale: false, rev: gameState._rev, atomic, touched: false, cancelled: false, game: gameState };
     inflight.set(dynId, token);
-    const live = () => !token.stale && gameState._rev === token.rev;
+    const live = () => !token.stale && gameState._rev === token.rev &&
+      !(gameState.isAdvancing && gameState.isAdvancing()); // a week started mid-write
     try {
       const rec = await writePieces(gameState, type, atomic ? Object.assign({}, o, { fast: true }) : o, dynId, at, live);
       drops.delete(dynId);
@@ -753,6 +764,7 @@
      * slot so exactly one record remains going forward.
      */
     async save(gameState, type, opts) {
+      if (deletedGames.has(gameState)) return null; // its dynasty was deleted
       const dynId = dynOf(gameState);
       pending.delete(dynId); // this write covers anything waiting
       const cur = inflight.get(dynId);
@@ -774,6 +786,7 @@
      */
     async autoSave(gameState, opts) {
       const o = opts || {};
+      if (deletedGames.has(gameState)) return null; // its dynasty was deleted
       pending.set(dynOf(gameState), gameState);
       // Something changed: a write under way no longer matches the game.
       const cur = inflight.get(dynOf(gameState));
@@ -919,7 +932,11 @@
      * Delete an entire dynasty: every record that belongs to it, whatever key
      * shape it was stored under, including backups.
      */
-    async deleteDynasty(dynId) {
+    // `game` (optional): the open game of that dynasty, when the player
+    // deletes the dynasty they are playing — it is never saved again (an
+    // autosave on the way to the menu would bring the dynasty back).
+    async deleteDynasty(dynId, game) {
+      if (game) deletedGames.add(game);
       // A write under way or waiting for this dynasty is dropped for good,
       // and the delete runs after it, so nothing brings the dynasty back.
       forget(dynId);
@@ -960,6 +977,10 @@
       if (!matches.length) return false;
       const name = (newName || '').trim();
       if (!name) return false;
+      // An open copy of the dynasty takes the new name too, or its next
+      // autosave would write the old one back.
+      const open = pending.get(dynId) || (inflight.get(dynId) || {}).game;
+      if (open) open.dynastyName = name;
       await withStore('readwrite', (store) => {
         matches.forEach((r) => {
           r.dynastyName = name;

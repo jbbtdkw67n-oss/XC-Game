@@ -108,4 +108,15 @@ async function settlePopups(page, { quietMs = 500, maxMs = 8000 } = {}) {
   return closed;
 }
 
-module.exports = { newDynasty, pinRandom, walkCoachWizard, skipTutorial, dismissJobOffers, wireErrors, launchOpts, settlePopups };
+// The Advance button runs the week in time slices (GameState.advanceWeekAsync)
+// so the screen never freezes: the click returns before the week is done.
+// Wait for the week to finish before reading the game or clicking on.
+async function settleAdvance(page, timeout = 60000) {
+  await page.waitForFunction(() => {
+    const UI = window.XCD && window.XCD.ui;
+    const g = UI && UI.state && UI.state.game;
+    return !(UI && UI.state && UI.state.simming) && !(g && g.isAdvancing && g.isAdvancing());
+  }, null, { timeout, polling: 50 });
+}
+
+module.exports = { newDynasty, pinRandom, walkCoachWizard, skipTutorial, dismissJobOffers, wireErrors, launchOpts, settlePopups, settleAdvance };

@@ -16,7 +16,7 @@
 //   - Decisions reach the Inbox; the state survives a save round-trip; the
 //     pop-up, My Runner decision card and the Life & NIL screen work
 const { chromium } = require('playwright');
-const { wireErrors, launchOpts, pinRandom, settlePopups } = require('./helpers');
+const { wireErrors, launchOpts, pinRandom, settlePopups, settleAdvance } = require('./helpers');
 
 async function run() {
   const browser = await chromium.launch(launchOpts());
@@ -283,7 +283,7 @@ async function run() {
     X.ui.renderShell();
   });
   ok(await page.$('.ac-life-strip'), 'My Runner shows money and fame');
-  await page.click('#btn-advance-week');
+  await page.click('#btn-advance-week'); await settleAdvance(page);
   await page.waitForSelector('#active-modal [data-dchoice]', { timeout: 4000 }).catch(() => {});
   // A notice the week brought (a semester bill, a coach's note) can open
   // first; closing it opens the next pop-up in the queue.
@@ -295,7 +295,7 @@ async function run() {
     // A race week cuts to the broadcast instead; the next Advance opens the
     // unseen decision rather than skipping past it.
     const wk = await page.evaluate(() => window.XCD.ui.state.game.week);
-    await page.click('#btn-advance-week');
+    await page.click('#btn-advance-week'); await settleAdvance(page);
     await page.waitForSelector('#active-modal [data-dchoice]', { timeout: 4000 }).catch(() => {});
     ok(await page.evaluate(() => window.XCD.ui.state.game.week) === wk, 'Advance opens an unseen decision instead of advancing');
     await page.evaluate(() => window.XCD.ui.navigate('athlete'));
