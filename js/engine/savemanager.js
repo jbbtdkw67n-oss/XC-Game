@@ -932,14 +932,11 @@
      * Delete an entire dynasty: every record that belongs to it, whatever key
      * shape it was stored under, including backups.
      */
-    // `game` (optional): the in-memory game of that dynasty, if one is open —
-    // it is never saved again. Any game waiting to autosave, or being
-    // written, is retired the same way.
+    // `game` (optional): the open game of that dynasty, when the player
+    // deletes the dynasty they are playing — it is never saved again (an
+    // autosave on the way to the menu would bring the dynasty back).
     async deleteDynasty(dynId, game) {
       if (game) deletedGames.add(game);
-      if (pending.has(dynId)) deletedGames.add(pending.get(dynId));
-      const cur = inflight.get(dynId);
-      if (cur && cur.game) deletedGames.add(cur.game);
       // A write under way or waiting for this dynasty is dropped for good,
       // and the delete runs after it, so nothing brings the dynasty back.
       forget(dynId);
