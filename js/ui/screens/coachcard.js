@@ -89,14 +89,14 @@
           ${(!retired && school && coach.role !== 'Assistant' && coach.reputation !== undefined) ? (() => {
             const st = D.seatStatus(coach.hotSeat || 0);
             const color = st.key === 'hot' ? 'var(--danger)' : st.key === 'warm' ? 'var(--warning)' : 'var(--success)';
-            // Hot Seat counter (Update 13): three consecutive Hot Seat seasons
-            // and the job is gone — surface the clock so it's never a surprise.
+            // Hot Seat counter: Hot Seat seasons add a year (a warm season
+            // pauses the clock) — surface it so a firing is never a surprise.
             const yrs = coach.hotSeatYears || 0;
             const S = window.XCD.engine.Settings;
-            const limit = coach.isPlayer && S ? S.hotSeatLimit(UI.state.game) : 3;
-            const clock = (st.key === 'hot' && yrs >= 1)
+            const limit = coach.isPlayer && S ? S.hotSeatLimit(UI.state.game) : ((S && S.CPU_HOT_SEAT_LIMIT) || 2);
+            const clock = (st.key !== 'stable' && yrs >= 1)
               ? ` <span style="color:var(--danger); font-weight:600;">— Year ${yrs} of ${limit}</span>` : '';
-            return `<div class="sub" title="${st.desc} ${limit} straight seasons on the Hot Seat ends the tenure.">Job security: <span style="color:${color}; font-weight:600;">${st.icon} ${st.label}</span>${clock}</div>`;
+            return `<div class="sub" title="${st.desc} ${limit} seasons on the Hot Seat ends the tenure (a warm season pauses the count; a stable one resets it).">Job security: <span style="color:${color}; font-weight:600;">${st.icon} ${st.label}</span>${clock}</div>`;
           })() : ''}
         </div>
         <div style="text-align:right;">

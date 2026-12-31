@@ -36,18 +36,53 @@
    *   talent    — roster talent: the top seven by overall, ranked in division
    *   poll      — the preseason poll
    *   last      — where the squad finished last season
-   *   prestige  — the brand's standing (read live, it barely moves in-season)
-   * What the squad actually has on the roster this year leads: talent and
-   * the preseason poll carry 70% of the target, last season 20%, and the
-   * brand only 10% — a blue blood with a thin roster isn't expected to win,
-   * and a loaded mid-major is. With no finish on record (a new dynasty, a
+   *   prestige  — the program's standard (programStandard: today's prestige,
+   *               anchored to what the head coach inherited if it has slid)
+   * The program's standard carries 35% of the target, roster talent and the
+   * preseason poll 25% each, last season 15% — a blue blood with a thin
+   * roster is still expected to be good, and a loaded mid-major is expected
+   * to contend without being judged like a blue blood. With no finish on record (a new dynasty, a
    * new program) last season's share goes to talent and the poll, never to
    * prestige. A breakthrough season raises next year's bar; a rebuild
    * lowers it. The AD's floor still holds — nobody expects to live in the
    * bottom 35%.
    */
   const STRUGGLE_LINE = 0.65;
-  const EXPECT_WEIGHTS = { talent: 0.35, poll: 0.35, last: 0.2, prestige: 0.1 };
+  // Program anchor (realism pass): the program's standing now carries 35%
+  // of the target, with roster talent and the poll 25% each and last season
+  // 15%. A coach can no longer lower the bar simply by letting the roster
+  // (and so the poll and last season) slide — see programStandard().
+  const EXPECT_WEIGHTS = { talent: 0.25, poll: 0.25, last: 0.15, prestige: 0.35 };
+  // Over this many seasons, the prestige a program had when its head coach
+  // was hired fades as the anchor (to a quarter of the gap, never to zero).
+  const STANDARD_FADE_YEARS = 8;
+
+  /*
+   * The prestige the athletic director measures the program against: today's
+   * prestige, or — when the program has slid since the current head coach
+   * took over — a standard still anchored to the prestige they inherited.
+   * Letting a program sink doesn't lower your own bar. The anchor fades over
+   * a long tenure (to a quarter of the gap), and a program that has grown
+   * is simply judged on what it is now. Old saves and stints without a
+   * recorded starting prestige fall back to today's prestige.
+   */
+  function programStandard(gameState, school) {
+    const now = school.prestige || 50;
+    const coach = school.coachId && gameState.world && gameState.world.coaches[school.coachId];
+    const stints = coach && coach.stints;
+    if (!stints || !stints.length) return now;
+    let atHire = null;
+    for (let i = stints.length - 1; i >= 0; i--) {
+      const st = stints[i];
+      if (st.schoolId === school.id && st.endYear == null) {
+        if (typeof st.prestigeStart === 'number') atHire = st.prestigeStart;
+        break;
+      }
+    }
+    if (atHire === null || atHire <= now) return now;
+    const fade = Utils.clamp(1 - (coach.yearsAtSchool || 0) / STANDARD_FADE_YEARS, 0.25, 1);
+    return Math.round((now + (atHire - now) * fade) * 10) / 10;
+  }
 
   // Average overall of a squad's top seven: the roster's raw talent.
   function rosterTalent(gameState, school, gender) {
@@ -134,7 +169,7 @@
 
   function finishFrom(gameState, school, exp) {
     const total = divisionSize(gameState, school.division);
-    const prestigePct = 1 - (school.prestige || 50) / 100;
+    const prestigePct = 1 - programStandard(gameState, school) / 100;
     const W8 = EXPECT_WEIGHTS;
     const per = {};
     ['M', 'W'].forEach((g) => {
@@ -1030,6 +1065,7 @@
 
   window.XCD.engine.Coaching = {
     STRUGGLE_LINE,
+    programStandard,
     setSeasonExpectations,
     seasonExpectation,
     expectedFinish,
