@@ -14,6 +14,65 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.15 — Race Inside the Week & the Freshman Ramp
+
+Two training realism fixes: the meet is now part of the training week, and
+freshmen arrive on high-school mileage instead of being treated as if they
+were already used to college volume.
+
+### The race is part of the week
+- **The meet takes Saturday.** In a week a runner races, the race replaces
+  whatever the plan has on Saturday and counts as one of the week's hard
+  sessions. Runners who aren't entered do the plan's Saturday session, so
+  Saturday is now "what the rest of the squad does".
+- **The textbook race week** is one workout early in the week, the race, and
+  the long run on Sunday. It develops as much as a balanced training week.
+  Two workouts plus the race and the long run is now a heavy week, and three
+  is an aggressive block. A Championship Simulation in a race week counts as
+  a second race effort, with the same extra fatigue and injury risk as two
+  simulations.
+- **The run-in.** Hard work in the two days before a race leaves the legs
+  heavy on race day. A session on Friday costs its full amount, one on
+  Thursday about a third. That's up to about 2% of race time for a
+  Championship Simulation the day before (roughly 30 s over 8K), 1.4% for
+  intervals or hills, 1.2% for a long run, 1% for a tempo and 0.6% for speed
+  work. Easy running and rest cost nothing, a runner on Reduced load pays
+  about half, and a resting runner pays nothing. The news tells you when it
+  cost your squad at a meet.
+- **The long run the day after a race** is the normal college weekend, so it
+  doesn't count as two hard days in a row. A long run the day *before* a race
+  still does.
+- **Tapers and the peak work as before.** A taper this week still peaks the
+  squad for next week's race. The race doesn't count as the taper's quality
+  session, so a cut week with only the race in it is still a recovery week
+  and saves your peak.
+- **Phases count the race.** In the Specific and Peak phases the race counts
+  as race-specific work, and in the Championship phase it doesn't use up the
+  week's one session.
+- **The planner** shows 🏁 Race on Saturday in race weeks, with a "Not
+  racing:" pick for everyone else. It also shows how many runners are
+  entered, previews the racers' week with the race in it, and says whether
+  Thursday and Friday are fresh or how much time they will cost.
+- **Ideal plans and CPU staffs plan around the meet.** Reset Ideal Training
+  in a race week gives intervals on Tuesday, easy days to the race, a tempo on
+  Saturday for non-racers, and the long run on Sunday. The Championship and
+  taper weeks move their tempo from Friday to Tuesday. Competent CPU staffs
+  use the same race week, and poor staffs who overtrain into big meets now
+  pay for it on race day.
+
+### Freshmen arrive on high-school mileage
+- New freshmen carry the weekly mileage they ran in high school as their
+  recent load: about 30-45 mpw for a typical boy (55-70 for the best and
+  hungriest) and about 25-38 for a typical girl (up to about 55). Ability,
+  work ethic, durability and the High-Mileage tendency raise it. JUCO
+  transfers and international recruits arrive on more.
+- Moving a freshman straight onto the varsity's miles is now a load spike,
+  with the injury risk that goes with one, for their first few weeks.
+  **Ideal Mileage** builds them up gradually, and so do competent CPU
+  staffs. Poor staffs don't, and their freshmen get hurt more.
+- Older saves keep their current runners as they are. The change applies
+  to each new freshman class.
+
 ## Version 16.14 — Phone Performance Pass 2: Long Dynasties
 
 Long dynasties no longer get slower to save as the years pile up, and the

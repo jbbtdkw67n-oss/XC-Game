@@ -1483,6 +1483,14 @@ details.filter-collapse .filter-body {
   min-height: 40px;
 }
 @media (max-width: 760px) { .day-slot .day-hint { min-height: 0; } }
+/* Race inside the week: the meet's day in the planner. */
+.day-slot.race-day { border-color: var(--accent); background: var(--accent-soft); }
+.day-slot .race-chip {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.day-slot .day-sub { font-size: 10.5px; color: var(--text-faint); margin-bottom: -3px; }
 
 /* Weekly flow steps in the topbar */
 .flow-steps { display: flex; gap: 6px; align-items: center; }
