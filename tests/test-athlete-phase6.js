@@ -166,6 +166,9 @@ async function run() {
     const c = P.commit(g, pick.schoolId);
     out.summerMove = e2.ok && c.ok && c.now && a.schoolId === pick.schoolId && a.schoolId !== from;
     out.justArrived = P.canEnter(g);
+    // Once you transfer away, the old program is off the board for good.
+    const cands = P._candidates(g, a, true, new X.core.SeededRNG(7));
+    out.noGoingBack = P._leftSchoolIds(g, a).has(from) && !cands.some((x) => x.school.id === from) && cands.length > 0;
     out.transfers = g.athleteCareer.transfers.map((t) => `${t.outcome}${t.voluntary ? '*' : ''}`);
 
     // Round-trip.
@@ -198,6 +201,7 @@ async function run() {
   ok(!eng.summerUncut.ok && /cut/.test(eng.summerUncut.reason), 'the summer window is closed to a runner who was not cut: ' + JSON.stringify(eng.summerUncut));
   ok(eng.summer.ok && eng.summer.window === 'summer' && eng.summerMove, 'a runner cut last season can enter in the summer; a commit moves you now');
   ok(!eng.justArrived.ok, 'a new transfer cannot re-enter right away');
+  ok(eng.noGoingBack, 'a program you transferred away from never offers you again');
   ok(eng.transfers.join() === 'withdrew*,transferred', 'the transfer ledger records each trip: ' + eng.transfers);
   ok(eng.roundTrip, 'points and portal state survive a save round-trip');
 

@@ -57,9 +57,21 @@
     return amt >= 500 ? amt : 0;
   }
 
+  // Programs you transferred away from: once you leave, you cannot go back.
+  function leftSchoolIds(gs, a) {
+    const ac = gs.athleteCareer || {};
+    const ids = new Set();
+    (ac.stops || []).forEach((s) => { if (s.schoolId && s.schoolId !== a.schoolId) ids.add(s.schoolId); });
+    // Older saves may only have names in the transfer history.
+    const names = new Set((ac.transfers || []).filter((t) => t.outcome === 'transferred' && t.from).map((t) => t.from));
+    if (names.size) Object.values(gs.world.schools).forEach((s) => { if (s.id !== a.schoolId && names.has(s.name)) ids.add(s.id); });
+    return ids;
+  }
+
   function candidates(gs, a, offseason, rng) {
     const st = state(gs);
     const taken = new Set((st ? st.offers : []).map((o) => o.schoolId));
+    leftSchoolIds(gs, a).forEach((id) => taken.add(id));
     // A coach who holds a grudge from your recruitment won't take your call.
     const Drama = window.XCD.engine.AthleteDrama;
     // A summer move lands on this season's roster, so the program needs a
@@ -403,6 +415,6 @@
   window.XCD.engine.AthletePortal = {
     state, open, commit, withdraw, move, processWeek, onRollover, blockingDecision, view,
     canEnter, enter, windowNow,
-    _projectedSpot: projectedSpot, _makeOffer: makeOffer, _candidates: candidates
+    _projectedSpot: projectedSpot, _makeOffer: makeOffer, _candidates: candidates, _leftSchoolIds: leftSchoolIds
   };
 })();
