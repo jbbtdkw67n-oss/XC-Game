@@ -94,7 +94,7 @@
       return `
         <h3 style="margin-top:14px;">${label}</h3>
         <div class="table-wrap"><table class="data">
-          <thead><tr><th class="col-grow">Athlete</th><th>Class</th><th class="num">Work Ethic</th><th>Overall</th><th>Attribute Gains</th></tr></thead>
+          <thead><tr><th class="col-grow">Athlete</th><th>Class</th><th class="num">Work Ethic</th><th>Overall</th><th>Attribute Gains</th><th>Why</th></tr></thead>
           <tbody>
             ${rows.map((e) => `
               <tr class="${e.id ? 'clickable' : ''}" ${e.id ? `data-ath="${e.id}"` : ''}>
@@ -103,6 +103,7 @@
                 <td class="num">${Math.round(e.workEthic)}</td>
                 <td>${deltaHtml(e)}</td>
                 <td style="font-size:12px;">${attrHtml(e)}</td>
+                <td style="font-size:12px; color:var(--text-dim);">${e.why ? Utils.escapeHtml(e.why) : ''}</td>
               </tr>`).join('')}
           </tbody>
         </table></div>`;
@@ -112,8 +113,9 @@
       <h2>📈 Offseason Progression Report — ${rep.year}</h2>
       <p style="color:var(--text-dim); font-size:13px;">
         Track season, strength gains, aerobic development, and a summer of miles.
-        Work Ethic drives who improves most; underclassmen grow faster than seniors,
-        and injuries or burnout can stall a summer entirely.
+        Work Ethic drives who improves most. A healthy, steady year sets up a good
+        summer; injuries, overtraining or a summer of coasting set a runner back,
+        and most of what a setback takes comes back once they are training well again.
       </p>
       ${section('M', "Men's Squad")}
       ${section('W', "Women's Squad")}

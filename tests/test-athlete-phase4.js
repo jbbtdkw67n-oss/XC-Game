@@ -307,6 +307,14 @@ async function run() {
   ok(await page.$('#active-modal [data-dchoice]'), 'a new decision opens as a pop-up after the week');
   if (await page.$('#active-modal [data-dchoice]')) {
     await page.click('#active-modal [data-modal-close]');
+    // Closing a queued pop-up opens the next one from the same week (here the
+    // semester bill) a moment later: clear those before reaching for Decide,
+    // or a slow machine clicks into the bill.
+    for (let i = 0; i < 6; i++) {
+      await page.waitForTimeout(150);
+      if (!(await page.$('#active-modal'))) break;
+      await page.evaluate(() => window.XCD.ui.closeModal());
+    }
     ok(await page.$('.ac-decision [data-decide]'), 'a deferred decision waits on My Runner');
     await page.click('.ac-decision [data-decide]');
     await page.click('#active-modal [data-dchoice]:not([disabled])');

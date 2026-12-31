@@ -556,7 +556,12 @@
     const openRoom = (a._devOpen ?? a.potential) - a.currentOverall;
     if (seasonJudged && seasonGrowth <= 0 && openRoom > 8 &&
         !['Freshman'].includes(a.classYear)) {
-      add(12, R.stagnant);
+      // An explained stall (Progression Realism) — a long injury, a first
+      // year at the school or under a new coach, fitness still banked from a
+      // setback — frustrates far less than standing still for no reason.
+      const explained = (a.seasonInjuryWeeks || 0) >= 4 || a.injuryDeficit ||
+        a.transferGraceYear === gameState.year || a.newCoachYear === gameState.year;
+      add(explained ? 5 : 12, R.stagnant);
     } else if (seasonGrowth >= 3) { u -= 6; anchors.push('Consistent development'); }
 
     // A season lost to the training room breeds frustration — doubly so for

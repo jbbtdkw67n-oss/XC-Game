@@ -55,34 +55,34 @@
   AC.POTENTIAL_NOTE = 'Potential is how good you COULD become, not a promise. Training, injuries, coaching, grades and life choices decide how much of it you reach.';
 
   /* ---------------- Development types ----------------
-   * Each maps to one of the engine's development curves (training.js
-   * DEV_CURVES): how much of the ceiling is open each year, and how fast
-   * the runner grows toward it.
+   * Each maps to one of the engine's training responses (training.js
+   * RESPONSE): how strongly the runner's body responds to volume and to
+   * intensity. The career that results still depends on the training.
    */
   AC.DEV_TYPES = [
     {
       key: 'normal', profile: 'normal', cost: 0, icon: '📈', label: 'Steady Climber',
-      desc: 'Improves at a steady pace every season. No early fireworks, no late surprises.',
-      detail: 'Your full ceiling is open from day one and you grow at a normal rate all five years, slowing a little in your last two.'
+      desc: 'Responds evenly to mileage and hard sessions. Steady improvement every season.',
+      detail: 'A balanced training response. Your VO₂max comes quickly in your first years; threshold, economy and stamina keep climbing all five, as long as you stay healthy and consistent.'
     },
     {
       key: 'early', profile: 'early', cost: 3, icon: '🚀', label: 'Early Riser',
-      desc: 'Improves fast in your first two seasons, then levels off.',
-      detail: 'Your growth runs about twice as fast as a freshman and well above normal as a sophomore, then slows to half speed by your senior year. You are ready to contribute early but have less left to find late.'
+      desc: 'Responds fast to hard sessions: quick early gains that level off sooner.',
+      detail: 'A strong response to intensity. You cash in your VO₂max fast, so you can contribute early, but those quick gains level off sooner and you rely on less volume-driven growth later.'
     },
     {
       key: 'late', profile: 'late', cost: 2, icon: '🌱', label: 'Late Bloomer',
-      desc: 'Develops slowly at first, then makes big jumps as a junior and senior.',
-      detail: 'Only part of your ceiling is open in your first two seasons. From your junior year it all opens and you grow more than twice as fast. Patience pays, but you may be buried on the depth chart early.'
+      desc: 'Builds with mileage and patience, then makes big jumps as an upperclassman.',
+      detail: 'A strong response to volume, and a body still maturing in your first two seasons. The more base you build, the more it pays off as a junior and senior. Patience pays, but you may be buried on the depth chart early.'
     },
     {
       key: 'phenom', profile: 'legend', cost: 14, icon: '⚡', label: 'Phenom',
-      desc: 'Develops exceptionally quickly every single year.',
-      detail: 'Your growth runs almost twice as fast as normal in all five seasons. It is the rarest development type in the sport: about 1 in 700 runners has it.'
+      desc: 'Responds exceptionally to every kind of training, every single year.',
+      detail: 'Your body responds about 40% more strongly than normal to both volume and intensity in all five seasons. It is the rarest development type in the sport: about 1 in 700 runners has it.'
     }
   ];
   AC.devType = (key) => AC.DEV_TYPES.find((d) => d.key === key) || AC.DEV_TYPES[0];
-  AC.DEV_NOTE = 'Your development type sets the SHAPE of your growth. How much you actually grow each week still depends on training, rest, coaching, health and your grades.';
+  AC.DEV_NOTE = 'Your development type sets how your body RESPONDS to training. How much you actually grow each week still depends on training, rest, coaching, health and your grades.';
 
   /* ---------------- Generational talent ---------------- */
   AC.GENERATIONAL = {

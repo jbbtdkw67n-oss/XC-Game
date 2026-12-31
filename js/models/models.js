@@ -85,6 +85,19 @@
         morale: 70,        // 0-100
         devProfile: 'normal', // hidden archetype: normal | early | late | bust
         devProgress: 0,    // fractional development accumulator
+        // Progression Realism. Every read treats a missing value as its
+        // default, so older saves load unchanged; listing them here keeps
+        // resting values out of the save (save compaction).
+        trainingAge: null,   // years of serious training (seeded on first use)
+        yearQ: 1,            // this year's quality roll (0.5-1.5)
+        yearQWhy: null,      // what moved it most (health, morale, ...)
+        adaptPending: 0,     // training still to land in the ratings (lag)
+        yrWeeks: 0, yrHealthy: 0, yrSpikes: 0, yrOver: 0, yrLowEnergy: 0, yrSetback: 0, // this year's continuity ledger
+        overreachWeeks: 0,   // straight weeks deep in fatigue
+        lowEnergyWeeks: 0,   // weeks left in an underfueled spell
+        setbackCause: null,  // what the banked deficit came from
+        respSeen: 0,         // weeks the player's staff has watched them train
+        lastCoachId: null, newCoachYear: null, // head-coach change (transition year)
         lastDelta: 0,      // overall change last week (UI)
         seasonDev: 0,      // overall gained this season (UI)
         // Healthy | Injured | Recovering. Recovering (Injury System

@@ -58,17 +58,14 @@
     return Utils.clamp(mean + bell * spread * 6, min, max);
   }
 
-  // Global development-rate dial (Update 21). Lower = slower, more realistic
-  // multi-year progression. Calibrated so a freshman's first season rises
-  // ~7 overall in ordinary conditions and ~12 in a perfect program.
+  // Global development-rate dial (Update 21). The career shape now comes from
+  // the progression core (PROG below); PROG.DRIVE_SCALE is the dial tuned
+  // against whole-world simulations.
   const DEV_RATE = 0.53;
   // Summer development dial: the offseason is where grinders make their
   // biggest jumps (a 90+ work ethic with headroom can gain +4/+5 overall).
   const OFFSEASON_DEV_RATE = 1.0;
   const OFFSEASON_MAX_POINTS = 30;
-  // Summer points per unit of the shared growth curve (gapGrowth): a 24-point
-  // gap (curve 1.0) is worth ~26 raw points before the summer modifiers.
-  const OFFSEASON_GAP_POINTS = 26.4;
 
   /* ================================================================ *
    * Plans
@@ -950,64 +947,301 @@
    * ================================================================ */
 
   /*
-   * THE DEVELOPMENT CORE (Development Rework). Every athlete in the world —
-   * the player's and the CPU's — grows by the same four rules, in season and
-   * over the summer alike:
+   * THE DEVELOPMENT CORE (Progression Realism). Every athlete in the world —
+   * the player's and the CPU's — grows by the same rules, in season and over
+   * the summer alike. What slows a runner down is years of training, not age:
    *
-   *   1. HEADROOM. Growth speed comes from the gap between today's overall
-   *      and the ceiling OPEN to the athlete right now (gapGrowth): a big gap
-   *      grows fast, a raw talent's huge gap surges, the last points crawl.
-   *      Low overall + high potential is therefore the fastest climb there is.
-   *   2. DEVELOPMENT CURVE (visible on the player card). Decides WHEN the
-   *      headroom opens and how hard it is attacked:
-   *        `open` — the share of the climb from where the athlete arrived
-   *                 (devBase) to their ceiling that is available that year.
-   *                 A Late Bloomer's top end stays locked until junior year,
-   *                 then opens all at once — a big gap, so a big jump.
-   *        `pace` — how fast the open headroom is taken that year.
-   *   3. PROGRAM. The coach's development rating and the facilities: how
-   *      fast athletes grow and how much of their potential is realized.
-   *   4. TRAINING QUALITY. How well the weekly plan is built and executed —
-   *      the coach's own lever and the biggest one in their hands.
+   *   1. TRAINING AGE. Years of serious training, built week by week from
+   *      healthy miles (65 a week for men, 55 for women, is one full week)
+   *      and seeded from high-school mileage. A low-mileage high schooler
+   *      arrives raw, with a lot of untapped response.
+   *   2. EACH RATING HAS ITS OWN PACE (attrRate). VO2max responds fast and
+   *      levels off after two or three serious years; threshold and economy
+   *      improve slowly but keep climbing; stamina follows the volume the
+   *      runner carries; speed is mostly natural. Young runners gain through
+   *      VO2max, upperclassmen through threshold, economy and stamina, so
+   *      seniors and fifth-years still improve. A rating grows at its full
+   *      pace until it is within a few points of its cap, so most runners are
+   *      still improving when they graduate; only a runner with little
+   *      training behind them and a huge gap surges (rawBoost).
+   *   3. TRAINING RESPONSE (hidden, learned by the coach over time). Runners
+   *      respond differently to the same training: some to volume, some to
+   *      intensity. The athlete's development profile now sets this response
+   *      instead of scripting the career, so a late bloomer is a volume
+   *      responder (often still maturing) who needs mileage and patience.
+   *   4. YEAR QUALITY. Each summer rolls how well the coming year goes,
+   *      shifted by last year's continuity — weeks healthy, steady mileage,
+   *      weeks spent overtrained, morale, grades — and linked to the year
+   *      before. A first year at a school or under a new coach is slower.
+   *   5. PROGRAM and TRAINING QUALITY. The coach's development rating, the
+   *      facilities, and how well the weekly plan is built and executed.
    *
-   * Everything else (work ethic, morale, fatigue, culture, altitude,
-   * academics, injuries, luck) is a smaller modifier layered on top.
+   * Setbacks (regression) are banked, not erased: injuries, overtraining,
+   * underfueling and a summer out of shape take ratings into a deficit that
+   * comes back faster than it was built once the cause is fixed (see the
+   * deficit bank below). Permanent loss is rare: repeated major injuries.
    */
-  const DEV_CURVES = {
-    //        share of headroom open, by year on campus   pace, by year on campus
-    normal: { open: [1.00, 1.00, 1.00, 1.00, 1.00], pace: [1.00, 1.00, 1.00, 0.95, 0.90] }, // steady climb
-    early:  { open: [1.00, 1.00, 1.00, 1.00, 1.00], pace: [2.05, 1.60, 0.85, 0.60, 0.50] }, // breakout now, plateaus by junior year
-    late:   { open: [0.25, 0.35, 1.00, 1.00, 1.00], pace: [0.85, 0.85, 2.30, 2.00, 1.50] }, // locked early, explodes as a junior/senior
-    bust:   { open: [0.40, 0.50, 0.58, 0.62, 0.62], pace: [0.70, 0.70, 0.65, 0.60, 0.60] }, // tops out well short of potential
-    legend: { open: [1.00, 1.00, 1.00, 1.00, 1.00], pace: [1.90, 1.85, 1.80, 1.75, 1.70] }  // the rare phenom: fast, every year
+  const PROG = {
+    TA_REF: { M: 65, W: 55 },   // miles a week that count as one full training week
+    TA_WEEK_MAX: 1.5,           // a huge week still counts as at most 1.5 weeks
+    // Calibrated by simulating whole worlds (tests/test-progression-realism.js):
+    // a typical runner gains about +3 as a freshman, +4 as a sophomore and
+    // junior, +2-3 as a senior and +2 in a fifth year — roughly 15-18 overall
+    // (75-90 seconds over 8K) across a healthy career.
+    DRIVE_SCALE: 0.5,           // calibration dial on growth, season and summer
+    SUMMER_POINTS: 14,          // summer rating points per unit of growth drive
+    ROOM_FULL: 4,               // a rating grows at full pace until it is this close to its cap
+    GATE: 2,                    // growth fades out over this many overall under the ceiling
+    ROOM_SLACK: 5,              // pace is measured against the rating cap plus this (the cap itself still holds)
+    RAW_ROOM: 30,               // room past which an untrained runner surges (rawBoost)
+    IN_SEASON: 0.4,             // share of meet-season (weeks 4-15) growth that lands as ratings
+    OFF_SEASON: 2.1,            // summer block and spring track-prep weeks build more
+    ADAPT_RELEASE: 0.35,        // weekly share of pending adaptation that lands (about 3 weeks' lag)
+    TRANSITION: { freshman: 0.58, transfer: 0.85, newCoach: 0.9, incomingSummer: 0.6 },
+    SETBACK_YEAR_CAP: 3         // most overall non-injury setbacks can take in one year
   };
+  const DEV_ATTRS = ['vo2Max', 'lactateThreshold', 'runningEconomy', 'stamina', 'speed'];
 
-  function devCurve(athlete) {
-    return DEV_CURVES[athlete.devProfile] || DEV_CURVES.normal;
+  // Training response by hidden profile. vol / int: response to volume and to
+  // intensity. vo2Tau: training years until VO2max response has mostly faded
+  // (early responders cash in big and fast and level off; late ones keep
+  // finding it). vo2Amp: how big that early VO2max response is.
+  // mature: a late maturer's body is still filling out in years one and two.
+  const RESPONSE = {
+    normal: { vol: 1.00, int: 1.00, vo2Amp: 1.25, vo2Tau: 2.6, mature: 1.00 },
+    early:  { vol: 0.95, int: 1.40, vo2Amp: 3.00, vo2Tau: 1.5, mature: 1.00 },
+    late:   { vol: 1.35, int: 0.90, vo2Amp: 0.90, vo2Tau: 4.0, mature: 0.55 },
+    bust:   { vol: 0.70, int: 0.70, vo2Amp: 1.00, vo2Tau: 2.6, mature: 1.00 },
+    legend: { vol: 1.40, int: 1.40, vo2Amp: 1.60, vo2Tau: 3.0, mature: 1.00 }
+  };
+  function responseOf(athlete) {
+    return RESPONSE[athlete.devProfile] || RESPONSE.normal;
   }
 
-  function devYearIdx(athlete) {
-    return Math.max(1, Math.min(5, athlete.yearsOnCampus || 1)) - 1;
+  // Years of serious training. Seeded the first time the engine sees the
+  // runner: about two high-school years scaled by their high-school volume,
+  // plus a year for every year already on campus.
+  function trainingAgeOf(athlete) {
+    if (athlete.trainingAge == null) {
+      const g = athlete.gender === 'W' ? 'W' : 'M';
+      const hs = highSchoolMileage(athlete, athlete.source);
+      const hsYears = 2.0 * Utils.clamp(hs / PROG.TA_REF[g], 0.35, 1.3);
+      athlete.trainingAge = Math.round((hsYears + Math.max(0, (athlete.yearsOnCampus || 1) - 1) * 0.95) * 100) / 100;
+    }
+    return athlete.trainingAge;
   }
 
-  // Pace of growth this year from the development curve (rule 2).
+  // One week of training banked into training age (healthy weeks only).
+  function addTrainingWeek(athlete, mileage) {
+    const ref = PROG.TA_REF[athlete.gender === 'W' ? 'W' : 'M'];
+    const wk = Utils.clamp(mileage / ref, 0.2, PROG.TA_WEEK_MAX) / CAL.WEEKS_PER_YEAR;
+    athlete.trainingAge = Math.round((trainingAgeOf(athlete) + wk) * 1000) / 1000;
+  }
+
+  // How much of the volume stimulus the body can use: the miles it has been
+  // carrying lately (a freshman on high-school mileage gets less from it).
+  function volumeFit(athlete) {
+    const ref = PROG.TA_REF[athlete.gender === 'W' ? 'W' : 'M'];
+    return Utils.clamp(Math.sqrt((athlete.chronicMileage || ref * 0.8) / ref), 0.7, 1.25);
+  }
+
+  // Yearly pace of each rating (share of its open room taken per unit drive).
+  function attrRate(key, ta, r, vf) {
+    switch (key) {
+      case 'vo2Max': return (0.20 + r.vo2Amp * Math.exp(-ta / r.vo2Tau)) * (r.vol + r.int) / 2;
+      case 'lactateThreshold': return 0.50 * r.vol * vf;
+      case 'stamina': return 0.55 * r.vol * vf;
+      case 'runningEconomy': return (0.40 + 0.03 * Math.min(ta, 8)) * (r.vol + r.int) / 2;
+      case 'speed': return 0.22 * r.int;
+      default: return 0.3;
+    }
+  }
+  function roomTerm(room) {
+    return room <= 0 ? 0 : Math.min(1.3, room / PROG.ROOM_FULL);
+  }
+  /*
+   * Raw talent (Progression Realism). A huge gap only speeds growth when the
+   * runner has little training behind them: a gifted kid off low high-school
+   * mileage has a lot of untapped response and surges (up to 3x on a rating
+   * with a huge gap), while an equally gifted runner who has already done the
+   * work does not. The surge fades as training age builds.
+   */
+  function rawBoost(room, ta) {
+    const untrained = Utils.clamp((3 - ta) / 2, 0, 1);
+    if (!untrained || room <= PROG.RAW_ROOM) return 1;
+    return 1 + Utils.clamp((room - PROG.RAW_ROOM) / 20, 0, 2) * untrained;
+  }
+  // A rating's healthy level: banked setback points count as already built.
+  function healthyRating(athlete, key) {
+    const d = athlete.injuryDeficit;
+    return (athlete[key] || 0) + (d && d[key] ? d[key] : 0);
+  }
+
+  /*
+   * Growth drive: the weighted sum of every rating's pace on its own room,
+   * gated so growth fades out over the last points under the open ceiling.
+   * ~0.7-0.9 for a typical freshman with real room, less once VO2max has
+   * levelled off, near zero at the ceiling.
+   */
+  function growthDrive(athlete, cap, gap) {
+    const ta = trainingAgeOf(athlete), r = responseOf(athlete), vf = volumeFit(athlete);
+    let s = 0;
+    for (let i = 0; i < DEV_ATTRS.length; i++) {
+      const k = DEV_ATTRS[i];
+      const room = cap + PROG.ROOM_SLACK - healthyRating(athlete, k);
+      s += OVR_WEIGHTS[k] * attrRate(k, ta, r, vf) * roomTerm(room) * rawBoost(room, ta);
+    }
+    s /= 0.92;
+    const gate = Utils.clamp((gap + 1) / PROG.GATE, 0, 1);
+    return s * gate * PROG.DRIVE_SCALE;
+  }
+
+  // Where each point of growth lands: the plan's emphasis times that
+  // rating's own pace and room (so VO2max takes most of a raw runner's
+  // gains and threshold/economy most of a veteran's).
+  function attrLandingWeights(athlete, weights, cap) {
+    const ta = trainingAgeOf(athlete), r = responseOf(athlete), vf = volumeFit(athlete);
+    const out = {};
+    Object.keys(weights).forEach((k) => {
+      const pace = DEV_ATTRS.includes(k)
+        ? attrRate(k, ta, r, vf) * Math.max(0.05, roomTerm(cap + PROG.ROOM_SLACK - healthyRating(athlete, k))) *
+          rawBoost(cap + PROG.ROOM_SLACK - healthyRating(athlete, k), ta)
+        : 0.5;
+      out[k] = (weights[k] || 0) * pace;
+    });
+    return out;
+  }
+
+  // A late maturer's body is still filling out in its first two years.
+  function maturityMult(athlete) {
+    return (athlete.yearsOnCampus || 1) <= 2 ? responseOf(athlete).mature : 1;
+  }
+
+  // The first year somewhere new develops more slowly: a freshman's jump
+  // to college mileage, distance and life; a transfer's new program; a new
+  // head coach's system.
+  function transitionMult(gameState, athlete) {
+    if ((athlete.yearsOnCampus || 1) <= 1) return PROG.TRANSITION.freshman;
+    if (gameState && athlete.transferGraceYear === gameState.year) return PROG.TRANSITION.transfer;
+    if (gameState && athlete.newCoachYear === gameState.year) return PROG.TRANSITION.newCoach;
+    return 1;
+  }
+
+  // Everything about this athlete's year (not their week): maturity, year
+  // quality and the transition. Feeds the season and the summer alike.
+  function yearMult(gameState, athlete) {
+    return maturityMult(athlete) * (athlete.yearQ ?? 1) * transitionMult(gameState, athlete);
+  }
+
+  // Kept for callers of the old development-curve API: the share of the
+  // year's growth pace the profile sets (now maturity only).
   function devProfileMult(athlete) {
-    return devCurve(athlete).pace[devYearIdx(athlete)];
+    return maturityMult(athlete);
   }
 
-  // Where the athlete's development curve starts: their overall the first
-  // time the engine sees them (a signee on arrival; an existing upperclassman
-  // from an older save on load). Never moves after that.
+  // Where the athlete's development started: their overall the first time
+  // the engine sees them. Never moves after that.
   function devBaseOf(athlete) {
     if (athlete.devBase == null) athlete.devBase = athlete.currentOverall;
     return athlete.devBase;
   }
 
-  // The ceiling OPEN to the athlete this year: their effective ceiling, less
-  // whatever their development curve still holds back (rule 2).
+  // The ceiling open to the athlete this year. Nothing is scripted shut any
+  // more: the whole effective ceiling is open, and how fast it is reached is
+  // up to training age, response, the program and the year.
   function openCeiling(athlete, ceil) {
-    const base = Math.min(devBaseOf(athlete), ceil);
-    return base + (ceil - base) * devCurve(athlete).open[devYearIdx(athlete)];
+    return ceil;
+  }
+
+  /*
+   * Year quality (Progression Realism). Rolled every summer for the coming
+   * year, from how the year just finished went: weeks healthy (the biggest
+   * factor), steady mileage (no sudden jumps), weeks spent overtrained,
+   * morale and grades, plus luck — and linked to last year's roll, so good
+   * and bad years run in loose streaks. Returns the cause that moved it most.
+   */
+  const YEAR_Q = { MIN: 0.4, MAX: 1.6, NOISE: 0.3, LINK: 0.25 };
+  function rollYearQuality(athlete, rng) {
+    const wk = athlete.yrWeeks || 0;
+    const healthShare = wk >= 4 ? (athlete.yrHealthy || 0) / wk : 0.92;
+    const parts = [
+      ['health', (healthShare - 0.88) * 0.8],
+      ['spikes', -Math.min(0.15, Math.max(0, (athlete.yrSpikes || 0) - 1) * 0.04)], // one jump a year is free
+      ['overtrained', -Math.min(0.2, (athlete.yrOver || 0) * 0.025)],
+      ['morale', ((athlete.morale ?? 70) - 65) / 350],
+      ['grades', (athlete.academics ?? 70) < 45 ? -0.06 : 0]
+    ];
+    const prev = athlete.yearQ ?? 1;
+    const noise = rng.gaussian(0, YEAR_Q.NOISE);
+    let shift = YEAR_Q.LINK * (prev - 1) + noise;
+    parts.forEach((p) => { shift += p[1]; });
+    athlete.yearQ = Math.round(Utils.clamp(1 + shift, YEAR_Q.MIN, YEAR_Q.MAX) * 1000) / 1000;
+    let why = null;
+    const big = parts.slice().sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
+    if (Math.abs(big[1]) >= 0.05 && Math.sign(big[1]) === Math.sign(athlete.yearQ - 1)) why = big[0];
+    else if (Math.abs(noise) >= 0.15) why = noise > 0 ? 'clicking' : 'flat';
+    athlete.yearQWhy = why;
+    return athlete.yearQ;
+  }
+
+  /*
+   * The deficit bank (regression). Every temporary loss — an injury layoff,
+   * overtraining, underfueling, a summer out of shape — moves rating points
+   * into athlete.injuryDeficit, tagged with its cause. They come back much
+   * faster than they were first built (weeklyComeback), but only once the
+   * cause is fixed: an underfueled or overtrained runner rebuilds nothing.
+   * Non-injury setbacks take at most SETBACK_YEAR_CAP overall in a year.
+   */
+  function bankSetback(athlete, points, cause, keys) {
+    const d = athlete.injuryDeficit || (athlete.injuryDeficit = {});
+    const ks = keys || ['vo2Max', 'stamina', 'lactateThreshold', 'runningEconomy'];
+    let taken = 0;
+    for (let i = 0; i < points; i++) {
+      if (cause !== 'injury') {
+        if ((athlete.yrSetback || 0) >= PROG.SETBACK_YEAR_CAP) break;
+      }
+      if (injuryDeficitOverall(athlete) >= MAX_INJURY_DEFICIT) break;
+      const k = ks[i % ks.length];
+      if ((athlete[k] || 0) <= 15) continue;
+      athlete[k] -= 1;
+      d[k] = (d[k] || 0) + 1;
+      taken++;
+      if (cause !== 'injury') athlete.yrSetback = Math.round(((athlete.yrSetback || 0) + (OVR_WEIGHTS[k] || 0)) * 100) / 100;
+    }
+    if (!Object.keys(d).length) athlete.injuryDeficit = null;
+    if (taken) athlete.setbackCause = cause;
+    return taken;
+  }
+
+  // Is the cause of a banked setback still there? (No comeback until fixed.)
+  function setbackBlocked(athlete) {
+    return (athlete.lowEnergyWeeks || 0) > 0 || (athlete.overreachWeeks || 0) >= OVERREACH.WEEKS;
+  }
+
+  /*
+   * Overtraining (sustained overreaching): weeks on end deep in fatigue stop
+   * building the runner and start taking them apart, a rating point at a
+   * time, until the load comes down.
+   */
+  const OVERREACH = { FATIGUE: 80, CLEAR: 62, WEEKS: 3 };
+
+  /*
+   * Underfueling (low energy availability / RED-S): high volume on a body
+   * that isn't eating enough for it. Risk builds with miles near or past the
+   * durable limit and fatigue that won't clear; it is more common in women
+   * distance runners, and a strong sports-nutrition setup (part of the
+   * training center) cuts it. While underfueled a runner barely develops,
+   * slowly loses fitness, and is far more prone to bone injuries. Cutting the
+   * volume ends it sooner.
+   */
+  const LOW_ENERGY = { BASE: 0.012, WEEKS: [4, 8], DEV: 0.35, INJURY: 1.6, WOMEN: 2.2 };
+  function lowEnergyRisk(athlete, school, mileage) {
+    const safe = safeMileage(athlete);
+    let load = Utils.clamp((mileage - safe * 0.85) / 20, 0, 1.5);
+    if (athlete.fatigue > 70) load += 0.5;
+    if (load <= 0) return 0;
+    const fac = Utils.clamp(1.3 - ((school.facilities && school.facilities.trainingCenter) ?? 50) / 170, 0.6, 1.2);
+    return LOW_ENERGY.BASE * load * fac * (athlete.gender === 'W' ? LOW_ENERGY.WOMEN : 1);
   }
 
   /*
@@ -1020,22 +1254,36 @@
     if (!school) return null;
     const coach = gameState.getCoach ? gameState.getCoach(school.coachId) : null;
     const ceil = effectiveCeiling(athlete, devEnvQuality(athlete, coach, school));
-    const open = openCeiling(athlete, ceil);
     const ovr = athlete.currentOverall;
-    const curve = devCurve(athlete);
-    const yi = devYearIdx(athlete);
-    // The most the curve will ever open from here, and the year it gets there.
-    const maxShare = Math.max(...curve.open.slice(yi));
-    const unlockIdx = curve.open.findIndex((s, i) => i >= yi && s === maxShare);
-    const base = Math.min(devBaseOf(athlete), ceil);
-    const reachable = base + (ceil - base) * maxShare;
     return {
-      ceiling: Math.round(reachable),                    // the most this program + curve will realize
-      roomNow: Math.max(0, Math.round(open - ovr)),      // open headroom this year
-      locked: Math.max(0, Math.round(reachable - Math.max(open, ovr))), // held back for now
-      unlockYear: unlockIdx > yi ? unlockIdx + 1 : null, // year on campus it fully opens
-      foundation: ovr < FOUNDATION_OVR                    // the below-75 boost applies
+      ceiling: Math.round(ceil),                         // the most this program will realize
+      roomNow: Math.max(0, Math.round(ceil - ovr)),      // headroom left
+      locked: 0,                                         // nothing is scripted shut any more
+      unlockYear: null,
+      foundation: ovr < FOUNDATION_OVR,                  // the below-75 boost applies
+      trainingAge: Math.round(trainingAgeOf(athlete) * 10) / 10
     };
+  }
+
+  /*
+   * Training response as the coach comes to know it (player card). Hidden
+   * until the runner has trained under the player's program for a while —
+   * the coach learns how each athlete responds by watching them train.
+   */
+  const RESPONSE_REVEAL_WEEKS = 8;
+  function responseRead(gameState, athlete) {
+    const own = athlete.isPlayerAthlete ||
+      (gameState && athlete.schoolId === gameState.playerSchoolId && (athlete.respSeen || 0) >= RESPONSE_REVEAL_WEEKS);
+    if (!own) {
+      const mine = gameState && athlete.schoolId === gameState.playerSchoolId;
+      return {
+        known: false, icon: '❔', label: 'Unknown',
+        desc: mine
+          ? `You will learn how this runner responds to training after about ${RESPONSE_REVEAL_WEEKS} weeks with your program (${athlete.respSeen || 0} so far).`
+          : 'How a runner responds to training is only learned by coaching them.'
+      };
+    }
+    return Object.assign({ known: true }, D.growthCurve(athlete.devProfile));
   }
 
   /*
@@ -1118,21 +1366,6 @@
   }
 
   /*
-   * Growth speed from the gap to the effective ceiling (Update 25, Stage 4).
-   * Ordinary gaps (up to ~30) grow exactly as before. Beyond that, a raw
-   * talent — a low overall with a huge ceiling — surges: the bigger the gap,
-   * the faster the climb (up to ~1.75× the old cap), so a 23-overall with
-   * 99 potential can jump ~25-35 overall in a season in a good program. The
-   * surge fades on its own as the gap closes, and growth slows to a crawl in
-   * the final few points below the ceiling. Finding these athletes is a real
-   * recruiting edge — and keeping them (the portal) is the risk.
-   */
-  function gapGrowth(gap) {
-    if (gap <= 30) return Utils.clamp(gap / 24, 0.02, 1.25);
-    return Math.min(2.2, 1.25 + (gap - 30) / 26);
-  }
-
-  /*
    * Foundation boost (Development Rework, rule 1). The basics come quickly:
    * below 75 overall every athlete grows faster — up to +40% at 50 overall and
    * under, tapering to nothing at 75. Because growth is still driven by
@@ -1145,7 +1378,7 @@
     return 1 + 0.40 * Utils.clamp((FOUNDATION_OVR - overall) / 25, 0, 1);
   }
 
-  function devPoints(athlete, coach, school, planMeta, rng) {
+  function devPoints(athlete, coach, school, planMeta, rng, gameState) {
     const coachSkill = coach ? (coach.training ?? coach.development ?? 55) : 50;
     // Environment quality sets the athlete's EFFECTIVE ceiling — how much of
     // their potential the program actually unlocks (diversified attainment).
@@ -1159,8 +1392,11 @@
     // opened this year. Development slows to a crawl near it. Banked injury
     // losses come back separately, so the gap is measured from the runner's
     // healthy level (no double-speed rebuild past the ceiling).
-    const gap = open - (athlete.currentOverall + injuryDeficitOverall(athlete));
-    const gapFactor = gapGrowth(gap) * foundationBoost(athlete.currentOverall + injuryDeficitOverall(athlete));
+    const healthyOvr = athlete.currentOverall + injuryDeficitOverall(athlete);
+    const gap = open - healthyOvr;
+    // Growth drive (Progression Realism): every rating's own pace — set by
+    // training age and the runner's training response — on its own room.
+    const gapFactor = growthDrive(athlete, devRatingCap(open), gap) * foundationBoost(healthyOvr);
     // Perfect-storm finishing kick: only a near-max potential unlocked by a
     // near-perfect program (effective ceiling ~98-99) gets a boost on the final,
     // otherwise glacial climb — enough that a genuine 99 overall is reachable
@@ -1182,7 +1418,6 @@
     const makeupFactor = 0.85 + (athlete.workEthic || 60) / 475;
     const moraleFactor = 0.75 + athlete.morale / 280;
     const fatiguePenalty = athlete.fatigue > 75 ? 0.50 : athlete.fatigue > 55 ? 0.85 : 1.0;
-    const ageFactor = athlete.age <= 19 ? 1.15 : athlete.age <= 21 ? 1.0 : 0.8;
     const academicStress = athlete.academics < 45 ? 0.85 : 1.0;
     const noise = 0.75 + rng.next() * 0.5;
 
@@ -1199,13 +1434,11 @@
       else altitudeFactor = alt === 'High' ? 1.07 : 1.035;         // then the engine grows
     }
 
-    // DEV_RATE (Update 21): a single realism dial on how fast overall climbs.
-    // Tuned so a freshman's FIRST season rises ~7 in ordinary conditions and
-    // ~12 in a perfect program (higher for elite recruits) — a real multi-year
-    // development arc rather than a single-season leap to the ceiling.
+    // DEV_RATE (Update 21) and PROG.DRIVE_SCALE together set how fast overall
+    // climbs; the year (maturity, year quality, transition) shapes the career.
     return DEV_RATE * 3.4 * planMeta.devMult * gapFactor * eliteFinish * coachFactor * facFactor * makeupFactor *
-      moraleFactor * fatiguePenalty * ageFactor * academicStress * altitudeFactor *
-      devProfileMult(athlete) * careerInjuryDevMult(athlete) * noise;
+      moraleFactor * fatiguePenalty * academicStress * altitudeFactor *
+      yearMult(gameState, athlete) * careerInjuryDevMult(athlete) * noise;
   }
 
   // The highest any developed rating may climb: the open ceiling plus a small
@@ -1229,6 +1462,10 @@
     // a near-perfect program — making it extraordinarily rare.
     const ceil = athlete._devCeiling ?? athlete.potential;
     const cap = devRatingCap(athlete._devOpen ?? ceil);
+    // Each rating's own pace and room decide where the points land
+    // (Progression Realism): VO2max first for a raw runner, threshold and
+    // economy for a veteran, never a rating that is already full.
+    attrWeights = attrLandingWeights(athlete, attrWeights, cap);
     while (athlete.devProgress >= 1) {
       athlete.devProgress -= 1;
       // Prefer an uncapped rating so no development point is wasted — this lets
@@ -1236,8 +1473,8 @@
       // still fill in over a career once the faster ratings top out.
       const open = keys.filter((k) => athlete[k] < cap);
       const key = open.length
-        ? rng.weightedChoice(open, (k) => attrWeights[k])
-        : rng.weightedChoice(keys, (k) => attrWeights[k]);
+        ? rng.weightedChoice(open, (k) => attrWeights[k] || 0.0001)
+        : rng.weightedChoice(keys, (k) => attrWeights[k] || 0.0001);
       if (athlete[key] < cap) athlete[key] += 1;
       // Final polish toward 99: once an elite athlete at an elite program has
       // driven their developed ratings to the top, the innate Injury Resistance
@@ -1339,6 +1576,7 @@
       if (!take) continue;
       athlete[k] -= take;
       d[k] = (d[k] || 0) + take;
+      athlete.setbackCause = 'injury';
     }
   }
 
@@ -1356,7 +1594,7 @@
       left--;
     }
     Object.keys(d).forEach((k) => { if (d[k] <= 0) delete d[k]; });
-    if (!Object.keys(d).length) athlete.injuryDeficit = null;
+    if (!Object.keys(d).length) { athlete.injuryDeficit = null; athlete.setbackCause = null; }
   }
 
   function weeklyComeback(athlete, planMeta, rng) {
@@ -1967,6 +2205,9 @@
    * ================================================================ */
   function processAthlete(gameState, athlete, coach, school, planMeta, mMeta, rng, isPlayerSchool, culture, philo) {
     philo = philo || philosophyEffect(coach);
+    // The year's continuity ledger (Progression Realism): feeds next
+    // summer's year-quality roll. Reset every summer.
+    athlete.yrWeeks = (athlete.yrWeeks || 0) + 1;
     // Injured athletes rehab instead of training — and the layoff has real
     // costs (Injury System Expansion). Fitness bleeds far faster than a
     // healthy runner's (durability and the recovery center slow the slide),
@@ -1983,6 +2224,7 @@
       athlete.sharpness = Utils.clamp((athlete.sharpness ?? 55) - 4, 0, 100);
       athlete.peakBonus = 0; // a peak doesn't survive a layoff
       athlete.absorbBank = (athlete.absorbBank || 0) * 0.85; // unabsorbed work fades in a layoff
+      if (athlete.adaptPending) athlete.adaptPending = Math.round(athlete.adaptPending * 0.85 * 1000) / 1000;
       athlete.confidence = Utils.clamp((athlete.confidence ?? 60) - 1.3, 10, 99);
       const weeksOut = (athlete.injury.totalWeeks || 2) - athlete.injury.weeksRemaining;
       athlete.morale = Utils.clamp(athlete.morale - (weeksOut >= 3 ? 2 : 1), 0, 100);
@@ -2019,6 +2261,14 @@
     const spike = loadSpike(mMeta.mileage, athlete.chronicMileage, planMeta.intensity || 0, athlete.chronicIntensity);
     athlete.loadSpike = spike.mult;
     const chronicBefore = athlete.chronicMileage || mMeta.mileage;
+    // Progression Realism: a healthy week of miles adds to training age; a
+    // sudden jump in MILEAGE counts against next year's continuity (the
+    // calendar's own intensity changes — the first meet, spring track work —
+    // don't); the coach learns the runner's response by watching them train.
+    athlete.yrHealthy = (athlete.yrHealthy || 0) + 1;
+    addTrainingWeek(athlete, mMeta.mileage);
+    if (spike.miRatio > SPIKE_MILES) athlete.yrSpikes = (athlete.yrSpikes || 0) + 1;
+    if (isPlayerSchool && (athlete.respSeen || 0) < 99) athlete.respSeen = (athlete.respSeen || 0) + 1;
 
     // Fatigue & fitness: the squad's plan plus this runner's own miles.
     const alt = (school.weather && school.weather.altitude) || 'Low';
@@ -2113,14 +2363,55 @@
       }
       // Burnout / temporary regression when the overreach is sustained.
       if (overBy > 16 && rng.bool(Utils.clamp((overBy - 16) * 0.03, 0.03, 0.3))) {
-        const k = rng.choice(['vo2Max', 'stamina', 'lactateThreshold', 'runningEconomy']);
-        if (athlete[k] > 20) athlete[k] -= 1; // ground down; must be rebuilt
+        // Ground down: banked as a setback, rebuilt once the volume is sane.
+        bankSetback(athlete, 1, 'overtraining', [rng.choice(['vo2Max', 'stamina', 'lactateThreshold', 'runningEconomy'])]);
         if (isPlayerSchool && rng.bool(0.5)) {
           gameState.logNews(`${athlete.fullName} is showing signs of burnout under a punishing mileage load — form is slipping.`);
         }
       }
     } else if (athlete.overuseLoad) {
       athlete.overuseLoad = Math.max(0, athlete.overuseLoad - 3); // recovers when volume is sane
+    }
+
+    // Overtraining (Progression Realism): weeks on end deep in fatigue stop
+    // building a runner and start taking them apart — a rating point a week,
+    // banked, until the fatigue clears. Each such week also counts against
+    // next year's continuity.
+    if (athlete.fatigue >= OVERREACH.FATIGUE) {
+      athlete.overreachWeeks = (athlete.overreachWeeks || 0) + 1;
+      athlete.yrOver = (athlete.yrOver || 0) + 1;
+      if (athlete.overreachWeeks >= OVERREACH.WEEKS) {
+        const took = bankSetback(athlete, 1, 'overtraining', [rng.choice(['vo2Max', 'stamina', 'lactateThreshold'])]);
+        if (took && isPlayerSchool && athlete.overreachWeeks === OVERREACH.WEEKS) {
+          gameState.logNews(`⚠️ ${athlete.fullName} is overtrained: ${athlete.overreachWeeks} straight weeks deep in fatigue, and fitness is slipping. A lighter load lets it come back.`);
+        }
+      }
+    } else if (athlete.fatigue < OVERREACH.CLEAR) {
+      athlete.overreachWeeks = 0;
+    } else if (athlete.overreachWeeks) {
+      athlete.overreachWeeks = Math.max(0, athlete.overreachWeeks - 1);
+    }
+
+    // Underfueling (Progression Realism): high volume on a body that isn't
+    // fuelled for it. A spell lasts weeks; cutting the miles ends it sooner.
+    if ((athlete.lowEnergyWeeks || 0) > 0) {
+      const eased = mMeta.mileage <= safeMileage(athlete) * 0.8;
+      athlete.lowEnergyWeeks = Math.max(0, athlete.lowEnergyWeeks - (eased ? 2 : 1));
+      athlete.fatigue = Utils.clamp(athlete.fatigue + 3, 0, 100);
+      athlete.confidence = Utils.clamp((athlete.confidence ?? 60) - 0.5, 10, 99);
+      bankSetback(athlete, 1, 'underfueling', [rng.choice(['vo2Max', 'stamina'])]);
+      if (!athlete.lowEnergyWeeks && isPlayerSchool) {
+        gameState.logNews(`${athlete.fullName} is eating and recovering properly again — the lost fitness will come back with normal training.`);
+      }
+    } else {
+      const risk = lowEnergyRisk(athlete, school, mMeta.mileage);
+      if (risk > 0 && rng.bool(risk)) {
+        athlete.lowEnergyWeeks = rng.int(LOW_ENERGY.WEEKS[0], LOW_ENERGY.WEEKS[1]);
+        athlete.yrLowEnergy = (athlete.yrLowEnergy || 0) + 1;
+        if (isPlayerSchool) {
+          gameState.logNews(`⚠️ ${athlete.fullName} is underfueled for this training load — fatigue isn't clearing, fitness is fading and the risk of a bone injury is up. Cutting their mileage speeds the recovery.`);
+        }
+      }
     }
 
     // Hills adaptation: builds with hill work, slowly fades without it.
@@ -2143,7 +2434,7 @@
     const execWk = Utils.clamp((planMeta.devMult ?? 1) * (planMeta.phaseFit ? 1.05 : 1) * (philo.devMult ?? 1), 0.3, 1.6);
     athlete.devExecAvg = (athlete.devExecAvg == null) ? execWk : (athlete.devExecAvg * 0.9 + execWk * 0.1);
 
-    let dev = devPoints(athlete, coach, school, planMeta, rng) * mMeta.devMult;
+    let dev = devPoints(athlete, coach, school, planMeta, rng, gameState) * mMeta.devMult;
     // Difficulty: CPU athlete development (the player's own roster is never scaled).
     if (!isPlayerSchool) dev *= cpuDevMult(gameState);
     if (culture) {
@@ -2160,6 +2451,11 @@
     // Returning from injury (Injury System Expansion): the body is rebuilding,
     // not adapting — training quality stays reduced until full strength.
     if (athlete.health === 'Recovering') dev *= 0.65;
+    // An underfueled body can't build on the work.
+    if ((athlete.lowEnergyWeeks || 0) > 0) dev *= LOW_ENERGY.DEV;
+    // Overtrained: nothing is being built until the fatigue clears.
+    if ((athlete.overreachWeeks || 0) >= OVERREACH.WEEKS) dev *= 0.3;
+
 
     // The assistant's development craft (Section 12): an elite assistant
     // measurably accelerates the whole room; a poor one drags on it.
@@ -2201,6 +2497,13 @@
     athlete.absorbBank = Math.round(athlete.absorbBank * 1000) / 1000;
     athlete.lastAbsorbed = Math.round(release * 100) / 100;
     athlete.lastBanked = Math.round(banked * 100) / 100;
+    // When ability is built (Progression Realism): in the meet season most
+    // of a week's training shows up as fitness and sharpness (race form),
+    // and less as new ability; the summer block and spring track prep are
+    // where the base — and the ratings — are built. Applied to what lands,
+    // so the absorption bank and its yardstick stay in plain training units.
+    const wkNow = gameState.week;
+    if (dev > 0) dev *= (wkNow >= CAL.REGULAR_SEASON_START && wkNow <= CAL.NATIONAL_WEEK) ? PROG.IN_SEASON : PROG.OFF_SEASON;
     if (recoveryWeek) {
       athlete.morale = Utils.clamp(athlete.morale + 2, 0, 100);     // mental recovery
       if (athlete.health !== 'Injured') {
@@ -2235,6 +2538,19 @@
       } else if (athlete.fatigue > 80) {
         athlete.morale = Utils.clamp(athlete.morale - 1, 0, 100);
       }
+    }
+    // Adaptation lags the training (Progression Realism): a week's work
+    // lands in the ratings over the next few weeks, not the same week.
+    // Setbacks and the absorption bank above act on the raw week; only the
+    // positive build waits.
+    if (dev > 0) {
+      const pending = (athlete.adaptPending || 0) + dev;
+      dev = pending * PROG.ADAPT_RELEASE;
+      athlete.adaptPending = Math.round((pending - dev) * 1000) / 1000;
+    } else if (athlete.adaptPending) {
+      const land = athlete.adaptPending * PROG.ADAPT_RELEASE;
+      dev += land;
+      athlete.adaptPending = Math.round((athlete.adaptPending - land) * 1000) / 1000;
     }
     athlete.devProgress = (athlete.devProgress || 0) + dev;
     if (athlete.devProgress >= 1) {
@@ -2277,8 +2593,9 @@
       athlete.injuryResistance += 1;
     }
 
-    // The comeback (Update 25): banked injury losses return fast.
-    weeklyComeback(athlete, planMeta, rng);
+    // The comeback (Update 25): banked losses return fast — once the cause
+    // (underfueling, overtraining) is fixed.
+    if (!setbackBlocked(athlete)) weeklyComeback(athlete, planMeta, rng);
 
     athlete.recalculateOverall();
     athlete.lastDelta = athlete.currentOverall - before;
@@ -2290,7 +2607,8 @@
 
     // Injury roll (philosophy adjusts overtraining risk — Norwegian/
     // strength-endurance staffs manage load better).
-    const injury = rollInjury(athlete, school, planMeta, mMeta, rng, philo.injuryMult, settingMult(gameState, 'injuryRate'), spike.mult);
+    const injury = rollInjury(athlete, school, planMeta, mMeta, rng, philo.injuryMult,
+      settingMult(gameState, 'injuryRate') * ((athlete.lowEnergyWeeks || 0) > 0 ? LOW_ENERGY.INJURY : 1), spike.mult);
     if (injury) {
       athlete.injury = injury;
       athlete.health = 'Injured';
@@ -2574,15 +2892,43 @@
     return 1 + Utils.clamp((athlete.seasonBase || 0) / VOLUME.SUMMER_FULL, 0, 1) * VOLUME.SUMMER_MAX;
   }
 
+  /*
+   * Why a summer went the way it did, in a few words (Offseason Report).
+   * A decline always names its cause; a gain names what drove it.
+   */
+  const YEAR_WHY = {
+    health: ['A healthy, unbroken year of training', 'Too many weeks lost to injury'],
+    spikes: [null, 'Mileage jumped around too much last year'],
+    overtrained: [null, 'Too many weeks overtrained last year'],
+    morale: ['Happy and motivated', 'Unhappy, and it shows in training'],
+    grades: [null, 'Struggling in the classroom'],
+    clicking: ['Everything is clicking', null],
+    flat: [null, 'A flat year — nothing clicking']
+  };
+  function summerWhy(a, delta, setback, injuryWeeks, incoming) {
+    const deficit = Math.round(injuryDeficitOverall(a));
+    const back = deficit > 0 ? ` (about ${deficit} to win back)` : '';
+    if (setback === 'summer') return `Reported out of shape${back}`;
+    if (setback === 'burnout') return `Burned out from last season${back}`;
+    if (incoming) return 'First summer on campus — still on high-school training';
+    const yq = a.yearQWhy && YEAR_WHY[a.yearQWhy];
+    if (delta < 0 || (delta === 0 && (a.yearQ ?? 1) < 0.9)) {
+      if (injuryWeeks >= 4) return `${injuryWeeks} weeks injured last season`;
+      if (yq && yq[1]) return yq[1];
+      if ((a._devOpen ?? 99) - a.currentOverall <= 2) return 'At their ceiling here';
+      return delta < 0 ? 'Lost a little fitness over the break' : null;
+    }
+    if (delta >= 4 && yq && yq[0]) return yq[0];
+    if (delta >= 4 && (a.workEthic || 0) >= 80) return 'Big summer of miles';
+    return null;
+  }
+
   function offseasonDevelopment(gameState, rng) {
     const improvers = [];
     // Offseason Progression Report (spec Part 2, Section 11): every returning
     // athlete's summer development is captured — overall and each attribute,
     // before → after — and shown to the player before Week 1.
     const report = [];
-    // Seniors generally improve less than underclassmen: the physical
-    // maturity curve flattens as the frame finishes filling out.
-    const CLASS_FACTOR = { Freshman: 1.15, Sophomore: 1.08, Junior: 0.95, Senior: 0.80, Graduate: 0.70 };
     const REPORT_ATTRS = ['vo2Max', 'runningEconomy', 'stamina', 'lactateThreshold', 'speed', 'consistency', 'raceIQ'];
     Object.values(gameState.world.schools).forEach((school) => {
       const coach = gameState.getCoach(school.coachId);
@@ -2596,23 +2942,37 @@
           const snapshot = isPlayerSchool
             ? REPORT_ATTRS.reduce((s, k) => { s[k] = a[k]; return s; }, {})
             : null;
-          // Whatever an injury took and the season didn't give back returns
-          // over the summer (Update 25).
+          // The new year begins (Progression Realism): a new head coach is a
+          // new system; the year just finished rolls the coming year's
+          // quality; the continuity ledger starts over.
+          if (a.lastCoachId && a.lastCoachId !== school.coachId) a.newCoachYear = gameState.year;
+          a.lastCoachId = school.coachId;
+          const incoming = (a.yearsOnCampus || 1) <= 1;
+          const lastInjuryWeeks = a.seasonInjuryWeeks || 0;
+          rollYearQuality(a, rng);
+          a.yrWeeks = 0; a.yrHealthy = 0; a.yrSpikes = 0; a.yrOver = 0; a.yrLowEnergy = 0; a.yrSetback = 0;
+          // A summer of rest ends an overtrained or underfueled spell.
+          a.overreachWeeks = 0;
+          a.lowEnergyWeeks = 0;
+
+          // Whatever an injury (or any setback) took and the season didn't
+          // give back returns over the summer (Update 25).
           if (a.injuryDeficit) restoreDeficit(a, injuryDeficitPoints(a));
           // The summer absorbs what the season banked: half lands, the rest is gone.
           if (a.absorbBank) { a.devProgress = (a.devProgress || 0) + a.absorbBank * 0.5; a.absorbBank = 0; }
+          // Adaptation still in the pipeline lands over the summer.
+          if (a.adaptPending) { a.devProgress = (a.devProgress || 0) + a.adaptPending; a.adaptPending = 0; }
 
           // Attribute points, not overall: ~5.5 points across the five
-          // physical ratings move the overall by 1, so a +4/+5 summer is a
-          // ~22-28 point haul — only possible for a grinder with real headroom.
-          // The SAME core as the season (Development Rework): headroom to the
-          // ceiling the program and the development curve have opened this
-          // year, through the same growth curve — a raw talent's huge gap
-          // keeps paying out, the last few points crawl.
+          // physical ratings move the overall by 1. The SAME core as the
+          // season (Progression Realism): every rating's own pace — training
+          // age and training response — on its own room under the ceiling,
+          // with the miles the runner has been carrying (volume fit).
           const ceil = effectiveCeiling(a, devEnvQuality(a, coach, school));
           const open = openCeiling(a, ceil);
           const gap = open - a.currentOverall;
-          let pts = gapGrowth(gap) * foundationBoost(a.currentOverall) * OFFSEASON_GAP_POINTS * OFFSEASON_DEV_RATE;
+          const cap = devRatingCap(open);
+          let pts = growthDrive(a, cap, gap) * foundationBoost(a.currentOverall) * PROG.SUMMER_POINTS * OFFSEASON_DEV_RATE;
           if (gap <= 0) pts = 0;                            // nothing open this summer
           // Work Ethic is the LARGEST factor (Section 11): summer is
           // unsupervised, so the grinders separate themselves. The curve is
@@ -2621,13 +2981,16 @@
           pts *= 0.10 + Math.pow(we, 2.5) * 2;
           if (a.workEthic >= 88) pts *= 1.15;               // elite grinders (90+) make the biggest summer leaps (Update 5, Part 7)
           pts *= 0.70 + coachSkill / 180;                   // the program's summer plan
-          pts *= devProfileMult(a);                         // late bloomers pop here
+          // The year (maturity, year quality, a new coach or school). An
+          // incoming freshman's summer is still a high-school summer.
+          pts *= incoming
+            ? maturityMult(a) * (a.yearQ ?? 1) * PROG.TRANSITION.incomingSummer
+            : yearMult(gameState, a);
           pts *= philo.devMult;                             // the coach's philosophy
           pts *= 0.85 + a.consistency / 400;
-          pts *= CLASS_FACTOR[a.classYear] ?? 1;            // maturity curve
           if (a.morale < 45) pts *= 0.75;                   // shaken confidence
           else if (a.morale > 78) pts *= 1.1;
-          if ((a.seasonInjuryWeeks || 0) >= 4) pts *= Math.max(0.35, 1 - a.seasonInjuryWeeks * 0.07);
+          if (lastInjuryWeeks >= 4) pts *= Math.max(0.35, 1 - lastInjuryWeeks * 0.07);
           pts *= careerInjuryDevMult(a);                    // repeated major injuries shrink the upside
           pts *= summerBaseMult(a);                         // a big, healthy season base pays off again
           if (a.fatigue > 70) pts *= 0.65;                  // burnout eats the summer
@@ -2636,35 +2999,39 @@
           // Athlete Career: the runner's spring running share shapes the summer.
           if (id === gameState.playerAthleteId && window.XCD.engine.AthleteWeek) pts *= window.XCD.engine.AthleteWeek.summerMult(gameState, a);
           // One summer can't remake a runner: ~30 points is a +5/+6 ceiling,
-          // so stacked late-bloomer multipliers never produce a +15 jump —
           // except a raw talent with a huge gap, whose summer cap stretches
           // (up to ~45 points, about +8) while the gap lasts.
           pts = Math.min(pts, OFFSEASON_MAX_POINTS + Math.min(15, Math.max(0, gap - 25) * 0.5));
 
-          // Regression: age, injuries, apathy, and burnout take ratings back.
-          let loss = 0;
-          if (a.age >= 22 && rng.bool(0.30)) loss += rng.int(1, 2);
-          if (a.workEthic < 42 && rng.bool(0.35)) loss += rng.int(1, 2);
-          if ((a.seasonInjuryWeeks || 0) >= 7 && rng.bool(0.4)) loss += rng.int(1, 3);
-          if (a.fatigue > 82 && rng.bool(0.3)) loss += 1;
+          // Summer setbacks (Progression Realism). Nothing is lost to age any
+          // more; what costs a runner over the summer is not running. A
+          // runner who coasted (low work ethic, or a low mood) reports out of
+          // shape: the summer's gains mostly evaporate and a point or two of
+          // fitness is banked, to come back over the first weeks of the
+          // season. A burned-out runner loses some of the summer too.
+          let setback = null;
+          if (!incoming) {
+            const coast = (a.workEthic < 45 ? 0.35 : a.workEthic < 55 ? 0.12 : a.workEthic < 70 ? 0.04 : 0.01) + (a.morale < 40 ? 0.2 : 0);
+            if (rng.bool(coast)) {
+              pts *= 0.25;
+              if (bankSetback(a, rng.int(4, 10), 'summer')) setback = 'summer';
+            } else if (a.fatigue > 82 && rng.bool(0.3)) {
+              if (bankSetback(a, 3, 'burnout')) setback = 'burnout';
+            }
+          }
 
-          const attrs = ['vo2Max', 'runningEconomy', 'stamina', 'lactateThreshold', 'speed'];
-          // The philosophy biases WHICH attributes summer gains land on; natural
-          // aptitude and the slow-threshold rule (Update 21) bias them further.
-          const bias = biasWeightsForAthlete(
-            attrs.reduce((o, k) => { o[k] = (philo.attrMult && philo.attrMult[k]) || 1; return o; }, {}), a);
+          // The philosophy biases WHICH attributes summer gains land on;
+          // natural aptitude and the slow-threshold rule (Update 21) bias them
+          // further, and each rating's own pace and room decide the rest.
+          const bias = attrLandingWeights(a, biasWeightsForAthlete(
+            DEV_ATTRS.reduce((o, k) => { o[k] = (philo.attrMult && philo.attrMult[k]) || 1; return o; }, {}), a), cap);
           const attrWeight = (k) => bias[k] || 0.0001;
           const gain = Math.round(pts);
-          const cap = devRatingCap(open);
           for (let i = 0; i < gain; i++) {
-            const roomy = attrs.filter((k) => a[k] < cap);
+            const roomy = DEV_ATTRS.filter((k) => a[k] < cap);
             if (!roomy.length) break;
             const k = rng.weightedChoice(roomy, attrWeight);
             a[k] += 1;
-          }
-          for (let i = 0; i < loss; i++) {
-            const k = rng.choice(attrs);
-            if (a[k] > 15) a[k] -= 1;
           }
 
           // Summer maturity beyond the stopwatch (Section 11): a season of
@@ -2684,8 +3051,10 @@
           const before = a.currentOverall;
           a.recalculateOverall();
           const delta = a.currentOverall - before;
+          const why = summerWhy(a, delta, setback, lastInjuryWeeks, incoming);
           if (snapshot) {
             report.push({
+              why,
               id: a.id, name: a.fullName, gender: key === 'rosterM' ? 'M' : 'W',
               classYear: a.classYear, workEthic: a.workEthic,
               incoming: (a.yearsOnCampus || 1) <= 1, // signee who just enrolled
@@ -2713,7 +3082,7 @@
           a.peakFresh = false;
 
           if (school.id === gameState.playerSchoolId && delta !== 0) {
-            improvers.push({ a, delta });
+            improvers.push({ a, delta, why });
           }
         });
       });
@@ -2726,7 +3095,7 @@
       gameState.logNews(`Offseason report: ${up.map((x) => `${x.a.fullName} +${x.delta}`).join(', ')} led the summer improvement.`);
     }
     down.forEach((x) => {
-      gameState.logNews(`Offseason concern: ${x.a.fullName} regressed over the summer (${x.delta} overall).`);
+      gameState.logNews(`Offseason concern: ${x.a.fullName} regressed over the summer (${x.delta} overall)${x.why ? ` — ${x.why.toLowerCase()}` : ''}.`);
     });
 
     // Publish the full progression report (Section 11): sorted biggest gain
@@ -2819,14 +3188,27 @@
     devProfileMult,
     growthOutlook,
     foundationBoost,
-    DEV_CURVES,
+    PROG,
+    RESPONSE,
+    trainingAgeOf,
+    attrRate,
+    growthDrive,
+    rawBoost,
+    responseRead,
+    rollYearQuality,
+    YEAR_Q,
+    bankSetback,
+    transitionMult,
+    yearMult,
+    lowEnergyRisk,
+    LOW_ENERGY,
+    OVERREACH,
     careerInjuryDevMult,
     majorInjuryCount,
     recordCareerInjury,
     MAJOR_INJURY_WEEKS,
     loadSpike,
     rampLimit,
-    gapGrowth,
     formScore,
     sharpCeiling,
     squadForm,

@@ -14,6 +14,81 @@ On an iPhone: serve the folder over HTTPS, open it in Safari, and **Add to
 Home Screen** — it installs as a full-screen, offline-capable app. See
 [`docs/APP-STORE.md`](docs/APP-STORE.md) for the full path to the App Store.
 
+## Version 16.16 — Realistic Progression
+
+How much athletes improve, and when, now follows how real distance runners
+develop. Before, almost all of a runner's improvement came as a freshman,
+seniors barely moved, and almost nobody had a bad year. Measured over four
+simulated seasons of the whole world (1 overall ≈ 5 s over 8K):
+
+| Year on campus | Before | Now |
+|---|---|---|
+| Freshman | +7.4 | +3.3 |
+| Sophomore | +4.4 | +4.3 |
+| Junior | +3.0 | +4.0 |
+| Senior | +1.1 | +2.6 |
+| Fifth year | — | +1.7 |
+
+Four years add up to a little less than before (about +14 instead of +16),
+and a fifth year makes up the difference. About one season in eight is now flat or worse (one in three for
+fifth-years, who are closing in on their ceiling), instead of almost none.
+
+### What drives improvement
+- **Training age, not age.** Every runner has a Training Age: years of
+  serious training, built from healthy miles and seeded from their
+  high-school mileage. Nothing is lost to age any more (the old age and class
+  penalties are gone).
+- **Each rating has its own pace.** VO₂max comes quickly and levels off after
+  two or three serious years; threshold and economy improve slowly but keep
+  climbing; stamina follows the miles a runner carries; speed is mostly
+  natural. Young runners gain through VO₂max, upperclassmen through
+  threshold, economy and stamina, so seniors keep improving.
+- **The freshman year is a transition year** (new mileage, new distance, new
+  life), and so is a transfer's first year or a first year under a new coach.
+- **Raw talent comes from untrained capacity.** A gifted runner off low
+  high-school mileage surges (about +9-12 in their first year); the same
+  talent with years of training behind them doesn't.
+- **Training response (hidden).** Runners respond differently to the same
+  training: Volume Responders (often late bloomers, still maturing early),
+  Intensity Responders (quick early gains that level off), Balanced, Slow and
+  the rare Exceptional Responder. Careers come out of that response meeting
+  the training they get, rather than a scripted curve. You learn each of your
+  runners' response after about 8 weeks of coaching them; other programs'
+  runners show Unknown.
+- **Year quality.** Each summer rolls how well the coming year goes, shifted by
+  last year's continuity: weeks healthy (the biggest factor), sudden mileage
+  jumps, weeks spent overtrained, morale and grades, plus luck, and loosely
+  linked to the year before.
+
+### When it shows up
+- **Less in the meet season, more in the summer and spring.** Most of a meet
+  season's training now shows up as race form (fitness, sharpness, the
+  taper) rather than new ratings, and training lands in the ratings over the
+  next few weeks instead of the same week. The meet season now produces about
+  a fifth of a year's rating gains (it was about a third).
+
+### Regression: setbacks you can see, prevent and recover from
+- **Setbacks are banked, not erased.** Injuries, overtraining, underfueling,
+  a summer of coasting and burnout move ratings into a deficit that comes
+  back much faster than it was built, but only once the cause is fixed.
+  Non-injury setbacks take at most about 3 overall in a year. Permanent loss
+  stays rare (repeated major injuries).
+- **Overtraining:** three straight weeks deep in fatigue stop the building and
+  start costing a point a week until the load comes down.
+- **Underfueling (low energy availability):** high mileage near a runner's
+  limit and fatigue that won't clear can tip a runner into a spell of weeks
+  where they barely develop, slowly lose fitness and are far more prone to
+  bone injuries. It is more common in women, a strong training center
+  (including nutrition) cuts the risk, and cutting their mileage ends it
+  sooner.
+- **Coasting over the summer:** a runner with low work ethic or low morale can
+  report out of shape; it comes back over the first weeks of the season.
+- **The Offseason Report says why.** Every decline names its cause, and big
+  gains name what drove them.
+- **The transfer portal** reacts less to an explained stall (an injury, a
+  first year somewhere new, a setback still being won back) than to a runner
+  standing still for no reason.
+
 ## Version 16.15 — Race Inside the Week & the Freshman Ramp
 
 Two training realism fixes: the meet is now part of the training week, and

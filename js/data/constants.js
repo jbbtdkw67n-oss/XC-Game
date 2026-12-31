@@ -847,18 +847,18 @@
   };
 
   /*
-   * Development curve (visible profile stat — Development Rework). An
-   * athlete's devProfile shapes WHEN their career growth arrives and how much
-   * of their potential they ever reach; this maps it to the player-facing
-   * label. Every curve is shown honestly, so reading them — and building a
-   * roster and a training plan around them — is a skill the coach can learn.
+   * Training response (Progression Realism). An athlete's devProfile is how
+   * their body responds to training — to volume, to intensity, or slowly to
+   * both — not a scripted career curve. It is hidden at first: a coach learns
+   * it by training the runner (Training.responseRead). How a career actually
+   * unfolds comes from that response meeting the training they are given.
    */
   D.GROWTH_CURVES = {
-    early:  { label: 'Early Riser',  icon: '🚀', desc: 'Huge gains as a freshman and sophomore, then levels off — usually near their peak by junior year.' },
-    late:   { label: 'Late Bloomer', icon: '🌙', desc: 'Held back early: their top end stays locked until junior year, then opens all at once for dramatic junior/senior jumps.' },
-    normal: { label: 'Steady',       icon: '📈', desc: 'Consistent improvement every year, reaching their ceiling around junior year.' },
-    bust:   { label: 'Limited',      icon: '🪨', desc: 'Develops slowly and tops out well short of their potential, however well they are coached.' },
-    legend: { label: 'Phenom',       icon: '🌟', desc: 'A rare talent who develops fast every single year of their career.' }
+    early:  { label: 'Intensity Responder', icon: '🚀', desc: 'Responds fast to hard sessions and makes quick early gains, but the quick gains level off sooner. Often an early riser.' },
+    late:   { label: 'Volume Responder',    icon: '🌙', desc: 'Builds with mileage and patience, and is often still maturing as a freshman and sophomore. Give them the base and they tend to bloom late.' },
+    normal: { label: 'Balanced Responder',  icon: '📈', desc: 'Responds about equally to volume and intensity. Steady improvement with good, consistent training.' },
+    bust:   { label: 'Slow Responder',      icon: '🪨', desc: 'Gets less out of the same training than most. Improves slowly, and may never reach their potential in five years.' },
+    legend: { label: 'Exceptional Responder', icon: '🌟', desc: 'A rare body that responds strongly to everything: fast gains every year.' }
   };
   D.growthCurve = function (devProfile) {
     return D.GROWTH_CURVES[devProfile] || D.GROWTH_CURVES.normal;

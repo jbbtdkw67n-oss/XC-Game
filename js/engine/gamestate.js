@@ -68,7 +68,8 @@
     const ROUND = {
       confidence: 2, consistency: 2, mentalToughness: 2, hillAdaptation: 2, raceIQProgress: 3,
       coachRelationship: 2, teamRelationship: 2,
-      devProgress: 4, devExecAvg: 4, _devCeiling: 3
+      devProgress: 4, devExecAvg: 4, _devCeiling: 3,
+      trainingAge: 2, yearQ: 3, adaptPending: 3, yrSetback: 2
     };
     const roundTo = (x, d) => { const f = Math.pow(10, d); return Math.round(x * f) / f; };
     const HAS = Object.prototype.hasOwnProperty;
