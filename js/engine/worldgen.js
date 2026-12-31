@@ -218,8 +218,8 @@
       sharpness: rng.int(45, 65),
       chronicMileage: gender === 'M' ? rng.int(55, 80) : rng.int(45, 70),
       morale: rng.int(55, 85),
-      // Phenom: a very rare ordinary runner develops fast every year.
-      devProfile: rng.bool(D.PHENOM_RATE) ? 'legend' : rng.weightedChoice(D.DEV_PROFILES, (p) => p.weight).type,
+      // Phenom: only a 99-potential runner, one in five of them.
+      devProfile: D.rollDevProfile(rng, potential),
 
       // Eligibility (Update 20 — redshirts removed): every athlete gets five
       // straight years; a Freshman has all five, a Senior two, and so on.
@@ -393,9 +393,12 @@
     athlete.devProfile = rng.weightedChoice(
       [{ t: 'normal', w: 50 }, { t: 'bust', w: 35 }, { t: 'late', w: 15 }], (p) => p.w).t;
 
-    // The legend roll: about 1 in 500 walk-ons secretly has a superstar ceiling.
+    // The legend roll: about 1 in 500 walk-ons secretly has a superstar
+    // ceiling — a 99, and the Phenom curve that comes with it.
     if (rng.bool(1 / 500)) {
-      athlete.potential = rng.int(88, 99);
+      rng.int(88, 99); // (the old ceiling draw, kept so seeded worlds don't shift)
+      athlete.potential = 99;
+      athlete.peakOverall = 99;
       athlete.devProfile = 'legend';
       athlete.workEthic = rng.int(85, 99);
     }

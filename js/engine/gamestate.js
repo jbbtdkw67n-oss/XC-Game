@@ -1314,6 +1314,15 @@
       };
       Object.values(athletes).forEach(toGenerational);
       Object.values(recruits).forEach(toGenerational);
+      // Phenom is a 99-potential curve only: an older save's Phenom with a
+      // lower ceiling (counting any ceiling lost to injury as still theirs)
+      // develops on the Steady curve instead. Your own runner keeps theirs.
+      const notPhenom = (e) => {
+        if (!e || e.devProfile !== 'legend' || e.generational || e.id === gs.playerAthleteId) return;
+        if ((e.potential || 0) + (e.potentialLostToInjury || 0) < (D.PHENOM_POTENTIAL || 99)) e.devProfile = 'normal';
+      };
+      Object.values(athletes).forEach(notPhenom);
+      Object.values(recruits).forEach(notPhenom);
 
       // Altitude as a real location trait (Realism Update): re-stamp each
       // school's altitude to its true, deterministic designation so older saves
