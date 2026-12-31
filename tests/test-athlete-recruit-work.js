@@ -153,7 +153,8 @@ async function run() {
     for (let i = 0; i < 200; i++) {
       const h = reset();
       const S = AR.state(h);
-      const offs = AR.liveOffers(h);
+      // A scholarship program (DI/DII) on both ends: DIII can't match money.
+      const offs = AR.liveOffers(h).filter((sid) => h.getSchool(sid).division !== 'DIII');
       const mine = offs[offs.length - 1], rival = offs[0];
       S.schools[mine].offer.scholarship = { type: 'scholarship', pct: 30, label: '30% scholarship' };
       S.schools[rival].offer.scholarship = { type: 'scholarship', pct: 80, label: '80% scholarship' };
@@ -171,7 +172,8 @@ async function run() {
     for (let i = 0; i < 60; i++) {
       const h = reset();
       const S = AR.state(h);
-      const offs = AR.liveOffers(h);
+      // A scholarship program (DI/DII) on both ends: DIII can't match money.
+      const offs = AR.liveOffers(h).filter((sid) => h.getSchool(sid).division !== 'DIII');
       const mine = offs[offs.length - 1], rival = offs[0];
       S.schools[mine].offer.scholarship = { type: 'scholarship', pct: 30, label: '30% scholarship' };
       S.schools[rival].offer.scholarship = { type: 'scholarship', pct: 80, label: '80% scholarship' };

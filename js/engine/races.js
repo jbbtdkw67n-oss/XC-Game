@@ -862,6 +862,66 @@
    * Returns { finishers, teamScores, splits, events } (splits/events when
    * detailed) — the race center replays the splits as a live broadcast.
    */
+  /*
+   * Elite CPU coaches read the meet (Race plans by meet). Every other coach
+   * runs their race philosophy every week; a program with an elite staff —
+   * a big national name or a top race-strategy (Peaking) rating — picks the
+   * plan that gives this squad its best shot at THIS meet, and never races
+   * Conservative at a championship, Pre-Nationals or an elite invitational
+   * (a slow start there leaves the team stuck in traffic). The player's own
+   * coach never changes plans on its own: the player chooses.
+   */
+  const BIG_MEET_TIERS = { prenats: 1, elite: 1 };
+  function isEliteCpuCoach(gameState, school, coach) {
+    if (!school || !coach || coach.isPlayer) return false;
+    const athleteMode = gameState.isAthlete && gameState.isAthlete();
+    if (!athleteMode && school.id === gameState.playerSchoolId) return false;
+    return (coach.reputation || 0) >= 60 || (coach.peaking || 0) >= 80 || (coach.overallRating || 0) >= 75;
+  }
+
+  function squadsByTeam(entries) {
+    const out = {};
+    entries.forEach((e) => { if (!e.individual) (out[e.schoolId] = out[e.schoolId] || []).push(e.athlete); });
+    Object.keys(out).forEach((sid) => out[sid].sort((a, b) => (b.currentOverall || 0) - (a.currentOverall || 0)));
+    return out;
+  }
+
+  function chooseRacePlan(gameState, meet, sid, squads, distanceM, ownKey) {
+    const big = meet.type === 'conference' || meet.type === 'regional' || meet.type === 'national' ||
+      !!meet.championship || !!BIG_MEET_TIERS[meet.tier];
+    const safe = (k) => (big && k === 'conservative' ? 'even' : k);
+    const squad = (squads[sid] || []);
+    if (squad.length < 5) return safe(ownKey);
+    const avg = (arr, f) => arr.reduce((t, a) => t + (f(a) || 0), 0) / Math.max(1, arr.length);
+    const five = squad.slice(0, 5), seven = squad.slice(0, 7);
+    const strength = (list) => avg(list.slice(0, 5), (a) => a.currentOverall);
+    const mine = strength(squad);
+    // Where this squad stands in today's field (teams with a full five).
+    const rivals = Object.keys(squads).filter((id) => id !== sid && squads[id].length >= 5).map((id) => strength(squads[id]));
+    const ahead = rivals.filter((v) => v > mine + 0.5).length;
+    const best = Math.max(mine, ...rivals);
+    const contender = ahead <= 1 && mine >= best - 2;
+    const tired = avg(seven, (a) => a.fatigue) >= 45;
+    const stamina = avg(five, (a) => a.stamina);
+    const kick = avg(five, (a) => ((a.speed || 0) + (a.runningEconomy || 0)) / 2);
+    const spread = (five[0].currentOverall || 0) - (five[4].currentOverall || 0);
+    const long = distanceM >= 9500;
+
+    // A fresh contender goes to the front — unless a 10K would outlast a
+    // squad without the Stamina for it; then a kick (or an even pace) wins.
+    if (contender && !tired) {
+      if (long && stamina < 65) return kick >= 66 ? 'sit-and-kick' : 'even';
+      return 'aggressive';
+    }
+    // A tired squad (or a long day for a low-Stamina one) saves energy.
+    if (tired || (long && stamina < 60)) return big ? 'even' : 'conservative';
+    // One star and a loose pack behind: run the five together.
+    if (spread >= 12) return 'pack';
+    // A squad of kickers sits and waits.
+    if (kick >= 68) return 'sit-and-kick';
+    return safe(ownKey);
+  }
+
   function simulateRace(gameState, meet, gender, rng, detailed) {
     const distanceM = meet.distances[gender];
     const hillSegs = new Set([3, 7]); // where the course's hills live
@@ -901,11 +961,19 @@
     const Morale = hs ? null : window.XCD.engine.Morale;
     const teamForm = {};
     const teamTactic = {}; // per-school race philosophy (Update 4, Part 3)
+    const teamPlan = {}; // per-meet plans elite CPU coaches picked (key by school)
+    const squads = hs ? null : squadsByTeam(entries);
     (meet.schoolIds || []).forEach((sid) => {
       teamForm[sid] = Morale ? Morale.teamForm(gameState, sid, isChampMeet, rng) : 0;
       const s = hs ? null : gameState.getSchool(sid);
       const c = s && gameState.getCoach(s.coachId);
-      teamTactic[sid] = D.racePhilosophy(c ? c.racePhilosophy : (hs ? HS.teamTactic(gameState, sid) : 'even')).tactic;
+      let key = c ? c.racePhilosophy : (hs ? HS.teamTactic(gameState, sid) : 'even');
+      if (!hs && isEliteCpuCoach(gameState, s, c)) {
+        const pick = chooseRacePlan(gameState, meet, sid, squads, distanceM, key);
+        if (pick !== key) teamPlan[sid] = pick;
+        key = pick;
+      }
+      teamTactic[sid] = D.racePhilosophy(key).tactic;
     });
     const defaultTactic = D.racePhilosophy('even').tactic;
     const tacticFor = (sid) => teamTactic[sid] || defaultTactic;
@@ -1225,6 +1293,7 @@
       dnfs,
       teamScores
     };
+    if (Object.keys(teamPlan).length) result.teamPlans = teamPlan;
     if (detailed) {
       result.splits = {};
       runners.forEach((r) => { result.splits[r.athlete.id] = r.cum; });
@@ -1242,7 +1311,8 @@
         const mc = ms && gameState.getCoach(ms.coachId);
         result.myPlan = {
           key: own ? L.raceStrategy : 'team',
-          coach: mc ? mc.racePhilosophy : hs && HS.teamTactic ? HS.teamTactic(gameState, me.schoolId) : 'even',
+          coach: teamPlan[me.schoolId] || (mc ? mc.racePhilosophy : hs && HS.teamTactic ? HS.teamTactic(gameState, me.schoolId) : 'even'),
+          coachDefault: mc ? mc.racePhilosophy : hs && HS.teamTactic ? HS.teamTactic(gameState, me.schoolId) : 'even',
           early: 1 + runners.filter((r) => r !== me && r.cum.length === SEGMENTS && r.cum[seg] < at).length,
           place: fin ? fin.place : null,
           faded: !!me.faded
@@ -2281,6 +2351,9 @@
     const week = gameState.week;
 
     if (week === NATIONAL_WEEK) buildNationalsFieldIfNeeded(gameState);
+    // No one-team meets: a lone program gets company (or a new meet) first.
+    const MC = window.XCD.engine.MeetCalendar;
+    if (MC && MC.fillLonelyMeets && season.calendarVersion) MC.fillLonelyMeets(gameState, season, [week]);
 
     const meetIds = season.byWeek[week];
     if (!meetIds || !meetIds.length) return;
@@ -2431,6 +2504,8 @@
     processWeekSteps,
     postWeekHousekeeping,
     simulateRace,
+    chooseRacePlan,
+    isEliteCpuCoach,
     scoreRace,
     packStats,
     tightestPack,

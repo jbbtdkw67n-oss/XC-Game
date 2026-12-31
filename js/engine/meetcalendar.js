@@ -254,7 +254,9 @@
     return school.travelRating;
   }
 
-  const DIV_SCALE = { DI: 1.0, DII: 0.85, DIII: 0.75 };
+  // DII programs get a bigger travel allowance than their size suggests: their
+  // regions are spread out, and a fair slate of meets often means a flight.
+  const DIV_SCALE = { DI: 1.0, DII: 1.15, DIII: 0.75 };
   const TIER_SCALE = { 1: 1.15, 2: 1.0, 3: 0.9, 4: 0.82 };
 
   /*
@@ -601,6 +603,83 @@
     WEEKS.forEach((w) => { delete season.playerMeetByWeek[w]; });
     const mine = plans[pid];
     if (mine) Object.values(mine.weeks).forEach((m) => { season.playerMeetByWeek[m.week] = m.id; });
+    fillLonelyMeets(gameState, season);
+  }
+
+  /*
+   * No one-team meets. A regular-season meet down to a single program (the
+   * player left it, or nobody else signed up for the player's home meet)
+   * pulls in the nearest program that's free that weekend and can get in —
+   * one that can afford the trip first; otherwise the athletic department
+   * covers the bus (the budget rises to match). If nobody can come, a CPU
+   * team that's alone moves to another meet that weekend instead and the
+   * empty meet comes off the calendar. The player is never moved and never
+   * added. Runs at the season build, after every Week 1 schedule change,
+   * and right before each week's meets are raced.
+   *   weeks: the weeks to check (default: every regular-season week).
+   */
+  function fillLonelyMeets(gameState, season, weeks) {
+    season = season || gameState.season;
+    if (!season || !season.calendarVersion) return 0;
+    const pid = gameState.playerSchoolId;
+    // Athlete Career: the runner's own team keeps the schedule it has.
+    const focus = gameState.isAthlete && gameState.isAthlete() && gameState.focusSchoolId ? gameState.focusSchoolId() : null;
+    const list = (weeks || WEEKS).filter((w) => WEEKS.includes(w));
+    let fixed = 0;
+    list.forEach((w) => {
+      const ids = season.byWeek[w] || [];
+      const weekMeets = ids.map((id) => season.meets[id]).filter((m) => m && m.type === 'invite' && !(m.results && (m.results.M || m.results.W)));
+      const lonely = weekMeets.filter((m) => (m.schoolIds || []).length === 1);
+      if (!lonely.length) return;
+      const busy = new Set();
+      weekMeets.forEach((m) => (m.schoolIds || []).forEach((id) => busy.add(id)));
+      ids.forEach((id) => { const m = season.meets[id]; if (m && m.type !== 'invite') (m.schoolIds || []).forEach((s) => busy.add(s)); });
+      const sched = indexSeason(season, true);
+      const spentOf = (s) => Object.values(sched[s.id] || {}).reduce((sum, mid) => {
+        const o = season.meets[mid];
+        return o ? sum + meetCost(gameState, s, o).total : sum;
+      }, 0);
+      const budgetOf = (s) => ((s.travelBudget && s.travelBudget.year === gameState.year) ? s.travelBudget.total : (s.budget || {}).travel || 0);
+      const schools = Object.values(gameState.world.schools);
+      lonely.forEach((m) => {
+        if ((m.schoolIds || []).length !== 1) return;
+        const alone = m.schoolIds[0];
+        const cands = schools.filter((s) => s.id !== pid && s.id !== alone && !busy.has(s.id) && access(gameState, s, m).ok)
+          .map((s) => { const c = meetCost(gameState, s, m); return { s, cost: c.total, bus: c.mode !== 'flight' }; });
+        const fits = cands.filter((c) => spentOf(c.s) + c.cost <= budgetOf(c.s));
+        const byCost = (a, b) => a.cost - b.cost;
+        // The department only pays for a bus ride, never a flight.
+        const pick = fits.sort(byCost)[0] || cands.filter((c) => c.bus).sort(byCost)[0];
+        if (pick) {
+          m.schoolIds.push(pick.s.id);
+          busy.add(pick.s.id);
+          const spent = spentOf(pick.s) + pick.cost;
+          if (spent > budgetOf(pick.s)) {
+            const total = Math.ceil(spent / 100) * 100;
+            pick.s.budget.travel = total;
+            if (pick.s.travelBudget) { pick.s.travelBudget.total = total; pick.s.travelBudget.floor = total; }
+          }
+          (sched[pick.s.id] = sched[pick.s.id] || {})[w] = m.id;
+          fixed++;
+          return;
+        }
+        // Nobody can come: a CPU team that's alone races elsewhere that weekend.
+        if (alone === pid || alone === focus) return;
+        const school = gameState.getSchool(alone);
+        if (!school) return;
+        const alt = weekMeets.filter((o) => o !== m && (o.schoolIds || []).length >= 1 &&
+            (o.schoolIds || []).length < (o.cap || 99) - 1 && access(gameState, school, o).ok)
+          .sort((a, b) => meetCost(gameState, school, a).total - meetCost(gameState, school, b).total)[0];
+        if (!alt) return;
+        m.schoolIds = [];
+        alt.schoolIds.push(alone);
+        season.byWeek[w] = season.byWeek[w].filter((id) => id !== m.id);
+        delete season.meets[m.id];
+        fixed++;
+      });
+    });
+    indexSeason(season, true);
+    return fixed;
   }
 
   /* ================================================================ *
@@ -713,7 +792,7 @@
       if (!target.schoolIds.includes(pid)) target.schoolIds.push(pid);
       season.playerMeetByWeek[week] = target.id;
     }
-    indexSeason(season, true);
+    fillLonelyMeets(gameState, season, [week]);
     return {
       ok: true,
       message: target ? `Entered ${target.name} (Week ${week}).` : `Week ${week} is an off week — a training block instead of a meet.`
@@ -733,7 +812,7 @@
     CFG, WEEKS, CAL_VERSION, TIER_LABEL, TIER_ICON, TIER_MARK, STYLE_LABEL,
     ensureCalendar, buildRegularSeason, tripCost, meetCost, milesTo,
     computePower, powerOf, bestRank, access, travelRating, computeBudget, refreshBudget, updateMomentum,
-    scheduleStyle, schoolRacesWeek, scheduleFor, indexSeason, playerSpend, describeMeet,
+    fillLonelyMeets, scheduleStyle, schoolRacesWeek, scheduleFor, indexSeason, playerSpend, describeMeet,
     selectMeet, validatePlayerSchedule, regularMeets
   };
 })();

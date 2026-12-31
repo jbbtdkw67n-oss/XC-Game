@@ -794,10 +794,38 @@
     { type: 'late',   weight: 20 },  // slow start, junior/senior leap
     { type: 'bust',   weight: 11 }   // never quite gets there
   ];
-  // Phenom (the 'legend' curve): every generational talent carries it, and a
-  // very rare ordinary runner does too — about 1 in 700 recruits or
-  // generated athletes (a few per class across the whole country).
-  D.PHENOM_RATE = 0.0015;
+  // Phenom (the 'legend' curve) belongs to 99-potential prospects only. Every
+  // generational talent carries it, and one in five other 99-potential
+  // runners does too — about ten per recruiting class across the country.
+  // A runner below a 99 ceiling is never a Phenom.
+  D.PHENOM_RATE = 0.2;
+  D.PHENOM_POTENTIAL = 99;
+  // The development curve for a new runner with this ceiling: Phenom only
+  // at 99 (a one-in-five roll), otherwise the usual weighted draw.
+  // It spends the random numbers exactly as the old roll did (one draw, then
+  // the weighted pick unless that draw fell under 0.0015), so a seeded world
+  // generates the same as before apart from who is a Phenom.
+  const OLD_PHENOM_DRAW = 0.0015;
+  const weightedFrom = (u) => {
+    const total = D.DEV_PROFILES.reduce((t, p) => t + p.weight, 0);
+    let x = u * total;
+    for (const p of D.DEV_PROFILES) { x -= p.weight; if (x < 0) return p.type; }
+    return D.DEV_PROFILES[D.DEV_PROFILES.length - 1].type;
+  };
+  D.rollDevProfile = function (rng, potential) {
+    const roll = rng.next();
+    const type = roll < OLD_PHENOM_DRAW ? weightedFrom(roll / OLD_PHENOM_DRAW)
+      : rng.weightedChoice(D.DEV_PROFILES, (p) => p.weight).type;
+    return potential >= D.PHENOM_POTENTIAL && roll < D.PHENOM_RATE ? 'legend' : type;
+  };
+  // A Phenom roll that spends no random numbers (for ceilings that reach 99
+  // after a runner is made): a steady hash of the runner's id.
+  D.phenomByHash = function (id) {
+    let h = 2166136261;
+    const s = String(id || '');
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
+    return (h % 10000) / 10000 < D.PHENOM_RATE;
+  };
 
   /*
    * Development curve (visible profile stat — Development Rework). An
