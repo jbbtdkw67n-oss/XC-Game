@@ -195,8 +195,10 @@ async function run() {
     while (g.week !== W) g.advanceWeek();
     const startYear = g.year;
     const school = g.getPlayerSchool();
-    // Underclassmen, so both are still on the roster next season.
-    const [a, b] = g.getRoster(school.id, 'M').filter((x) => x.classYear === 'Freshman' || x.classYear === 'Sophomore');
+    // Underclassmen, so both are still on the roster next season — and not
+    // runners already headed out through the transfer portal.
+    const leaving = new Set(((g.portal && g.portal.entries) || []).map((e) => e.athleteId));
+    const [a, b] = g.getRoster(school.id, 'M').filter((x) => (x.classYear === 'Freshman' || x.classYear === 'Sophomore') && !leaving.has(x.id));
     a.injury = { type: 'Stress Fracture', weeksRemaining: 12, totalWeeks: 12, overuse: true };
     b.injury = null; b.health = 'Recovering'; b.recentInjuryWeeks = 6;
     // A CPU runner too: the whole world heals, not just the player's team.

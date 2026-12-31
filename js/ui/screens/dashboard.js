@@ -9,9 +9,9 @@
   /*
    * Annual program expectations (Update 5, Part 5; reworked by user
    * request): the athletic department's target finish for each squad, set
-   * fresh every preseason, led by roster talent and the preseason poll, then
-   * last season's finish, with program prestige a minor factor
-   * (Coaching.expectedFinish). The goals
+   * fresh every preseason from the program's standard (prestige, anchored to
+   * what the coach inherited), roster talent, the preseason poll and last
+   * season's finish (Coaching.expectedFinish). The goals
    * follow the target, so a breakthrough raises next year's bar and a
    * rebuild lowers it. Returns { text, detail }.
    */
@@ -38,7 +38,11 @@
     const last = p.M.lastRank || p.W.lastRank
       ? `last season's finish (${r('M', 'lastRank')} / ${r('W', 'lastRank')})`
       : 'no finish on record yet, so talent and the poll carry its share';
-    const detail = `Set this preseason mostly from roster talent (${r('M', 'talentRank')} / ${r('W', 'talentRank')}) and the preseason poll (${r('M', 'pollRank')} / ${r('W', 'pollRank')}), then ${last}, with program prestige (${school.prestige}) a small factor. Men / women. Beat the target and the seat cools; fall well short and it heats.`;
+    const standard = C.programStandard ? C.programStandard(game, school) : school.prestige;
+    const standardNote = standard > school.prestige
+      ? `the program's standard (prestige ${Math.round(standard)} — what ${game.isAssistant && game.isAssistant() ? 'your head coach' : 'you'} inherited, though it now sits at ${school.prestige})`
+      : `the program's standard (prestige ${school.prestige})`;
+    const detail = `Set this preseason from ${standardNote}, roster talent (${r('M', 'talentRank')} / ${r('W', 'talentRank')}), the preseason poll (${r('M', 'pollRank')} / ${r('W', 'pollRank')}), and ${last}. Men / women. Beat the target and the seat cools; fall well short and it heats.`;
 
     // Once the season is graded (final poll after Nationals): the verdict.
     // Before that: how the bar moved from last season's target.

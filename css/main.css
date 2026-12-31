@@ -769,7 +769,9 @@ table.data tbody tr.dimmed td:last-child, table.data tbody tr.dimmed td:nth-last
 .coach-cell-sub .clickable { color: var(--text-dim); cursor: pointer; }
 .coach-cell-sub .clickable:hover { color: var(--accent-hover); text-decoration: underline; }
 .interest-chip {
-  display: inline-block; white-space: nowrap; font-size: 11.5px; font-weight: 700;
+  /* inline-flex keeps the label centered when a flex row (the phone card's
+     action bar) stretches the chip to its 44px buttons' height. */
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; font-size: 11.5px; font-weight: 700;
   border-radius: 999px; padding: 2px 9px; background: var(--bg-hover); color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }

@@ -502,6 +502,15 @@
   // The bottom 35% of a division is "struggling" for hot-seat purposes
   // (shared with the season expectations in Coaching).
   const STRUGGLE_LINE = 0.65;
+  // The most a single season can cool a seat (realism pass).
+  const MAX_SEASON_COOLING = 30;
+  // CPU coaches' firing thresholds live in Settings (CPU_HOT_SEAT_LIMIT,
+  // CPU_PODIUM_LIMIT) beside the player's difficulty-scaled ones. Read at run
+  // time: settings.js loads after this file.
+  function cpuLimits() {
+    const S = window.XCD.engine.Settings;
+    return { seat: (S && S.CPU_HOT_SEAT_LIMIT) || 2, podium: (S && S.CPU_PODIUM_LIMIT) || 3 };
+  }
 
   function coachFirings(gameState, rng) {
     const rankIndex = { M: {}, W: {} };
@@ -509,6 +518,7 @@
     const Coaching = window.XCD.engine.Coaching;
     const divSize = (d) => Coaching.divisionSize(gameState, d);
     let fired = 0;
+    const { seat: CPU_HOT_SEAT_LIMIT, podium: CPU_PODIUM_LIMIT } = cpuLimits();
 
     Object.values(gameState.world.schools).forEach((school) => {
       const coach = gameState.getCoach(school.coachId);
@@ -535,7 +545,8 @@
       // player's seat heats up, and how many hot seasons the AD tolerates.
       const Settings = window.XCD.engine.Settings;
       const patience = coach.isPlayer && Settings ? Settings.mult(gameState, 'hotSeatPatience') : 1;
-      const limit = coach.isPlayer && Settings ? Settings.hotSeatLimit(gameState) : 3;
+      const limit = coach.isPlayer && Settings ? Settings.hotSeatLimit(gameState) : CPU_HOT_SEAT_LIMIT;
+      const podiumLimit = coach.isPlayer && Settings ? Settings.podiumLimit(gameState) : CPU_PODIUM_LIMIT;
       // Big programs live with a more volatile seat: prestige and a power-
       // conference profile amplify every swing — a bad year heats the chair
       // faster, a good one cools it faster (~1.0x at a 60-prestige program,
@@ -548,7 +559,12 @@
       const struggle = Utils.clamp((actualPct - STRUGGLE_LINE) / (1 - STRUGGLE_LINE), 0, 1);
       let volatility = 1 + big * 0.55 + ((school.division || 'DI') === 'DI' && window.XCD.data.effectiveTier(school) === 1 ? 0.15 : 0) +
         struggle * 0.6;
+      // Same rules for everyone (realism pass): the player's seat heats at the
+      // CPU's 1.2x pace too, minus the CPU's random swing so the player's
+      // warnings stay predictable. (The player draws no rng here, so every
+      // CPU program's roll is unchanged.)
       if (!coach.isPlayer) volatility *= 1.2 * (0.85 + rng.next() * 0.3);
+      else volatility *= 1.2;
 
       // Trajectory: a program climbing the standings buys its coach time; the
       // seat remembers last season's finish (per school, so a new job starts
@@ -577,8 +593,20 @@
       // a single decent year eases the seat but does not erase years of
       // failure outright.
       if (underperformance < -0.08) delta -= 18;
-      // A top-15% squad in either gender actively cools the chair.
-      if (Math.min(mPct, wPct) <= 0.15) delta -= 25;
+      // A top-15% squad in either gender actively cools the chair. A truly
+      // elite squad (top 5%) always earns the full credit — a national
+      // contender in EITHER program keeps the seat cool — but a merely good
+      // one no longer covers for a collapse: with the other squad buried in
+      // the bottom 35%, the credit shrinks.
+      const bestPct = Math.min(mPct, wPct);
+      if (bestPct <= 0.15) {
+        const otherBuried = Math.max(mPct, wPct) > STRUGGLE_LINE;
+        delta -= (bestPct <= 0.05 || !otherBuried) ? 25 : 10;
+      }
+      // Cooling cap (realism pass): one good season eases the seat but can't
+      // wipe out years of pressure in one step. (A genuine Top-25
+      // breakthrough, below, is the one exception.)
+      if (delta < -MAX_SEASON_COOLING) delta = -MAX_SEASON_COOLING;
 
       // Failed podium expectations (Predictions): a program the pundits picked
       // for the podium that fell short heats the seat sharply — and the more
@@ -608,14 +636,16 @@
         coach.hotSeat = Math.min(coach.hotSeat, 20);
       }
 
-      // Hot Seat counter (Update 13, Phase 2): once a coach is genuinely on
-      // the Hot Seat, a clock starts. Three consecutive seasons on the Hot
-      // Seat and the coach is fired — no exceptions. A good season lowers the
-      // pressure (and, if it pulls them off the Hot Seat, resets the clock),
-      // so the standing is always legible; but one decent year in the middle
-      // of a slide does not by itself save the job.
-      const onHotSeat = window.XCD.data.seatStatus(coach.hotSeat).key === 'hot';
-      coach.hotSeatYears = onHotSeat ? (coach.hotSeatYears || 0) + 1 : 0;
+      // Hot Seat counter (Update 13; reworked in the realism pass): once a
+      // coach is genuinely on the Hot Seat, a clock starts — `limit` Hot Seat
+      // seasons and the coach is fired. A Warm Seat season PAUSES the clock
+      // (still short of expectations — the AD hasn't forgotten), and only a
+      // Stable season resets it, so one decent year in the middle of a slide
+      // does not by itself save the job.
+      const seatKey = window.XCD.data.seatStatus(coach.hotSeat).key;
+      const onHotSeat = seatKey === 'hot';
+      coach.hotSeatYears = onHotSeat ? (coach.hotSeatYears || 0) + 1
+        : seatKey === 'warm' ? (coach.hotSeatYears || 0) : 0;
       // The season's job security goes in the coach's permanent ledger
       // (Version 15.16): Coach Profile → History shows it beside each season.
       coach.seatLog = coach.seatLog || {};
@@ -625,13 +655,20 @@
       // handed is itself a firing offense (user request): three straight
       // seasons picked for the podium and falling short ends a tenure, for the
       // player and the CPU alike, independent of the general hot-seat clock.
-      const podiumFired = (coach.podiumMissStreak || 0) >= limit;
+      const podiumFired = (coach.podiumMissStreak || 0) >= podiumLimit;
 
       // The player CAN now be let go (user request). Their dynasty doesn't end
       // — a rebuilding program gives them a fresh start next offseason — but a
       // sustained failure to meet expectations costs them the job, with clear,
       // escalating warnings so they always know exactly where they stand.
       if (coach.isPlayer) {
+        // Résumé track record (realism pass): the last three graded seasons —
+        // actual finish vs. the target, as division fractions — which hiring
+        // schools read (Careers.candidacy). Head coaching seasons only.
+        coach.resumeLog = (coach.resumeLog || []).filter((e) => e.y !== gameState.year)
+          .concat({ y: gameState.year, s: school.id,
+            a: Math.round(actualPct * 1000) / 1000, t: Math.round(expectedPct * 1000) / 1000 })
+          .slice(-3);
         if (coach.hotSeatYears >= limit || podiumFired) {
           gameState.career.pendingFiring = { fromId: school.id, year: gameState.year };
           coach.hotSeatYears = 0;
@@ -642,23 +679,26 @@
           const yrsLeft = Math.max(0, limit - coach.hotSeatYears);
           if (window.XCD.engine.Events) window.XCD.engine.Events.emit(gameState, 'career:hotSeat', { year: coach.hotSeatYears, of: limit });
           gameState.logNews(`🔥 HOT SEAT (Year ${coach.hotSeatYears} of ${limit}): ${school.name} expected more. ${yrsLeft} more season${yrsLeft === 1 ? '' : 's'} on the Hot Seat and the job is gone.`);
+        } else if (coach.hotSeat >= 34 && coach.hotSeatYears > 0) {
+          gameState.logNews(`🟠 Warm seat, clock paused: ${school.name} is still short of expectations. You stand at Year ${coach.hotSeatYears} of ${limit} — one more season on the Hot Seat and the job is gone.`);
         } else if (coach.hotSeat >= 34) {
           gameState.logNews(`🟠 Warm seat: results are trailing expectations at ${school.name}. Boosters are restless.`);
         }
         return;
       }
 
-      // AI coaches: three consecutive Hot Seat seasons — or three straight
-      // seasons of missed podium expectations — is an automatic dismissal.
+      // AI coaches: the same clock as the player (CPU_HOT_SEAT_LIMIT Hot Seat
+      // seasons) — or CPU_PODIUM_LIMIT straight missed podium picks — is an
+      // automatic dismissal.
       // (The 40-firing cap only paces the news feed — a coach who has hit the
       // mark is always let go.)
-      if (coach.hotSeatYears >= 3 || podiumFired) {
+      if (coach.hotSeatYears >= limit || podiumFired) {
         fired++;
         gameState.history.firings = (gameState.history.firings || 0) + 1;
-        const why = (podiumFired && coach.hotSeatYears < 3)
+        const why = (podiumFired && coach.hotSeatYears < limit)
           ? 'after another season short of the podium it was picked to reach'
           : struggle > 0 ? 'after another season near the bottom of the standings'
-            : 'after three seasons on the Hot Seat';
+            : 'after too many seasons on the Hot Seat';
         window.XCD.engine.Legacy.closeStint(gameState, coach, school, gameState.year, 'fired');
         coach.schoolId = null;   // into the free-agent pool
         coach.hotSeat = 0;
