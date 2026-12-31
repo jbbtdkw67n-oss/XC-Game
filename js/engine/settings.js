@@ -15,8 +15,9 @@
  * Planned hook points (multiply the existing number by Settings.mult):
  *   recruitingCompetition → CPU board strength (recruiting.js, processWeek)
  *   injuryRate            → injury roll chance (training.js, rollInjury)
- *   hotSeatPatience       → divides hot-seat gain + podium streak length
- *                           (awards.js coachFirings, predictions.js evaluate)
+ *   hotSeatPatience       → divides hot-seat gain; stretches the firing
+ *                           clock (hotSeatLimit) and the podium-miss count
+ *                           (podiumLimit) — awards.js coachFirings
  *   cpuDevelopment        → CPU weekly dev points (training.js, devPoints)
  *   prestigeVolatility    → the yearly prestige delta (prestige.js)
  *   transferPressure      → amplifies every transfer reason on the PLAYER's
@@ -96,10 +97,18 @@
     return gameState.settings;
   };
 
-  // Hot Seat patience stretches (or shortens) how many seasons on the Hot
-  // Seat — or straight missed podium picks — it takes to get fired. The
-  // default patience of 1.0 is today's three seasons.
+  // Hot Seat patience stretches (or shortens) how many Hot Seat seasons it
+  // takes to get fired (a warm season pauses the clock, a stable one resets
+  // it). The default patience of 1.0 is two seasons — the same clock every
+  // CPU coach runs on (CPU_HOT_SEAT_LIMIT); Rookie patience gives three.
+  Settings.CPU_HOT_SEAT_LIMIT = 2;
   Settings.hotSeatLimit = function (gameState) {
+    return Math.min(6, Math.max(2, Math.round(2 * Settings.mult(gameState, 'hotSeatPatience'))));
+  };
+  // Straight missed podium picks before a firing: three at default patience
+  // (CPU coaches always three), stretched or shortened by patience.
+  Settings.CPU_PODIUM_LIMIT = 3;
+  Settings.podiumLimit = function (gameState) {
     return Math.min(6, Math.max(2, Math.round(3 * Settings.mult(gameState, 'hotSeatPatience'))));
   };
 
