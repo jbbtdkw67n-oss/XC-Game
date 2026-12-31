@@ -347,6 +347,97 @@ async function run() {
   ok(moving.oldMarketOk === true, 'an old save\'s market evolves: ' + moving.oldMarketOk);
   await mp.close();
 
+  // ================= Phase 4: the market after a firing =================
+  const fp = await browser.newPage();
+  wireErrors(fp, errors);
+  fp.setDefaultTimeout(120000);
+  await newDynasty(fp, { seed: 314 });
+  const fired = await fp.evaluate(() => {
+    const g = window.XCD.ui.state.game;
+    const K = window.XCD.engine.Careers;
+    const CAL = window.XCD.data.CALENDAR;
+    const home = g.getPlayerSchool();
+    const c = g.getPlayerCoach();
+    const out = {};
+    home.prestige = 55; home.division = 'DI';
+    c.reputation = 40; c.recruiting = 68; c.training = 68; c.yearsAtSchool = 5; c.hotSeat = 0;
+    c.careerRecord = Object.assign({}, c.careerRecord, { seasons: 7, conferenceTitles: 1, allAmericans: 5 });
+    c.resumeLog = [];
+    g.jobSearchClosedYear = null; g.week = CAL.AWARDS_WEEK;
+    const pool = Object.values(g.world.schools).filter((s) => s.id !== home.id && (s.division || 'DI') === 'DI' &&
+      s.coachId && g.world.coaches[s.coachId] && !g.world.coaches[s.coachId].isPlayer).sort((a, b) => a.prestige - b.prestige);
+    for (let i = 0; i < 12; i++) {
+      const s = pool[Math.floor(i * (pool.length - 1) / 11)];
+      g.world.coaches[s.coachId].schoolId = null; s.coachId = null;
+    }
+    const open = Object.values(g.world.schools).filter((s) => s.id !== home.id && !s.coachId);
+    const rebuild = open.filter((s) => (s.division || 'DI') === 'DI' && s.prestige <= 40)[0];
+    // Judged as fired vs. not, same résumé — at the bigger chair where the
+    // calm résumé has the most going for it (so a drop is visible).
+    g.career.pendingFiring = null;
+    const calm = K.candidacyContext(g);
+    const bigger = open.filter((s) => (s.division || 'DI') === 'DI' && s.prestige > home.prestige)
+      .sort((a, b) => K.candidacyInterest(calm, b) - K.candidacyInterest(calm, a))[0];
+    out.biggerPrestige = bigger.prestige;
+    out.calm = { big: K.candidacyInterest(calm, bigger), rebuild: K.candidacyInterest(calm, rebuild) };
+    g.career.pendingFiring = { fromId: home.id, year: g.year };
+    const hot = K.candidacyContext(g);
+    out.fired = { big: K.candidacyInterest(hot, bigger), rebuild: K.candidacyInterest(hot, rebuild) };
+    // The awards-week board: assistant posts arrive for the fired coach.
+    K.generateOffers(g, new window.XCD.core.SeededRNG(9));
+    const asst = g.jobOffers.offers.filter((o) => o.assistantRole);
+    out.asst = asst.map((o) => ({ p: o.prestige, kind: o.kind }));
+    // Stature: a 75+ reputation coach gets no assistant offers.
+    g.jobOffers = null; g.jobSearchClosedYear = null; g.marketStirredYear = g.year;
+    c.reputation = 80;
+    K.generateOffers(g, new window.XCD.core.SeededRNG(9));
+    out.starAsst = g.jobOffers ? g.jobOffers.offers.filter((o) => o.assistantRole).length : 0;
+    c.reputation = 40;
+
+    // Taking a fresh-start assistant post cancels the forced placement (copy).
+    {
+      g.jobOffers = null; g.jobSearchClosedYear = null;
+      K.generateOffers(g, new window.XCD.core.SeededRNG(9));
+      const g0 = window.XCD.ui.state.game;
+      const gc = window.XCD.engine.GameState.fromJSON(JSON.parse(JSON.stringify(g0.toJSON())));
+      window.XCD.ui.state.game = gc;
+      const offer = gc.jobOffers.offers.find((o) => o.assistantRole);
+      const res = offer ? K.acceptOffer(gc, offer.schoolId) : { ok: false };
+      const placed = K.firePlayer(gc, new window.XCD.core.SeededRNG(4));
+      out.tookAsst = { ok: res.ok, assistant: gc.isAssistant(), atOffer: offer && gc.playerSchoolId === offer.schoolId, placed };
+      window.XCD.ui.state.game = g0;
+    }
+
+    // Untaken: the rollover places them at the open chair most interested
+    // in a just-fired coach (own division) — nobody already in a job moves.
+    g.jobOffers = null;
+    g.career.pendingFiring = { fromId: home.id, year: g.year };
+    const ctx = K.candidacyContext(g, { fired: true });
+    const sameDiv = Object.values(g.world.schools).filter((s) => s.id !== home.id && !s.coachId && (s.division || 'DI') === 'DI');
+    const expect = sameDiv.map((s) => ({ s, i: K.candidacyInterest(ctx, s) }))
+      .sort((a, b) => (b.i - a.i) || (b.s.prestige - a.s.prestige) || (a.s.id < b.s.id ? -1 : 1))[0].s;
+    const seated = Object.values(g.world.schools).filter((s) => s.coachId).map((s) => s.id + ':' + s.coachId);
+    const moved = K.firePlayer(g, new window.XCD.core.SeededRNG(4));
+    out.place = { moved, at: g.playerSchoolId, expect: expect.id, wasOpen: !seated.some((x) => x.startsWith(expect.id + ':')) };
+    // Every coach who had a chair still has it, except the player's old one.
+    const now = new Set(Object.values(g.world.schools).filter((s) => s.coachId).map((s) => s.id + ':' + s.coachId));
+    out.nobodyPushedOut = seated.filter((x) => !x.startsWith(home.id + ':')).every((x) => now.has(x));
+    out.timesFired = g.career.timesFired;
+    return out;
+  });
+  console.log('after a firing:', JSON.stringify(fired));
+  ok(fired.fired.big < fired.calm.big, 'a just-fired coach draws less interest from bigger programs: ' + JSON.stringify(fired));
+  ok(fired.fired.rebuild > fired.calm.rebuild || fired.calm.rebuild >= 95, 'a rebuilding program sees a proven coach available: ' + JSON.stringify(fired));
+  ok(fired.asst.length >= 1 && fired.asst.length <= 2 && fired.asst.every((o) => o.p >= 55), 'a fired coach gets one or two assistant posts at bigger programs: ' + JSON.stringify(fired.asst));
+  ok(fired.asst.some((o) => o.kind === 'Assistant post — a fresh start'), 'the fresh-start posts are labeled: ' + JSON.stringify(fired.asst));
+  ok(fired.starAsst === 0, 'nobody offers a 75+ reputation coach an assistant job');
+  ok(fired.tookAsst.ok && fired.tookAsst.assistant && fired.tookAsst.atOffer && fired.tookAsst.placed === false,
+    'taking a fresh-start post cancels the forced placement: ' + JSON.stringify(fired.tookAsst));
+  ok(fired.place.moved && fired.place.at === fired.place.expect && fired.place.wasOpen, 'the fallback lands at the most interested open chair: ' + JSON.stringify(fired.place));
+  ok(fired.nobodyPushedOut, 'no sitting coach is pushed out to make room');
+  ok(fired.timesFired >= 1, 'the firing is recorded on the career');
+  await fp.close();
+
   await browser.close();
   if (errors.length) fails.push('page errors:\n' + errors.join('\n---\n'));
   if (fails.length) {

@@ -37,6 +37,40 @@
     ensureMarketInventory(gameState, rng);
     generateHeadCoachOffers(gameState, rng);
     maybeEliteAssistantOffer(gameState, rng);
+    firedAssistantOffers(gameState, rng);
+  }
+
+  /*
+   * A fired head coach always hears from a staff or two (realism pass): the
+   * well-worn path back is a season or two running recruiting at a bigger
+   * program. Up to two assistant posts, from programs above the one that let
+   * them go (any solid Division I staff when there's nowhere higher to go).
+   * Accepting uses the regular head-to-assistant move, which also cancels the
+   * forced placement. Stature still rules: nobody offers a 75+ reputation
+   * coach an assistant's job.
+   */
+  function firedAssistantOffers(gameState, rng) {
+    if (gameState.isAssistant()) return;
+    const home = gameState.getPlayerSchool();
+    const coach = gameState.getPlayerCoach();
+    const pf = gameState.career && gameState.career.pendingFiring;
+    if (!home || !coach || !pf || pf.fromId !== home.id) return;
+    const rep = coach.reputation || 20;
+    if (rep >= (window.XCD.engine.Coaching.STAFF_HEAD_REP_MAX || 75)) return;
+    if (!gameState.jobOffers) {
+      gameState.jobOffers = { year: gameState.year, expiresWeek: OFFER_EXPIRY_WEEK, offers: [], openedWeek: gameState.week };
+    }
+    const offers = gameState.jobOffers.offers;
+    const taken = new Set(offers.map((o) => o.schoolId));
+    const have = offers.filter((o) => o.assistantRole).length;
+    if (have >= 2) return;
+    let pool = assistantSeatPool(gameState, rng, (home.prestige || 0) + 5, null, taken);
+    if (!pool.length) pool = assistantSeatPool(gameState, rng, Math.min(home.prestige || 0, 60), null, taken);
+    const picks = rng.shuffle(pool).slice(0, 2 - have);
+    picks.forEach((s) => offers.push(assistantOfferRow(gameState, s, rep, 'Assistant post — a fresh start')));
+    if (picks.length) {
+      gameState.logNews(`📞 Not forgotten: ${picks.map((s) => s.name).join(' and ')} ${picks.length === 1 ? 'offers' : 'offer'} you a place on staff — a road back through a bigger program. (Assistant offers are in Job Offers.)`);
+    }
   }
 
   /*
@@ -268,7 +302,9 @@
   // A school-blind snapshot of everything the per-chair judgment reads, built
   // once per board (the carousel pools are sorted by reputation so each chair
   // can take its shortlist off the top).
-  function candidacyContext(gameState) {
+  // opts.fired: judge the player as just let go (firePlayer clears the
+  // pending flag before it places them).
+  function candidacyContext(gameState, opts) {
     const coach = gameState.getPlayerCoach();
     const home = gameState.getPlayerSchool();
     const rankIndex = {};
@@ -289,14 +325,14 @@
     const frees = freeAgents(gameState).map((c) => ({ c, s: null })).sort(byRep);
     const ctx = {
       gameState, coach, home, rankIndex, heads, assistants, frees,
-      resume: resumeAdjustment(gameState, coach, home)
+      resume: resumeAdjustment(gameState, coach, home, opts)
     };
     draftFields(ctx);
     return ctx;
   }
 
   // The parts of the player's résumé that don't depend on the hiring school.
-  function resumeAdjustment(gameState, coach, home) {
+  function resumeAdjustment(gameState, coach, home, opts) {
     const out = { track: 0, hopper: 0, seatKey: 'stable', fired: false };
     // Track record: the last three graded seasons as a head coach, newest
     // weighted most (50/30/20) — beating the target lifts the résumé, missing
@@ -315,7 +351,7 @@
     out.hopper = yrs === 0 ? -8 : yrs === 1 ? -4 : 0;
     out.seatKey = window.XCD.data.seatStatus(coach.hotSeat || 0).key;
     const pf = gameState.career && gameState.career.pendingFiring;
-    out.fired = !!(pf && home && pf.fromId === home.id);
+    out.fired = !!(pf && home && pf.fromId === home.id) || !!(opts && opts.fired);
     if (out.fired) out.hopper = 0; // a firing, not a choice to leave
     return out;
   }
@@ -382,10 +418,19 @@
     const { coach, home, resume } = ctx;
     let score = candidateScore(ctx.gameState, coach, school, ctx.rankIndex);
     score += resume.track + resume.hopper;
-    // A hot (or warm) seat makes bigger programs wary; smaller ones still call.
-    const above = Math.max(0, (school.prestige || 0) - ((home && home.prestige) || 0));
-    if (resume.seatKey === 'hot') score -= Math.min(12, above * 0.3);
-    else if (resume.seatKey === 'warm') score -= Math.min(6, above * 0.15);
+    const homePrestige = (home && home.prestige) || 0;
+    const above = Math.max(0, (school.prestige || 0) - homePrestige);
+    if (resume.fired) {
+      // Just let go (realism pass): programs at or above your old level mostly
+      // pass, but a rebuilding program sees a proven coach suddenly available.
+      score -= Math.min(18, Math.max(0, (school.prestige || 0) - homePrestige + 5) * 0.35);
+      if ((school.prestige || 0) <= homePrestige - 10) score += 4;
+    } else if (resume.seatKey === 'hot') {
+      // A hot (or warm) seat makes bigger programs wary; smaller ones still call.
+      score -= Math.min(12, above * 0.3);
+    } else if (resume.seatKey === 'warm') {
+      score -= Math.min(6, above * 0.15);
+    }
     return score;
   }
 
@@ -1920,17 +1965,33 @@
     const oldSchool = gameState.getSchool(info.fromId);
     if (!coach || !oldSchool) return false;
 
-    // A rebuilding landing spot: the lowest-prestige programs in the player's
-    // division (any division if that comes up empty), picked from the bottom
-    // cluster so it varies season to season but is always a genuine step down.
+    // The landing spot (realism pass): the still-open head chair most
+    // interested in a just-fired coach — in their own division first, then
+    // any division — so nobody already in a job is pushed out for them.
     const division = oldSchool.division || 'DI';
-    let pool = Object.values(gameState.world.schools)
-      .filter((s) => s.id !== info.fromId && (s.division || 'DI') === division);
-    if (!pool.length) pool = Object.values(gameState.world.schools).filter((s) => s.id !== info.fromId);
-    if (!pool.length) return false; // one-school world: nowhere to go, keep them
-    pool.sort((a, b) => (a.prestige || 0) - (b.prestige || 0));
-    const bottom = pool.slice(0, Math.max(1, Math.min(15, pool.length)));
-    const newSchool = bottom[rng.int(0, bottom.length - 1)];
+    const open = Object.values(gameState.world.schools).filter((s) => s.id !== info.fromId &&
+      (!s.coachId || !gameState.world.coaches[s.coachId]));
+    let newSchool = null;
+    if (open.length) {
+      const ctx = candidacyContext(gameState, { fired: true });
+      const rank = (list) => list
+        .map((s) => ({ s, i: candidacyInterest(ctx, s) }))
+        .sort((a, b) => (b.i - a.i) || ((b.s.prestige || 0) - (a.s.prestige || 0)) || (a.s.id < b.s.id ? -1 : 1));
+      const same = open.filter((s) => (s.division || 'DI') === division);
+      const best = rank(same.length ? same : open)[0];
+      newSchool = best ? best.s : null;
+    }
+    if (!newSchool) {
+      // No chair open anywhere: a rebuilding program near the bottom of the
+      // player's division makes room (its coach enters the market).
+      let pool = Object.values(gameState.world.schools)
+        .filter((s) => s.id !== info.fromId && (s.division || 'DI') === division);
+      if (!pool.length) pool = Object.values(gameState.world.schools).filter((s) => s.id !== info.fromId);
+      if (!pool.length) return false; // one-school world: nowhere to go, keep them
+      pool.sort((a, b) => (a.prestige || 0) - (b.prestige || 0));
+      const bottom = pool.slice(0, Math.max(1, Math.min(15, pool.length)));
+      newSchool = bottom[rng.int(0, bottom.length - 1)];
+    }
 
     // Leave the old chair (fired) — it opens for real and gets backfilled.
     Legacy.closeStint(gameState, coach, oldSchool, gameState.year, 'fired');
