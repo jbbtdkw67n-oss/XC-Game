@@ -247,7 +247,7 @@
           </div>
         </div>
         <div class="field ac-town-field">
-          <label>Hometown <button type="button" class="btn" id="rand-town" style="padding:1px 8px; font-size:11px;" title="Random hometown">🎲</button></label>
+          <label class="name-label">Hometown <button type="button" class="btn" id="rand-town" title="Random hometown">🎲 Random</button></label>
           <div class="ac-town-picked" id="ac-town-picked">${spec.hometownCity ? `📍 <b>${esc(spec.hometownCity)}</b>, ${esc(stateName(spec.hometownState))}` : 'No hometown picked yet'}</div>
           <input id="ac-town-search" type="search" inputmode="search" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search"
             placeholder="Type your town: “Boise”, “Springfield, IL”" aria-label="Search for your hometown" aria-controls="ac-town-results">
