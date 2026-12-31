@@ -1331,6 +1331,7 @@
         const c = s.assistantId && gameState.world.coaches[s.assistantId];
         if (!c || c.isPlayer) return;
         if ((c.reputation || 0) < readyBar + 4 || c.age < 30) return;
+        if (seasonsServed(gameState, c) < ASSISTANT_PROMOTION_MIN_SEASONS) return; // a season on staff first
         if (Legacy.hasLeftSchool(school, c.id)) return; // a program that lost them won't promote them back (Update 19)
         board.push({ c, s, internal: false, score: candidateScore(gameState, c, s, rankIndex) });
       });
@@ -1454,6 +1455,38 @@
    *   - every program that ends up without an assistant hires a fresh one,
    * so the assistant ranks stay full and the ecosystem keeps churning.
    */
+  /* ---------------- Assistant retention (realism pass) ---------------- *
+   * Assistants settle in before they move on: a bigger assistant job needs
+   * two seasons served (unless the program is a much bigger one), a first
+   * head job one. Seasons served counts the season just finished during the
+   * offseason, when yearsAtSchool has not ticked over yet.
+   */
+  const ASSISTANT_LATERAL_MIN_SEASONS = 2;
+  const ASSISTANT_LATERAL_BIG_JUMP = 20;
+  const ASSISTANT_PROMOTION_MIN_SEASONS = 1;
+  function seasonsServed(gameState, c) {
+    const yrs = c.yearsAtSchool || 0;
+    return gameState.seasonPhase === 'Offseason' ? yrs + 1 : yrs;
+  }
+  // A stable 0-1 draw per coach and year: decisions that must not all land
+  // in the same season (and must not shift the carousel's rng sequence).
+  function coachYearDraw(gameState, c, salt) {
+    const key = c.id + ':' + gameState.year + ':' + salt;
+    let h = 0;
+    for (let i = 0; i < key.length; i++) h = ((h * 31) + key.charCodeAt(i)) >>> 0;
+    return new window.XCD.core.SeededRNG((gameState.seed ^ h) >>> 0).next();
+  }
+  // Recruiting accountability: a coordinator is judged on the average of their
+  // last three classes. Released only on a clear miss (classes averaging 50%+
+  // worse than the program's target rank), and even then the call comes in a
+  // given offseason only about a third of the time — so staffs don't all turn
+  // over at once.
+  const RECRUITING_GAP_FIRE = 0.5;
+  const RECRUITING_FIRE_CHANCE = 0.35;
+  // The class ledger keeps each division's top 60: a class outside it is
+  // known only to rank 61st or worse, so that is what it is judged as.
+  const UNRANKED_CLASS_RANK = 61;
+
   function runAssistantCarousel(gameState, rng) {
     const Legacy = window.XCD.engine.Legacy;
     const WG = window.XCD.engine.WorldGenerator;
@@ -1508,17 +1541,24 @@
       if (exp != null) {
         const dr = classRank[school.id] || 999; // no ranked class at all = poor
         asst.poorRecruitingYears = dr > exp ? (asst.poorRecruitingYears || 0) + 1 : 0;
+        // How far off the target this class landed (0 = on target or better).
+        const gap = Utils.clamp((Math.min(dr, UNRANKED_CLASS_RANK) - exp) / exp, 0, 2);
+        asst.classGaps = (asst.classGaps || []).concat(Math.round(gap * 100) / 100).slice(-3);
       } else {
         asst.poorRecruitingYears = 0;
+        asst.classGaps = [];
       }
-      // Three straight poor recruiting classes ends a CPU coordinator's tenure.
-      if (!playerAsst && (asst.poorRecruitingYears || 0) >= 3) {
+      // A clear three-class miss can end a CPU coordinator's tenure.
+      const gaps = asst.classGaps || [];
+      const avgGap = gaps.length >= 3 ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
+      if (!playerAsst && avgGap >= RECRUITING_GAP_FIRE &&
+          coachYearDraw(gameState, asst, 'recruit') < RECRUITING_FIRE_CHANCE) {
         Legacy.closeStint(gameState, asst, school, gameState.year, 'released');
         Legacy.recordRetiredCoach(gameState, asst, 'released');
         delete gameState.world.coaches[asst.id];
         school.assistantId = null;
         if ((school.prestige || 0) >= 60) {
-          gameState.logNews(`Staff shake-up: ${school.name} parts with recruiting coordinator ${asst.fullName} after three straight underwhelming classes.`);
+          gameState.logNews(`Staff shake-up: ${school.name} parts with recruiting coordinator ${asst.fullName} after three underwhelming classes.`);
         }
         return;
       }
@@ -1559,8 +1599,11 @@
           .filter((s) => s.prestige < school.prestige - 8 &&
             s.assistantId && gameState.world.coaches[s.assistantId])
           .map((s) => ({ s, c: gameState.world.coaches[s.assistantId] }))
-          .filter(({ c }) => !c.isPlayer && (c.reputation || 0) >= school.prestige * 0.4 &&
-            !Legacy.hasLeftSchool(school, c.id)) // no returns to a program they left (Update 19)
+          .filter(({ c, s }) => !c.isPlayer && (c.reputation || 0) >= school.prestige * 0.4 &&
+            !Legacy.hasLeftSchool(school, c.id) && // no returns to a program they left (Update 19)
+            // settled in first: two seasons, unless it's a much bigger program
+            (seasonsServed(gameState, c) >= ASSISTANT_LATERAL_MIN_SEASONS ||
+              school.prestige >= s.prestige + ASSISTANT_LATERAL_BIG_JUMP))
           .map((x) => ({ ...x, score: candidateScore(gameState, x.c, school, rankIndex) }))
           .sort((a, b) => b.score - a.score);
         if (!cands.length) return;
@@ -1576,6 +1619,7 @@
         Legacy.closeStint(gameState, c, from, gameState.year, 'left'); // stamps from.formerCoachIds — no return
         c.schoolId = school.id;
         c.yearsAtSchool = 0;
+        c.classGaps = []; c.poorRecruitingYears = 0; // judged on their classes here
         school.assistantId = c.id;
         Legacy.openStint(gameState, c, school, gameState.year);
         gameState.logNews(`${c.fullName} lands a bigger assistant job at ${school.name}, leaving ${from.name}.`);
@@ -2069,7 +2113,7 @@
     generateOffers, generateAssistantOffers, acceptOffer, applyForJob, applicationRoll,
     declineOffers, expireOffers, evolveJobMarket, offseasonChurn, runCarousel, runAssistantCarousel,
     fillVacancy, coachRankings, canRetire, retireAndSucceed, firePlayer,
-    candidacyContext, candidacyInterest, fieldScore, playerCandidateScore, candidateScore, staffPedigree,
+    candidacyContext, candidacyInterest, fieldScore, playerCandidateScore, candidateScore, staffPedigree, seasonsServed,
     requestAthleteRetirement, cancelAthleteRetirement, retireIntoAthlete
   };
 })();

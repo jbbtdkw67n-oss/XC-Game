@@ -1,17 +1,32 @@
-// Career realism pass — Phase 1: the hot seat.
+// Career realism pass: the hot seat, the coaching job market, and assistant
+// coaches' careers.
 // Verifies:
+//   Phase 1 — hot seat
 //   - The firing clock: a Hot Seat season adds a year, a Warm Seat season
 //     pauses it, a Stable season resets it; two Hot Seat seasons fire the
 //     player on Normal, Rookie patience allows three, and the podium-miss
-//     rule keeps its three-season count
-//   - CPU coaches run on the same two-season clock
-//   - One season's cooling is capped (no wiping years of pressure at once)
-//   - A merely good squad no longer covers for a buried one, but a truly
-//     elite squad still keeps the seat cool
-//   - The player's seat heats deterministically (no random swing, no rng
-//     drawn — CPU rolls are untouched)
-//   - The program standard falls back to today's prestige for coaches with
-//     no recorded stint (old saves)
+//     rule keeps its three-season count; CPU coaches run the same clock
+//   - One season's cooling is capped; a merely good squad no longer covers
+//     for a buried one, but a truly elite squad still keeps the seat cool
+//   - The player's seat heats deterministically (no rng drawn)
+//   - The program standard falls back to today's prestige (old saves)
+//   Phase 2 — how schools judge you
+//   - Interest is a whole 1-95, deterministic, and rises with the résumé;
+//     a poor track record, job-hopping and a hot seat (at bigger programs
+//     only) lower it; open chairs draft the field biggest-first; division
+//     jumps are capped; the résumé log keeps three seasons; leaving after one
+//     season costs 3 reputation
+//   Phase 3 — the market moves week to week (rivals leave → odds rise; big
+//     programs cool on waiting; closed listings and direct offers hold; news
+//     capped at two a week; old markets still evolve)
+//   Phase 4 — after a firing: bigger programs pass, rebuilding ones lean in,
+//     one or two assistant posts arrive (none at 75+ reputation), taking one
+//     cancels the forced placement, and the fallback lands at the most
+//     interested open chair without pushing anyone out
+//   Phase 5 — assistant pedigree: a decorated staff brings more calls
+//   Phase 6 — assistant retention: seasons served, minimum stays before a
+//     bigger assistant job (unless +20 prestige) or a first head job, and
+//     recruiting releases judged over three classes, unranked = 61st
 const { chromium } = require('playwright');
 const { newDynasty, wireErrors, launchOpts } = require('./helpers');
 
@@ -496,6 +511,91 @@ async function run() {
   ok(ped.decoratedPed === 12, 'a decorated staff carries the full (capped) pedigree: ' + ped.decoratedPed);
   ok(ped.decoratedOffers > ped.plainOffers, 'a winning staff brings its assistant more calls: ' + JSON.stringify(ped));
   await ap.close();
+
+  // ================= Phase 6: assistant retention =================
+  const rp = await browser.newPage();
+  wireErrors(rp, errors);
+  rp.setDefaultTimeout(120000);
+  await newDynasty(rp, { seed: 316 });
+  const keep = await rp.evaluate(() => {
+    const g = window.XCD.ui.state.game;
+    const K = window.XCD.engine.Careers;
+    const CAL = window.XCD.data.CALENDAR;
+    const out = {};
+    // Seasons served counts the season just finished during the offseason.
+    const probe = { yearsAtSchool: 1 };
+    g.week = 1; out.servedSummer = K.seasonsServed(g, probe);
+    g.week = CAL.AWARDS_WEEK + 2; out.servedOffseason = K.seasonsServed(g, probe);
+    g.week = 1; // the rollover runs at week 1
+
+    // Every CPU assistant: steady, mid-career, just hired, and (for the
+    // recruiting check) two classes already on the books.
+    const schools = Object.values(g.world.schools);
+    const asstOf = (s) => s.assistantId && g.world.coaches[s.assistantId];
+    const prestigeAt = {};
+    schools.forEach((s) => {
+      const a = asstOf(s);
+      if (!a || a.isPlayer) return;
+      a.reputation = 30; a.age = 40; a.yearsAtSchool = 0; a.poorRecruitingYears = 0;
+      a.classGaps = s.prestige >= 65 ? [2, 2] : [0.11, 0.11];
+      prestigeAt[a.id] = { p: s.prestige, sid: s.id };
+    });
+    // Nobody lands a ranked class this cycle.
+    g.history.recruitingClasses = g.history.recruitingClasses || {};
+    g.history.recruitingClasses[g.year - 1] = [];
+    // Seed some open assistant seats at bigger programs to tempt movers.
+    schools.filter((s) => s.prestige >= 60 && s.id !== g.playerSchoolId).slice(0, 25).forEach((s) => {
+      const a = asstOf(s); if (a && !a.isPlayer) { delete prestigeAt[a.id]; delete g.world.coaches[a.id]; s.assistantId = null; }
+    });
+    const ids = Object.keys(prestigeAt);
+    K.runAssistantCarousel(g, new window.XCD.core.SeededRNG(77));
+    let highJudged = 0, highGone = 0, midJudged = 0, midGone = 0, moves = [];
+    ids.forEach((id) => {
+      const before = prestigeAt[id];
+      const c = g.world.coaches[id];
+      const high = before.p >= 65, midTier = before.p >= 38 && before.p < 50;
+      if (high) highJudged++;
+      if (midTier) midJudged++;
+      if (!c) { if (high) highGone++; if (midTier) midGone++; return; }
+      if (c.role === 'Assistant' && c.schoolId && c.schoolId !== before.sid) {
+        const to = g.getSchool(c.schoolId);
+        moves.push({ from: before.p, to: to.prestige, gaps: (c.classGaps || []).length });
+      }
+    });
+    out.recruit = { highJudged, highGone, midJudged, midGone };
+    out.moves = moves;
+    out.moveOk = moves.every((m) => m.to >= m.from + 20);
+    out.moverFreshLog = moves.every((m) => m.gaps === 0);
+
+    // A first head job needs a season on staff (outside promotions).
+    const trial = (yrs) => {
+      let outsidePromos = 0;
+      const target = schools.find((s) => s.id !== g.playerSchoolId && s.prestige < 40 && s.prestige > 25 && s.coachId);
+      for (let seed = 1; seed <= 12; seed++) {
+        Object.values(g.world.coaches).forEach((c) => { if (c.role === 'Assistant' && !c.isPlayer) { c.yearsAtSchool = yrs; c.reputation = 40; c.age = 40; } });
+        const own = asstOf(target); if (own) own.reputation = 0; // keep the in-house path out of it
+        const old = g.world.coaches[target.coachId];
+        if (old) { old.schoolId = null; old.role = 'Retired-test'; }
+        target.coachId = null;
+        const outsideAssts = new Set(schools.filter((s) => s.id !== target.id).map((s) => s.assistantId).filter(Boolean));
+        const hired = K.fillVacancy(g, target, new window.XCD.core.SeededRNG(seed), 0);
+        if (hired && outsideAssts.has(hired.id)) outsidePromos++;
+      }
+      return outsidePromos;
+    };
+    out.promosRookies = trial(0);
+    out.promosVeterans = trial(3);
+    return out;
+  });
+  console.log('assistant retention:', JSON.stringify(keep));
+  ok(keep.servedSummer === 1 && keep.servedOffseason === 2, 'seasons served counts the finished season in the offseason: ' + JSON.stringify(keep));
+  ok(keep.recruit.midJudged > 0 && keep.recruit.midGone === 0, 'a mid program whose class falls just outside the top 60 is not a clear miss: ' + JSON.stringify(keep.recruit));
+  ok(keep.recruit.highJudged > 0 && keep.recruit.highGone > 0 && keep.recruit.highGone < keep.recruit.highJudged * 0.6,
+    'a big program\'s clear three-class miss releases some coordinators, not all at once: ' + JSON.stringify(keep.recruit));
+  ok(keep.moveOk, 'an assistant with under two seasons only moves for a much bigger program: ' + JSON.stringify(keep.moves));
+  ok(keep.moverFreshLog, 'a mover starts a fresh class record');
+  ok(keep.promosRookies === 0 && keep.promosVeterans > 0, 'outside head-job promotions wait for a season on staff: ' + JSON.stringify(keep));
+  await rp.close();
 
   await browser.close();
   if (errors.length) fails.push('page errors:\n' + errors.join('\n---\n'));
