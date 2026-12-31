@@ -234,7 +234,7 @@
       .map((s) => buildOfferRow(gameState, school, ctx, s))
       .sort((a, b) => b.prestige - a.prestige);
 
-    gameState.jobOffers = { year: gameState.year, expiresWeek: OFFER_EXPIRY_WEEK, offers };
+    gameState.jobOffers = { year: gameState.year, expiresWeek: OFFER_EXPIRY_WEEK, offers, openedWeek: gameState.week };
     const hot = offers.filter((o) => (o.interest || 0) >= 60).length;
     gameState.logNews(`📞 The coaching market opens: ${offers.length} head-coaching ${offers.length === 1 ? 'chair is' : 'chairs are'} open across the country${hot ? ` — ${hot} with genuine interest in you` : ''}.`);
     if (window.XCD.engine.Events) window.XCD.engine.Events.emit(gameState, 'jobs:marketOpened', { count: offers.length, hot });
@@ -484,7 +484,7 @@
       (!s.coachId || !gameState.world.coaches[s.coachId]));
     fresh.forEach((s) => {
       if (!market) {
-        market = gameState.jobOffers = { year: gameState.year, expiresWeek: OFFER_EXPIRY_WEEK, offers: [] };
+        market = gameState.jobOffers = { year: gameState.year, expiresWeek: OFFER_EXPIRY_WEEK, offers: [], openedWeek: gameState.week };
       }
       ctx = ctx || candidacyContext(gameState);
       market.offers.push(buildOfferRow(gameState, school, ctx, s));
@@ -492,6 +492,41 @@
       if (window.XCD.engine.Events) window.XCD.engine.Events.emit(gameState, 'jobs:newOpening', { schoolId: s.id, name: s.name, division: s.division || 'DI' });
     });
     if (market && fresh.length) market.offers.sort((a, b) => b.prestige - a.prestige);
+
+    // The market moves (realism pass): every open listing re-reads the field
+    // this week. A coach who took another job is out of the running (your
+    // odds rise); a late firing adds a name (they fall). Big programs also
+    // cool on a candidate who keeps them waiting. Direct offers and closed
+    // (rejected) listings don't move.
+    if (market) refreshInterest(gameState, market);
+  }
+
+  // Programs this prestige and up lose interest the longer you wait.
+  const IMPATIENT_PRESTIGE = 70;
+  const WAIT_COOLING_MAX = 8;
+  const MARKET_NEWS_PER_WEEK = 2;
+
+  function refreshInterest(gameState, market) {
+    const live = market.offers.filter((o) => !o.rejected && !o.assistantRole && !o.promotion);
+    if (!live.length) return;
+    const ctx = candidacyContext(gameState); // fresh: chairs may have filled this week
+    const waited = Math.max(0, gameState.week - (market.openedWeek != null ? market.openedWeek : CAL.AWARDS_WEEK));
+    let news = 0;
+    live.forEach((o) => {
+      const school = gameState.getSchool(o.schoolId);
+      if (!school) return;
+      let interest = candidacyInterest(ctx, school);
+      if ((school.prestige || 0) >= IMPATIENT_PRESTIGE) interest = Math.max(1, interest - Math.min(WAIT_COOLING_MAX, waited));
+      const before = o.interest != null ? o.interest : interest;
+      o.interest = interest;
+      o.repFit = Utils.clamp(interest - 5, 0, 100);
+      if (news < MARKET_NEWS_PER_WEEK && Math.abs(interest - before) >= 10) {
+        news++;
+        gameState.logNews(interest > before
+          ? `📈 ${o.schoolName}'s search widens — your candidacy gains ground (${before}% → ${interest}% interest).`
+          : `📉 ${o.schoolName}'s search turns elsewhere — your odds there slip (${before}% → ${interest}% interest).`);
+      }
+    });
   }
 
   /*

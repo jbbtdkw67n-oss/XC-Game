@@ -271,6 +271,82 @@ async function run() {
   ok(Number.isInteger(judge.noLogCtx), 'a coach with no résumé log (old save) still gets judged');
   await jp.close();
 
+  // ================= Phase 3: a market that moves =================
+  const mp = await browser.newPage();
+  wireErrors(mp, errors);
+  mp.setDefaultTimeout(120000);
+  await newDynasty(mp, { seed: 313 });
+  const moving = await mp.evaluate(() => {
+    const g = window.XCD.ui.state.game;
+    const K = window.XCD.engine.Careers;
+    const CAL = window.XCD.data.CALENDAR;
+    const home = g.getPlayerSchool();
+    const c = g.getPlayerCoach();
+    const out = {};
+    // A solid head coach, a fresh offseason, and a spread of open chairs.
+    c.reputation = 45; c.recruiting = 72; c.training = 72; c.yearsAtSchool = 6; c.hotSeat = 0;
+    c.careerRecord = Object.assign({}, c.careerRecord, { seasons: 8, conferenceTitles: 2, allAmericans: 8 });
+    c.resumeLog = [];
+    g.career.pendingFiring = null; g.jobSearchClosedYear = null;
+    g.week = CAL.AWARDS_WEEK;
+    const pool = Object.values(g.world.schools).filter((s) => s.id !== home.id && (s.division || 'DI') === 'DI' &&
+      s.coachId && g.world.coaches[s.coachId] && !g.world.coaches[s.coachId].isPlayer).sort((a, b) => a.prestige - b.prestige);
+    for (let i = 0; i < 12; i++) {
+      const s = pool[Math.floor(i * (pool.length - 1) / 11)];
+      g.world.coaches[s.coachId].schoolId = null; s.coachId = null;
+    }
+    K.generateOffers(g, new window.XCD.core.SeededRNG(1));
+    const m = g.jobOffers;
+    out.opened = m && m.openedWeek === CAL.AWARDS_WEEK;
+    // A closed listing and a direct offer that must not move.
+    const heads = m.offers.filter((o) => !o.assistantRole);
+    const closed = heads[heads.length - 1];
+    closed.rejected = true; closed.interest = 33;
+    m.offers.push({ schoolId: 'sch_direct_test', schoolName: 'Direct', assistantRole: true, prestige: 1 });
+    // The field thins: every sitting head coach just took a job (off the poach
+    // board) and the free agents sign elsewhere.
+    const before = {};
+    heads.forEach((o) => { before[o.schoolId] = o.interest; });
+    Object.values(g.world.schools).forEach((s) => { if (s.coachId) s.coachChangedYear = g.year; });
+    Object.values(g.world.coaches).forEach((co) => { if (!co.isPlayer && !co.schoolId && co.role === 'Head') co.role = 'Retired-test'; });
+    g.newsLog = [];
+    g.week = CAL.AWARDS_WEEK + 1;
+    // No behind-the-scenes fill this week: an rng whose bool() always says no.
+    const quiet = { bool: () => false, choice: (a) => a[0], next: () => 0.99, int: (a) => a, shuffle: (a) => a };
+    K.evolveJobMarket(g, quiet);
+    const after = {};
+    m.offers.forEach((o) => { after[o.schoolId] = o.interest; });
+    out.rose = heads.filter((o) => !o.rejected && after[o.schoolId] > before[o.schoolId]).length;
+    out.fell = heads.filter((o) => !o.rejected && after[o.schoolId] < before[o.schoolId]).length;
+    out.closedKept = after[closed.schoolId] === 33;
+    out.directKept = m.offers.find((o) => o.schoolId === 'sch_direct_test').interest === undefined;
+    const news = g.newsLog.filter((n) => n.week === g.week).map((n) => n.text);
+    out.moveNews = news.filter((t) => /📈|📉/.test(t)).length;
+    out.allBounded = m.offers.filter((o) => !o.assistantRole).every((o) => o.interest >= 1 && o.interest <= 95);
+    // Waiting cools big programs: six weeks in, a 70+ chair is up to 6 points cooler.
+    const big = heads.find((o) => !o.rejected && o.prestige >= 70);
+    out.hasBig = !!big;
+    if (big) {
+      m.openedWeek = g.week; K.evolveJobMarket(g, quiet); const fresh = big.interest;
+      m.openedWeek = g.week - 6; K.evolveJobMarket(g, quiet); const waited = big.interest;
+      out.wait = { fresh, waited, expect: Math.max(1, fresh - 6) };
+    }
+    // An old save's market (no openedWeek) still evolves.
+    delete m.openedWeek;
+    try { K.evolveJobMarket(g, quiet); out.oldMarketOk = true; } catch (e) { out.oldMarketOk = String(e); }
+    return out;
+  });
+  console.log('moving market:', JSON.stringify(moving));
+  ok(moving.opened, 'the market records the week it opened');
+  ok(moving.rose > 0 && moving.fell === 0, 'when rivals take other jobs, interest rises (and none falls): ' + JSON.stringify(moving));
+  ok(moving.closedKept, 'a school that turned you down stays closed at its old number');
+  ok(moving.directKept, 'a direct offer is not re-judged');
+  ok(moving.moveNews >= 1 && moving.moveNews <= 2, 'big swings make the news, at most two a week: ' + moving.moveNews);
+  ok(moving.allBounded, 'weekly interest stays between 1 and 95');
+  ok(moving.hasBig && moving.wait.waited === moving.wait.expect, 'a big program cools on a candidate who keeps it waiting: ' + JSON.stringify(moving.wait));
+  ok(moving.oldMarketOk === true, 'an old save\'s market evolves: ' + moving.oldMarketOk);
+  await mp.close();
+
   await browser.close();
   if (errors.length) fails.push('page errors:\n' + errors.join('\n---\n'));
   if (fails.length) {
