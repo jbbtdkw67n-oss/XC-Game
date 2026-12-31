@@ -132,14 +132,27 @@
     build:        ['easy', 'intervals', 'easy', 'tempo', 'easy', 'long', 'easy'],  // 2 quality + long — textbook build
     specific:     ['easy', 'intervals', 'easy', 'speed', 'easy', 'long', 'easy'],  // race-specific quality
     peak:         ['easy', 'speed', 'rest', 'easy', 'easy', 'long', 'easy'],       // sharpen while shedding load
-    championship: ['easy', 'easy', 'rest', 'easy', 'tempo', 'rest', 'easy'],       // the taper
+    championship: ['easy', 'tempo', 'easy', 'rest', 'easy', 'rest', 'easy'],       // the taper (session early, fresh run-in)
     recovery:     ['easy', 'easy', 'rest', 'easy', 'easy', 'rest', 'easy'],        // mandatory postseason down week
     trackprep:    ['easy', 'intervals', 'easy', 'tempo', 'easy', 'easy', 'easy']   // 2-3 quality — track prep
   };
 
+  // Race weeks (race inside the week): the meet takes Saturday, so the week
+  // holds one workout early, an easy run-in, and the long run on Sunday.
+  // Saturday's entry is what runners who aren't racing do.
+  const IDEAL_RACE_WEEK_PLANS = {
+    build:    ['easy', 'intervals', 'easy', 'easy', 'easy', 'tempo', 'long'],
+    specific: ['easy', 'intervals', 'easy', 'easy', 'easy', 'tempo', 'long'],
+    peak:     ['easy', 'speed', 'easy', 'easy', 'rest', 'tempo', 'easy']
+  };
+
   function idealPlanForPhase(gameState) {
     const phase = D.trainingPhaseForWeek(gameState.week);
-    return (IDEAL_PHASE_PLANS[phase.key] || D.DEFAULT_WEEK_PLAN).slice();
+    const school = gameState.world && gameState.world.schools && gameState.world.schools[gameState.playerSchoolId];
+    const coach = school && gameState.getCoach ? gameState.getCoach(school.coachId) : null;
+    const raceWeek = IDEAL_RACE_WEEK_PLANS[phase.key] && gameState.week >= CAL.REGULAR_SEASON_START &&
+      racesThisWeek(gameState, coach);
+    return ((raceWeek ? IDEAL_RACE_WEEK_PLANS : IDEAL_PHASE_PLANS)[phase.key] || D.DEFAULT_WEEK_PLAN).slice();
   }
 
   function normalizePlan(plan) {
@@ -147,7 +160,45 @@
     while (days.length < 7) days.push('easy');
     // 'recovery' merged into 'easy' (Update 6, Section 4) — legacy saves and
     // any unknown key both land on the easy run.
-    return days.map((k) => (D.WORKOUTS[k] ? k : 'easy'));
+    // The race slot is never part of a stored plan (see withRaceDay).
+    return days.map((k) => (D.WORKOUTS[k] && !D.WORKOUTS[k].raceOnly ? k : 'easy'));
+  }
+
+  /*
+   * Race inside the week. In a week a runner races, the meet takes the
+   * Saturday slot (D.RACE_DAY) of the squad's plan: whatever the plan has
+   * there is what the runners who DIDN'T race do. The race counts as one of
+   * the week's hard sessions, so a race week holds one workout and the long
+   * run, not two workouts and the long run on top of the race.
+   */
+  function withRaceDay(plan) {
+    const days = normalizePlan(plan);
+    days[D.RACE_DAY] = 'race';
+    return days;
+  }
+
+  /*
+   * The run-in: the share of race time a runner gives up for hard work in
+   * the two days before the race (0 = fresh legs). The plan's own days
+   * before D.RACE_DAY; a reduced load costs less, a rest week nothing.
+   */
+  function runInCost(plan, override) {
+    if (override === 'rest') return 0;
+    const days = normalizePlan(plan);
+    const cost = (i, share) => (i >= 0 ? ((D.RUN_IN.COST[days[i]] || 0) * share) : 0);
+    const c = cost(D.RACE_DAY - 1, 1) + cost(D.RACE_DAY - 2, D.RUN_IN.TWO_DAYS_OUT);
+    return override === 'reduced' ? c * 0.55 : c;
+  }
+
+  // What the run-in looks like, for the planner: [{ day, key, cost }].
+  function runInIssues(plan) {
+    const days = normalizePlan(plan);
+    const out = [];
+    [[D.RACE_DAY - 1, 1], [D.RACE_DAY - 2, D.RUN_IN.TWO_DAYS_OUT]].forEach(([i, share]) => {
+      const c = (D.RUN_IN.COST[days[i]] || 0) * share;
+      if (c > 0) out.push({ day: i, key: days[i], cost: c });
+    });
+    return out;
   }
 
   // Weeks in which meets run (invites + championship rounds).
@@ -167,7 +218,7 @@
   // race/taper weeks and the championship taper bank a rest day for freshness.
   const AI_TEMPLATES = {
     race:      ['easy', 'tempo', 'rest', 'easy', 'easy', 'easy', 'easy'],            // taper into the meet
-    taper:     ['easy', 'easy', 'rest', 'easy', 'tempo', 'rest', 'easy'],            // championship taper
+    taper:     ['easy', 'tempo', 'easy', 'rest', 'easy', 'rest', 'easy'],            // championship taper (fresh run-in)
     build:     ['easy', 'intervals', 'easy', 'tempo', 'easy', 'long', 'easy'],       // classic in-season week
     double:    ['easy', 'double', 'easy', 'tempo', 'easy', 'long', 'easy'],          // elite threshold-block week
     sharpen:   ['easy', 'speed', 'easy', 'intervals', 'rest', 'long', 'easy'],       // late-season sharpening
@@ -179,9 +230,13 @@
     early:     ['easy', 'intervals', 'easy', 'intervals', 'easy', 'long', 'easy'],   // sharp fast — thin base, goes stale
     threshold: ['easy', 'tempo', 'easy', 'tempo', 'easy', 'long', 'easy'],           // build the ceiling, sharpen late
     champ:     ['easy', 'tempo', 'rest', 'easy', 'easy', 'easy', 'easy'],            // between championship rounds
-    // Training through a regular-season meet (Version 15.16): two quality
-    // sessions, a rest day to absorb the race, and the long run.
-    raceweek:  ['easy', 'tempo', 'easy', 'intervals', 'rest', 'long', 'easy']
+    // Training through a regular-season meet (Version 15.16; race inside the
+    // week): the meet takes Saturday and counts as a session, so the week is
+    // one workout early, an easy run-in, the race, and the long run Sunday.
+    // Saturday's tempo is for the runners who don't race.
+    raceweek:  ['easy', 'intervals', 'easy', 'easy', 'easy', 'tempo', 'long'],
+    // An interval-first staff's race week: a second, lighter speed session.
+    racesharp: ['easy', 'intervals', 'easy', 'speed', 'easy', 'tempo', 'long']
   };
 
   /*
@@ -292,7 +347,7 @@
       // on a mini-taper (more often if they're conservative by nature).
       const restful = coach && (coach.archetype === 'Developer' ||
         (coach.hasTendency && coach.hasTendency('conservative')));
-      if (craft >= 45) return (style === 'early' ? AI_TEMPLATES.sharpen : AI_TEMPLATES.raceweek).slice();
+      if (craft >= 45) return (style === 'early' ? AI_TEMPLATES.racesharp : AI_TEMPLATES.raceweek).slice();
       if (coachRoll(coach, week, 13) < (restful ? 0.3 : 0.55)) return AI_TEMPLATES.raceweek.slice();
       return (restful ? AI_TEMPLATES.taper : AI_TEMPLATES.race).slice();
     }
@@ -345,6 +400,83 @@
     if (craft < 65 && coachRoll(coach, week, 23) < 0.08) return AI_TEMPLATES.strength.slice();
     const t = coach && (coach.archetype === 'Developer') ? AI_TEMPLATES.strength : AI_TEMPLATES.build;
     return t.slice();
+  }
+
+  /*
+   * A CPU staff's plan for one squad this week: it reads the room's fatigue
+   * and staleness, and (in season) where it means to peak. The training
+   * step and the race-day run-in (raceRunIn) both ask for it.
+   */
+  function cpuSquadPlan(gameState, school, gender, coach) {
+    const roster = gender === 'M' ? school.rosterM : school.rosterW;
+    let avgFatigue = 0, avgStale = 0;
+    let peak = null;
+    if (roster.length) {
+      let sum = 0, st = 0, n = 0;
+      roster.forEach((id) => {
+        const a = gameState.world.athletes[id];
+        if (a && !a.injury) { sum += a.fatigue; st += a.staleness || 0; n++; }
+      });
+      avgFatigue = n ? sum / n : 0;
+      avgStale = n ? st / n : 0;
+      if (gameState.week <= CAL.NATIONAL_WEEK) peak = cpuPeakPlan(gameState, school, gender, coach);
+    }
+    return { plan: aiPlan(gameState, coach, avgFatigue, { peak, avgStale }), peak };
+  }
+
+  // AI staffs rest struggling athletes (Update 6, Section 5; buffed in
+  // Update X): a runner deep in the red gets a reduced-load week. Competent
+  // staffs react early; even poor ones finally notice a runner who is
+  // completely cooked. Competent staffs also ease a runner back from injury
+  // on a reduced load (Update 25).
+  function cpuEasesOff(athlete, craft) {
+    return (athlete.fatigue > 74 && craft >= 50) || athlete.fatigue > 86 ||
+      (athlete.health === 'Recovering' && craft >= 45);
+  }
+
+  /*
+   * Race day's run-in for one runner (race inside the week): the share of
+   * race time their squad's Thursday and Friday cost them. `cache` (one per
+   * race) holds each squad's plan so it is worked out once.
+   */
+  function raceRunIn(gameState, athlete, school, cache) {
+    if (!athlete || !school) return 0;
+    const g = genderKey(athlete);
+    const key = school.id + '|' + g;
+    let sq = cache && cache[key];
+    if (!sq) {
+      const coach = gameState.getCoach(school.coachId);
+      const playerPlans = school.id === gameState.playerSchoolId && gameState.controlsTraining();
+      const plan = playerPlans ? (gameState.training[g] || defaultPlan()) : cpuSquadPlan(gameState, school, g, coach).plan;
+      sq = { plan, playerPlans, craft: coachCraft(coach) };
+      if (cache) cache[key] = sq;
+    }
+    let override;
+    if (sq.playerPlans) override = gameState.training.overrides && gameState.training.overrides[athlete.id];
+    else if (cpuEasesOff(athlete, sq.craft)) override = 'reduced';
+    return runInCost(sq.plan, override);
+  }
+
+  /*
+   * A freshman's high-school volume (freshman ramp). Incoming runners carry
+   * the weekly miles they ran in high school as their recent load, so a jump
+   * to college volume reads as the load spike it is: Ideal Mileage and good
+   * CPU staffs build them up over a few weeks, and a coach who drops them
+   * straight into the varsity's miles pays in injuries. A typical boy ran
+   * ~30-45 mpw, the best and hungriest 55-70; girls ~25-38, up to ~55. JUCO
+   * transfers and international recruits arrive on more.
+   */
+  function highSchoolMileage(athlete, source) {
+    const men = athlete.gender !== 'W';
+    let m = men ? 34 : 27;
+    m += ((athlete.currentOverall ?? 34) - 34) * (men ? 0.4 : 0.32);
+    m += ((athlete.workEthic ?? 60) - 60) * 0.2;
+    m += ((athlete.injuryResistance ?? 60) - 60) * 0.08;
+    if (tend(athlete, 'mileage')) m += 8;
+    if (source === 'JUCO') m += men ? 18 : 14;
+    else if (athlete.hometownState === 'INT') m += men ? 8 : 6;
+    m += naturalLevel(athlete, 'hsmiles', 0, 4, -10, 10);
+    return Math.round(Utils.clamp(m, men ? 25 : 20, men ? 75 : 62));
   }
 
   /*
@@ -538,19 +670,21 @@
    *   attrWeights — which core ratings this week develops
    *   hardDays, hasLong, quality — for the UI
    */
-  function planMetaFor(plan, override) {
+  // `raced`: this runner raced this week, so the race takes the race-day
+  // slot (see withRaceDay).
+  function planMetaFor(plan, override, raced) {
     if (override === 'rest') {
       return {
         fatigue: -16, fitness: 0, injuryMult: 0.2, devMult: 0.15,
         attrWeights: {}, hardDays: 0, hasLong: false, easyDays: 0,
         quality: { label: 'Resting', tone: 'warn' }, hillsDays: 0, speedDays: 0,
-        tempoDays: 0, doubleDays: 0, racesimDays: 0, intensity: 0,
-        baseStim: 0, sharpStim: 0, trackSharp: 0, staleStim: 0, counts: {}, qualityDays: 0
+        tempoDays: 0, doubleDays: 0, racesimDays: 0, raceDays: 0, intensity: 0,
+        baseStim: 0, sharpStim: 0, trackSharp: 0, staleStim: 0, counts: {}, qualityDays: 0, sessionDays: 0
       };
     }
     const loadMult = override === 'reduced' ? 0.55 : 1;
 
-    const days = normalizePlan(plan);
+    const days = raced ? withRaceDay(plan) : normalizePlan(plan);
     let fatigue = 0;
     let injurySum = 0;
     let hardDays = 0;
@@ -560,6 +694,7 @@
     let racesimDays = 0;
     let tempoDays = 0;
     let doubleDays = 0;
+    let raceDays = 0;
     let restDays = 0;
     let intensity = 0; // the week's quality load (load-spike tracking)
     // Season-form stimuli (Update 25, Stage 3): Base built, Sharpening
@@ -577,7 +712,7 @@
       if (w.track) trackSharp += w.sharp || 0;
       else sharpStim += w.sharp || 0;
       staleStim += w.stale || 0;
-      if (w.hard) { hardDays++; intensity += w.fatigue; }
+      if (w.hard) { hardDays++; intensity += w.intensity ?? w.fatigue; }
       if (w.isRest) restDays++;
       if (key === 'easy') easyDays++;
       if (key === 'hills') hillsDays++;
@@ -585,6 +720,7 @@
       if (key === 'tempo') tempoDays++;
       if (key === 'double') doubleDays++;
       if (key === 'racesim') racesimDays++;
+      if (key === 'race') raceDays++;
       for (const [attr, wt] of Object.entries(w.attrs)) {
         attrWeights[attr] = (attrWeights[attr] || 0) + wt;
       }
@@ -599,6 +735,9 @@
     // Back-to-back quality days pound the legs.
     let backToBack = 0;
     for (let i = 1; i < 7; i++) {
+      // The long run the day after a race is the standard college weekend,
+      // not two hard days in a row.
+      if (days[i] === 'long' && days[i - 1] === 'race') continue;
       if (D.WORKOUTS[days[i]].hard && D.WORKOUTS[days[i - 1]].hard) backToBack++;
     }
 
@@ -609,8 +748,10 @@
     if (recoveryDays === 0) { injuryMult *= 1.25; fatigue += 4; } // no true recovery all week
     if (restDays > 0) injuryMult *= Math.max(0.6, 1 - restDays * 0.12); // rest keeps runners healthy
     // Multiple race simulations in one week is reckless — the body can only
-    // absorb one full championship effort.
-    if (racesimDays >= 2) { injuryMult *= 1 + (racesimDays - 1) * 0.35; fatigue += (racesimDays - 1) * 5; }
+    // absorb one full championship effort. A race is one of those efforts:
+    // a simulation in a race week counts as the second.
+    const raceEfforts = racesimDays + raceDays;
+    if (raceEfforts >= 2) { injuryMult *= 1 + (raceEfforts - 1) * 0.35; fatigue += (raceEfforts - 1) * 5; }
     // Double Threshold overuse (Update 13, Phase 7): one double is a potent,
     // manageable stimulus; stacking two or more in a week sharply raises injury
     // risk and fatigue — it can't simply replace every tempo day.
@@ -672,8 +813,14 @@
       fitnessBuild *= Math.max(0.5, 1 - excess * 0.14); // reduced stimulus
     }
 
+    // Workouts on the plan, the race not counted: the taper needs one, and a
+    // cut week with only the race in it is still a recovery week for the peak.
+    const sessionDays = qualityDays - raceDays;
+
     let quality;
-    if (aggressive) quality = { label: 'Aggressive block — 4 quality sessions: big gains now; watch fatigue, injuries & staleness', tone: 'warn' };
+    if (raceDays && hardDays === 3 && hasLong && sessionDays === 1 && easyDays + restDays >= 3) quality = { label: 'Textbook race week — one workout, the race, and the long run', tone: 'good' };
+    else if (raceDays && qualityPlusLong) quality = { label: 'Heavy race week — two workouts on top of the race and the long run: more fatigue for no extra development', tone: 'warn' };
+    else if (aggressive) quality = { label: 'Aggressive block — 4 quality sessions: big gains now; watch fatigue, injuries & staleness', tone: 'warn' };
     else if (hardDays >= 5) quality = { label: 'Overtraining — injuries & burnout likely', tone: 'bad' };
     else if (qualityPlusLong) quality = { label: 'Textbook build week — 3 quality sessions + a long run', tone: 'good' };
     else if (hardDays === 4) quality = { label: 'Very heavy — watch fatigue closely', tone: 'warn' };
@@ -689,10 +836,10 @@
       injuryMult: injuryMult * loadMult,
       devMult: devMult * loadMult,
       attrWeights,
-      hardDays, hasLong, hillsDays, speedDays, tempoDays, doubleDays, racesimDays, restDays, easyDays, quality,
+      hardDays, hasLong, hillsDays, speedDays, tempoDays, doubleDays, racesimDays, raceDays, restDays, easyDays, quality,
       intensity: intensity * loadMult,
       baseStim: baseStim * loadMult, sharpStim: sharpStim * loadMult, trackSharp: trackSharp * loadMult,
-      staleStim: staleStim * loadMult, counts, qualityDays,
+      staleStim: staleStim * loadMult, counts, qualityDays, sessionDays,
       loadMult
     };
   }
@@ -1584,7 +1731,7 @@
   function isTaperWeek(mileage, chronic, planMeta) {
     if (planMeta && planMeta.downWeek) return false; // a down week saves the peak
     if (planMeta && planMeta.holdPeak) return false; // a CPU round between championships (see processWeek)
-    return mileage <= (chronic || mileage) * TAPER_RATIO && (planMeta.qualityDays || 0) >= 1;
+    return mileage <= (chronic || mileage) * TAPER_RATIO && (planMeta.sessionDays ?? planMeta.qualityDays ?? 0) >= 1;
   }
 
   function applyForm(gameState, athlete, school, planMeta, mMeta, chronicBefore, philo) {
@@ -1741,7 +1888,9 @@
   // Where one of the player's runners will finish this week's fatigue on the
   // current plan, their load setting, and their own mileage (race-day fatigue
   // not included). The planner shows this per runner.
-  function projectedFatigue(gameState, athlete) {
+  // `racers` (optional): expectedRacers for the squad, when the caller
+  // already has it (the planner previews a whole roster at once).
+  function projectedFatigue(gameState, athlete, racers) {
     const f = athlete.fatigue || 0;
     if (athlete.injury) return Utils.clamp(f - 12, 0, 100);
     const school = gameState.world.schools[gameState.playerSchoolId];
@@ -1749,7 +1898,8 @@
     const gender = athlete.gender === 'W' ? 'W' : 'M';
     const plan = gameState.training[gender] || defaultPlan();
     const override = gameState.training.overrides && gameState.training.overrides[athlete.id];
-    const meta = override ? planMetaFor(plan, override) : planMetaFor(plan);
+    if (racers === undefined) racers = expectedRacers(gameState, school, gender);
+    const meta = planMetaFor(plan, override, !!(racers && racers.has(athlete.id)));
     if (downWeekStatus(gameState, gender).active) meta.downWeek = true;
     const miles = mileageFor(gameState, school, gender, athlete, coach);
     const mMeta = mileageMeta(miles, athlete.chronicMileage, athlete);
@@ -1760,6 +1910,56 @@
     athlete.fatigue = f;
     if (overBy > 6) after = Utils.clamp(after + Math.min(6, overBy * 0.15), 0, 100);
     return Math.round(after);
+  }
+
+  /*
+   * The meet a school runs this week, if any (for the planner: the engine
+   * itself reads who actually raced).
+   */
+  function meetThisWeek(gameState, school, gender) {
+    const season = gameState.season;
+    if (!season || !season.meets || !school) return null;
+    const week = gameState.week;
+    if (school.id === gameState.playerSchoolId) {
+      const id = season.playerMeetByWeek && season.playerMeetByWeek[week];
+      if (id && season.meets[id]) return season.meets[id];
+    }
+    const inField = (m) => {
+      if (m.type === 'national') {
+        const champ = (season.championships || {})[m.division || 'DI'];
+        const field = champ ? champ.fieldIds : season.nationalsFieldIds;
+        return ['M', 'W'].some((g) => (!gender || g === gender) && ((field && field[g]) || []).includes(school.id));
+      }
+      return !!(m.schoolIds && m.schoolIds.includes(school.id));
+    };
+    return Object.values(season.meets).find((m) => m.week === week && !m.hs && inField(m)) || null;
+  }
+
+  // Who on a squad is set to race this week (the meet's lineup, plus any
+  // individual qualifiers), or null in a week without a meet.
+  function expectedRacers(gameState, school, gender) {
+    const season = gameState.season;
+    if (!season || !season.meets || gameState.week > CAL.NATIONAL_WEEK) return null;
+    const meet = meetThisWeek(gameState, school, gender);
+    const Races = window.XCD.engine.Races;
+    const ids = new Set();
+    if (meet && Races && Races.raceSquad && !(meet.results && meet.results[gender])) {
+      const dist = (meet.distances && meet.distances[gender]) || 8000;
+      Races.raceSquad(gameState, school, gender, dist, meet).forEach((a) => ids.add(a.id));
+    }
+    Object.values(season.meets).forEach((m) => {
+      if (m.week !== gameState.week || (m.results && m.results[gender])) return;
+      let indiv = (m.individualEntries && m.individualEntries[gender]) || [];
+      if (m.type === 'national') {
+        const champ = (season.championships || {})[m.division || 'DI'];
+        indiv = ((champ ? champ.individualQualifiers : season.individualQualifiers) || {})[gender] || indiv;
+      }
+      indiv.forEach((id) => {
+        const a = gameState.world.athletes[id];
+        if (a && a.schoolId === school.id && !a.injury) ids.add(id);
+      });
+    });
+    return ids.size ? ids : null;
   }
 
   /* ================================================================ *
@@ -2280,21 +2480,9 @@
         const roster = gender === 'M' ? school.rosterM : school.rosterW;
         // CPU squad monitoring (Update X): the staff reads the room's fatigue
         // before writing the week — a tired squad earns a recovery week.
-        let avgFatigue = 0, avgStale = 0;
-        let peak = null;
-        if (!playerPlans && roster.length) {
-          let sum = 0, st = 0, n = 0;
-          roster.forEach((id) => {
-            const a = gameState.world.athletes[id];
-            if (a && !a.injury) { sum += a.fatigue; st += a.staleness || 0; n++; }
-          });
-          avgFatigue = n ? sum / n : 0;
-          avgStale = n ? st / n : 0;
-          if (gameState.week <= CAL.NATIONAL_WEEK) peak = cpuPeakPlan(gameState, school, gender, coach);
-        }
-        const plan = playerPlans
-          ? (gameState.training[gender] || defaultPlan())
-          : aiPlan(gameState, coach, avgFatigue, { peak, avgStale });
+        let plan, peak = null;
+        if (playerPlans) plan = gameState.training[gender] || defaultPlan();
+        else ({ plan, peak } = cpuSquadPlan(gameState, school, gender, coach));
         const baseMeta = planMetaFor(plan);
         // Periodization fit (Update 6): does this week's plan match the phase?
         baseMeta.phaseFit = !!(phase.fit && phase.fit(baseMeta));
@@ -2319,29 +2507,38 @@
         school.captainLeadership = school.captainLeadership || {};
         school.captainLeadership[gender] = culture.captainLeadership;
 
+        // Race inside the week: the runners who raced this week ran the meet
+        // in the Saturday slot (built on the first one who did).
+        const thisWeek = gameState.year * 100 + gameState.week;
+        let raceMeta = null;
+        const racedMeta = () => {
+          if (!raceMeta) {
+            raceMeta = planMetaFor(plan, undefined, true);
+            raceMeta.phaseFit = !!(phase.fit && phase.fit(raceMeta));
+            raceMeta.downWeek = baseMeta.downWeek;
+            raceMeta.holdPeak = baseMeta.holdPeak;
+          }
+          return raceMeta;
+        };
         roster.forEach((id) => {
           const athlete = gameState.world.athletes[id];
           if (!athlete) return;
-          let meta = baseMeta;
+          const raced = !athlete.injury && athlete.lastRaced === thisWeek;
+          const own = raced ? racedMeta() : baseMeta;
+          let meta = own;
           if (playerPlans) {
             const override = gameState.training.overrides[id];
-            if (override) { meta = planMetaFor(plan, override); meta.phaseFit = baseMeta.phaseFit; meta.downWeek = baseMeta.downWeek; }
-          } else if ((athlete.fatigue > 74 && craft >= 50) || athlete.fatigue > 86 ||
-              (athlete.health === 'Recovering' && craft >= 45)) {
-            // AI staffs rest struggling athletes (Update 6, Section 5; buffed
-            // in Update X): a runner deep in the red gets a reduced-load week.
-            // Competent staffs react early; even poor ones finally notice a
-            // runner who is completely cooked. Competent staffs also ease a
-            // runner back from injury on a reduced load (Update 25).
-            meta = planMetaFor(plan, 'reduced');
-            meta.phaseFit = baseMeta.phaseFit;
+            if (override) { meta = planMetaFor(plan, override, raced); meta.phaseFit = own.phaseFit; meta.downWeek = baseMeta.downWeek; }
+          } else if (cpuEasesOff(athlete, craft)) {
+            meta = planMetaFor(plan, 'reduced', raced);
+            meta.phaseFit = own.phaseFit;
             meta.holdPeak = baseMeta.holdPeak;
           }
           let miles = mileageFor(gameState, school, gender, athlete, coach);
           // Athlete Career: the player's runner shapes their own week (time
           // budget, follow / push / ease / own plan). See athleteweek.js.
           if (id === gameState.playerAthleteId && window.XCD.engine.AthleteWeek) {
-            const o = window.XCD.engine.AthleteWeek.trainingMods(gameState, athlete, meta, miles, normalizePlan(plan));
+            const o = window.XCD.engine.AthleteWeek.trainingMods(gameState, athlete, meta, miles, raced ? withRaceDay(plan) : normalizePlan(plan));
             meta = o.meta; miles = o.miles;
           }
           const mMeta = mileageMeta(miles, athlete.chronicMileage, athlete);
@@ -2596,6 +2793,13 @@
     idealPlanForPhase,
     philoFatigueRelief,
     normalizePlan,
+    withRaceDay,
+    runInCost,
+    runInIssues,
+    raceRunIn,
+    highSchoolMileage,
+    meetThisWeek,
+    expectedRacers,
     aiPlan,
     aiMileage,
     mileageFor,

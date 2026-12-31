@@ -241,6 +241,9 @@ async function run() {
 
     // The documentary, through the weekly tick.
     const dg = clone(g); reset(dg); only('DOC_P');
+    // A storyline already under way would take the week first (which one
+    // depends on the world's random stream); clear the stage for this one.
+    L.state(dg).stories = {};
     dg.week = 4;
     const rate = X.data.ATHLETE_CAREER.DILEMMA_RATE; X.data.ATHLETE_CAREER.DILEMMA_RATE = 0;
     dg.advanceWeek();

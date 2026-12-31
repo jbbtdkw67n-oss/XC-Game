@@ -998,10 +998,21 @@
     }
     const dayFormSpread = isChampMeet ? CHAMP_DAY_FORM_MULT : 1;
 
+    // Race inside the week: hard work on Thursday or Friday leaves the legs
+    // heavy on Saturday (see Training.raceRunIn). One plan read per squad.
+    const TE = window.XCD.engine.Training;
+    const runInCache = {};
+    let playerRunIn = 0, playerRunInN = 0;
+
     // --- Per-runner race state -----------------------------------------
     const runners = entries.map(({ athlete: a, schoolId, individual }) => {
       const rating = raceRating(a, distanceM);
       let total = (hs ? HS.baseTime(gameState, rating, gender, distanceM) : baseTime(rating, gender, distanceM)) * conditionsMultiplier(gameState, a, meet, gender);
+      if (!hs && TE && TE.raceRunIn) {
+        const runIn = TE.raceRunIn(gameState, a, gameState.getSchool(schoolId), runInCache);
+        if (runIn) total *= 1 + runIn;
+        if (schoolId === gameState.playerSchoolId) { playerRunIn += runIn; playerRunInN++; }
+      }
       if (teamForm[schoolId]) total *= 1 + teamForm[schoolId];
       if (teamDay[schoolId] && !individual) total *= 1 + teamDay[schoolId];
       const chem = hs ? undefined : gameState.getSchool(schoolId)?.chemistry?.[gender];
@@ -1326,6 +1337,12 @@
     // Post-race bookkeeping: stats, PRs, records, fatigue, morale — then the
     // DNF fallout (fatigue, a morale/confidence hit, an injury risk, a marked
     // race-log entry).
+    // The coach hears about a run-in that cost the squad on race day.
+    if (!hs && playerRunInN && playerRunIn / playerRunInN >= 0.004 && gameState.controlsTraining && gameState.controlsTraining()) {
+      const pct = (playerRunIn / playerRunInN) * 100;
+      const sec = Math.round((distanceM / 1000) * (gender === 'W' ? 205 : 185) * playerRunIn / playerRunInN);
+      gameState.logNews(`🦵 Heavy legs at ${meet.name}: hard training on Thursday and Friday cost your ${gender === 'W' ? 'women' : 'men'} about ${sec} s each (${pct.toFixed(1)}%). Keep the two days before a race easy.`);
+    }
     applyRaceEffects(gameState, meet, gender, finishers, teamScores, distanceM);
     applyDNFEffects(gameState, meet, gender, dnfs, rng);
     // Season performance (the Top 7 board) and team places in the race log.

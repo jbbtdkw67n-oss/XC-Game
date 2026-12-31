@@ -197,9 +197,17 @@
     const injured = wholeProgram.filter((a) => a.injury);
     const recovering = wholeProgram.filter((a) => !a.injury && a.health === 'Recovering');
 
-    const raceThisWeek = game.season && game.season.playerMeetByWeek[game.week];
+    // Race inside the week: who races this week (the meet takes Saturday for
+    // them), and the analysis of their week with the race in it.
+    const racers = TE().expectedRacers(game, school, activeGender);
+    const raceWeek = !!racers;
+    const raceMeet = raceWeek ? TE().meetThisWeek(game, school, activeGender) : null;
+    const raceName = raceMeet ? raceMeet.name : weekMeetLabel(game, game.week);
+    const RD = D.RACE_DAY;
+    const weekMeta = () => TE().planMetaFor(game.training[activeGender], undefined, raceWeek);
 
     const workoutOptions = (selected) => Object.entries(D.WORKOUTS)
+      .filter(([, w]) => !w.raceOnly)
       .map(([k, w]) => `<option value="${k}" ${k === selected ? 'selected' : ''}>${w.label}</option>`).join('');
 
     container.innerHTML = `
@@ -237,17 +245,19 @@
         </div>
  ${TE().planIsAuto(game, activeGender) ? `<div class="soft-note" style="margin:8px 0 0; font-size:12.5px; color:var(--text-dim);">📅 This plan follows the calendar (the Ideal plan for each phase) until you change a day.</div>` : ''}
         <div id="phase-banner" style="margin:8px 0 0; padding:8px 12px; background:var(--bg-tile, rgba(128,128,128,0.08)); border-radius:8px; font-size:13px; border-left:3px solid var(--warning);"></div>
-        ${raceThisWeek ? `<div style="margin:8px 0 0; padding:8px 12px; background:var(--accent-soft); border-radius:8px; font-size:13px;">
-          🏁 RACE WEEK — your runners race this week. This week's plan takes effect after the race, so a taper now peaks the squad for NEXT week.
+        ${raceWeek ? `<div style="margin:8px 0 0; padding:8px 12px; background:var(--accent-soft); border-radius:8px; font-size:13px;">
+          🏁 RACE WEEK — ${racers.size} runner${racers.size === 1 ? '' : 's'} race <strong>${Utils.escapeHtml(raceName)}</strong> on ${D.DAYS[RD]}. The race takes ${D.DAYS[RD]}'s slot and counts as one of the week's hard sessions: one workout early in the week and the long run on ${D.DAYS[RD + 1] || 'Sunday'} is the textbook race week. Keep ${D.DAYS[RD - 2]} and ${D.DAYS[RD - 1]} easy, because hard work there costs time on race day. A taper this week still peaks the squad for NEXT week.
         </div>` : ''}
         <div class="week-planner" id="week-planner">
           ${D.DAYS.map((day, i) => `
-            <div class="day-slot">
+            <div class="day-slot${raceWeek && i === RD ? ' race-day' : ''}">
               <div class="day-name">${day.slice(0, 3)}</div>
+              ${raceWeek && i === RD ? `<div class="race-chip" title="${Utils.escapeHtml(raceName)}">🏁 Race</div><div class="day-sub">Not racing:</div>` : ''}
               <select data-day="${i}" class="day-select ${D.WORKOUTS[plan[i]].hard ? 'hard' : 'easy'}">${workoutOptions(plan[i])}</select>
-              <div class="day-hint" id="hint-${i}">${hintFor(plan[i])}</div>
+              <div class="day-hint" id="hint-${i}">${raceWeek && i === RD ? `Runners not entered in ${Utils.escapeHtml(raceName)} do this session.` : hintFor(plan[i])}</div>
             </div>`).join('')}
         </div>
+        <div id="run-in-note" style="font-size:13px; margin-top:8px;"></div>
         <div id="plan-preview" style="font-size:13px; margin-top:10px;"></div>
       </div>
 
@@ -396,7 +406,7 @@
     // Plan preview: weekly load + development + quality verdict,
     // combined with the squad's program mileage (Part 6).
     const preview = () => {
-      const meta = TE().planMetaFor(game.training[activeGender]);
+      const meta = weekMeta();
       const miles = game.training.mileage[activeGender];
       // Volume effects are per runner now (adaptation, durable limit): show
       // the squad average at each runner's own miles.
@@ -414,7 +424,7 @@
         .join(' · ');
       // Fatigue is per runner: this plan plus each runner's own miles, load
       // setting, and recovery (the engine's own math).
-      const proj = roster.filter((a) => !a.injury).map((a) => ({ a, to: TE().projectedFatigue(game, a) }));
+      const proj = roster.filter((a) => !a.injury).map((a) => ({ a, to: TE().projectedFatigue(game, a, racers) }));
       roster.forEach((a) => {
         const to = a.injury ? null : proj.find((p) => p.a === a).to;
         container.querySelectorAll(`[data-proj="${a.id}"]`).forEach((el) => {
@@ -432,21 +442,36 @@
       container.querySelector('#plan-preview').innerHTML = `
         <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center;">
           <strong style="color:${toneColor};">${meta.quality.label}</strong>
-          <span>${meta.hardDays} quality day${meta.hardDays === 1 ? '' : 's'}${meta.hasLong ? ' + long run' : ''}</span>
+          <span>${raceWeek ? `${meta.sessionDays} workout${meta.sessionDays === 1 ? '' : 's'} + the race` : `${meta.hardDays} quality day${meta.hardDays === 1 ? '' : 's'}`}${meta.hasLong ? ' + long run' : ''}</span>
           <span style="color:${totalFatigue > 10 ? 'var(--danger)' : totalFatigue > 4 ? 'var(--warning)' : 'var(--success)'};">
             ${sign(totalFatigue)} fatigue avg${spread}</span>
           <span>+${(meta.fitness * mMeta.fitnessMult).toFixed(1)} fitness</span>
           <span>injury ×${injury.toFixed(2)}</span>
           <span>development ×${(meta.devMult * mMeta.devMult).toFixed(2)}</span>
         </div>
-        <div style="color:var(--text-dim); margin-top:4px;">Develops: ${devAttrs || '—'}</div>`;
+        <div style="color:var(--text-dim); margin-top:4px;">Develops: ${devAttrs || '—'}${raceWeek ? ` · <em>for the ${racers.size} racing; the rest run ${Utils.escapeHtml(D.WORKOUTS[TE().normalizePlan(game.training[activeGender])[RD]].label)} on ${D.DAYS[RD]}</em>` : ''}</div>`;
+
+      // The run-in: hard work in the two days before the race.
+      const runIn = container.querySelector('#run-in-note');
+      if (runIn) {
+        const issues = raceWeek ? TE().runInIssues(game.training[activeGender]) : [];
+        if (!raceWeek) runIn.innerHTML = '';
+        else if (!issues.length) runIn.innerHTML = `<span style="color:var(--success);">✓ Fresh legs: ${D.DAYS[RD - 2]} and ${D.DAYS[RD - 1]} are easy, so nothing is lost on race day.</span>`;
+        else {
+          const cost = issues.reduce((t, x) => t + x.cost, 0);
+          const meters = (raceMeet && raceMeet.distances && raceMeet.distances[activeGender]) || (activeGender === 'W' ? 6000 : 8000);
+          const sec = Math.round(meters / 1000 * (activeGender === 'W' ? 205 : 185) * cost);
+          const what = issues.map((x) => `${D.WORKOUTS[x.key].label} on ${D.DAYS[x.day]}`).join(' and ');
+          runIn.innerHTML = `<span style="color:${cost >= 0.008 ? 'var(--danger)' : 'var(--warning)'};">⚠ Heavy legs: ${Utils.escapeHtml(what)} costs each racer about ${sec} s on race day (${(cost * 100).toFixed(1)}%). Move it earlier in the week.</span>`;
+        }
+      }
 
       // Mileage hint: what this volume does, and whether it's a taper.
       const hint = container.querySelector('#mileage-hint');
       if (hint) {
         const avgChronic = Math.round(Utils.average(roster.map((a) => a.chronicMileage || miles)));
         const taper = miles <= avgChronic - 15;
-        const planMeta = TE().planMetaFor(game.training[activeGender]);
+        const planMeta = weekMeta();
         const dwOn = TE().downWeekStatus(game, activeGender).active;
         const realTaper = TE().isTaperWeek(miles, avgChronic, { ...planMeta, downWeek: dwOn });
         const sf = TE().squadForm(game, school, activeGender);
@@ -459,10 +484,10 @@
         const strongAt = women ? 66 : 78;
         const lowAt = women ? 44 : 50;
         let msg;
-        if (dwOn) msg = `🛌 <strong>DOWN WEEK</strong>: each runner at ~75% of their recent load${planMeta.qualityDays >= 1 ? ', quality session kept' : ''} — extra fatigue and staleness shed, banked training lands, and your peak is saved. Everyone's own mileage comes back next week.`;
+        if (dwOn) msg = `🛌 <strong>DOWN WEEK</strong>: each runner at ~75% of their recent load${planMeta.sessionDays >= 1 ? ', quality session kept' : ''} — extra fatigue and staleness shed, banked training lands, and your peak is saved. Everyone's own mileage comes back next week.`;
         else if (realTaper && game.week <= D.CALENDAR.NATIONAL_WEEK && sf && !sf.peakUsed) msg = `⚡ TAPER: ${miles} mi vs ~${avgChronic} mi recent load, with a quality session — this SPENDS your one peak of the season. Your squad peaks for <strong>Week ${game.week + 1} — ${Utils.escapeHtml(weekMeetLabel(game, game.week + 1))}</strong>, keeps a third of it the week after, then it's gone.`;
         else if (realTaper && sf && sf.peakUsed) msg = `📉 Taper miles: ${miles} mi vs ~${avgChronic} mi — your peak is already spent this season, so this only sheds fatigue (and Base fades).`;
-        else if (taper && planMeta.qualityDays < 1) msg = `🛌 Recovery week: ${miles} mi with no quality session — fatigue sheds and your peak is saved for later.`;
+        else if (taper && planMeta.sessionDays < 1) msg = `🛌 Recovery week: ${miles} mi with no quality session — fatigue sheds and your peak is saved for later.`;
         else if (taper) msg = `📉 Lighter week: ${miles} mi vs ~${avgChronic} mi recent load — fatigue sheds. (A real taper is about a 30% cut — the Championship taper preset.)`;
         else if (miles >= heavyAt) msg = `🔥 Heavy volume: the biggest development there is — now, at the taper, and next summer — for runners durable enough to carry it and built up to it over a few weeks. Legs race a little flat until the taper; anyone past their durable limit breaks down${women ? ' (women\'s ceiling sits below the men\'s)' : ''}.`;
         else if (miles >= strongAt) msg = `Strong aerobic block: real Stamina/Threshold gains at a manageable cost.`;
@@ -471,7 +496,7 @@
         if (fragile > 0) msg += ` <span style="color:var(--danger);">⚠ ${fragile} runner${fragile > 1 ? 's' : ''} above their durable limit.</span>`;
         // Load spikes (Update 25): a jump well above a runner's recent load
         // raises injury risk — miles or quality work.
-        const meta = TE().planMetaFor(game.training[activeGender]);
+        const meta = weekMeta();
         const spiking = roster.filter((a) => {
           if (a.injury) return false;
           const m = game.training.mileageOverrides[a.id] ?? miles;
@@ -560,11 +585,11 @@
       const el = container.querySelector('#phase-banner');
       if (!el) return;
       const phase = D.trainingPhaseForWeek(game.week);
-      const meta = TE().planMetaFor(game.training[activeGender]);
+      const meta = weekMeta();
       const fit = !!(phase.fit && phase.fit(meta));
       el.style.borderLeftColor = fit ? 'var(--success)' : 'var(--warning)';
       el.innerHTML = `${phase.icon} <strong>${phase.label}</strong> — ${phase.ideal}
-        <span style="color:${fit ? 'var(--success)' : 'var(--warning)'}; font-weight:600;">${fit ? '✓ Plan fits the phase (+dev)' : '✗ Plan fights the phase'}</span>`;
+        <span style="color:${fit ? 'var(--success)' : 'var(--warning)'}; font-weight:600;">${fit ? '✓ Plan fits the phase (+dev)' : '✗ Plan fights the phase'}</span>${raceWeek ? ' <span style="color:var(--text-dim);">(the race counts as a hard session)</span>' : ''}`;
     };
     refreshPhaseBanner();
 
@@ -577,7 +602,7 @@
         sel.classList.toggle('hard', !!D.WORKOUTS[sel.value].hard);
         sel.classList.toggle('easy', !D.WORKOUTS[sel.value].hard);
         const hint = container.querySelector(`#hint-${i}`);
-        if (hint) hint.textContent = hintFor(sel.value);
+        if (hint && !(raceWeek && i === RD)) hint.textContent = hintFor(sel.value);
         refreshPhaseBanner();
         preview();
       });

@@ -716,7 +716,25 @@
     hills:     { label: 'Hills',             short: 'Hills', fatigue: 11, injury: 1.4, hard: true,  attrs: { vo2Max: 2.0, speed: 2.0, runningEconomy: 2.0 }, base: 0.6, sharp: 0.6, stale: 0.3, stack: 2 },
     intervals: { label: 'Intervals',         short: 'Int',   fatigue: 12, injury: 1.3, hard: true,  attrs: { vo2Max: 3.0, speed: 1.0 }, base: 0.35, sharp: 2.0, stale: 1.0, stack: 2, track: true },
     speed:     { label: 'Speed Development', short: 'Spd',   fatigue: 8,  injury: 1.2, hard: true,  attrs: { speed: 3.0, runningEconomy: 2.0 }, base: 0.15, sharp: 1.6, stale: 0.6, stack: 2, track: true },
-    racesim:   { label: 'Championship Simulation', short: 'Sim', fatigue: 13, injury: 1.5, hard: true, attrs: { vo2Max: 1.5, lactateThreshold: 1.5, stamina: 0.5 }, base: 0.5, sharp: 2.6, stale: 0.8, stack: 1, track: true }
+    racesim:   { label: 'Championship Simulation', short: 'Sim', fatigue: 13, injury: 1.5, hard: true, attrs: { vo2Max: 1.5, lactateThreshold: 1.5, stamina: 0.5 }, base: 0.5, sharp: 2.6, stale: 0.8, stack: 1, track: true },
+    // Race day (race inside the week): never picked in the planner. In a week
+    // a runner races, the meet takes the RACE_DAY slot of the plan and counts
+    // as one of the week's hard sessions. Its fatigue, sharpening and
+    // injury toll are charged by the race engine itself (applyRaceEffects,
+    // raceLoad), so the slot only carries the session's place in the week:
+    // its intensity, its stimulus, and a small share of the day's risk.
+    race:      { label: 'Race', short: 'Race', fatigue: 0, intensity: 12, injury: 0.4, hard: true, attrs: { vo2Max: 1.5, lactateThreshold: 1.5, stamina: 0.5 }, base: 0.8, sharp: 0, stale: 0, raceOnly: true }
+  };
+
+  // Race inside the week: meets run on Saturday (index into D.DAYS).
+  D.RACE_DAY = 5;
+  // The run-in: a hard session in the days right before a race leaves the
+  // legs heavy on race day. Each workout's `cost` is the share of race time
+  // lost when it lands the day before the race; two days out costs
+  // `TWO_DAYS_OUT` of that. Easy running and rest cost nothing.
+  D.RUN_IN = {
+    TWO_DAYS_OUT: 0.3,
+    COST: { racesim: 0.020, double: 0.016, intervals: 0.014, hills: 0.014, long: 0.012, tempo: 0.010, speed: 0.006 }
   };
 
   D.DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -744,13 +762,14 @@
       fit: (m) => m.hasLong && (m.hardDays - 1) >= 2 && (m.hardDays - 1) <= 3 },
     { key: 'specific',    label: 'Specific Phase',     icon: '🎯', upTo: 11,
       ideal: 'Race-specific work: 2-3 hard days including intervals, speed, or a championship simulation.',
-      fit: (m) => m.hardDays >= 2 && m.hardDays <= 3 && (m.speedDays > 0 || m.racesimDays > 0) },
+      fit: (m) => m.hardDays >= 2 && m.hardDays <= 3 && (m.speedDays > 0 || m.racesimDays > 0 || m.raceDays > 0) },
     { key: 'peak',        label: 'Peak Phase',         icon: '⛰', upTo: 12,
       ideal: 'Sharpen while shedding load: at most 2 hard days, speed or a race simulation, mostly easy running.',
-      fit: (m) => m.hardDays >= 1 && m.hardDays <= 2 && (m.speedDays > 0 || m.racesimDays > 0) },
+      fit: (m) => m.hardDays >= 1 && m.hardDays <= 2 && (m.speedDays > 0 || m.racesimDays > 0 || m.raceDays > 0) },
     { key: 'championship', label: 'Championship Phase', icon: '🏆', upTo: 15,
       ideal: 'Peak once: the week BEFORE your target meet, run the Championship Taper miles with one quality session. You get one peak per season.',
-      fit: (m) => m.hardDays <= 1 && (m.restDays > 0 || m.easyDays >= 4) },
+      // The race itself doesn't count against the taper's one session.
+      fit: (m) => m.hardDays - (m.raceDays || 0) <= 1 && (m.restDays > 0 || m.easyDays >= 4) },
     // Postseason recovery (Update 13, Phase 7): the week immediately after
     // Nationals is a mandatory complete recovery week — skip it and
     // development stalls and injury resistance slips (enforced in the engine).

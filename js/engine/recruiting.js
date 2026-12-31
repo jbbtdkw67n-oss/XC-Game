@@ -2274,6 +2274,12 @@
         delete athlete.scoutNotes;
         delete athlete.divisionPreference;
         athlete.recalculateOverall();
+        // They arrive on their high-school volume (freshman ramp): a jump to
+        // college miles is a load spike until they are built up to it.
+        const TE = window.XCD.engine.Training;
+        if (TE && TE.highSchoolMileage) {
+          athlete.chronicMileage = TE.highSchoolMileage(athlete, rec.source);
+        }
         gameState.world.athletes[athlete.id] = athlete;
         (rec.gender === 'M' ? school.rosterM : school.rosterW).push(athlete.id);
 
