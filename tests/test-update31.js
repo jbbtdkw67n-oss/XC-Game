@@ -11,8 +11,9 @@
 //     championship / Pre-Nationals / elite invite; a fresh contender at an 8K
 //     goes Aggressive; a tired squad at a regular invite saves energy; the
 //     player's own coach always runs the player's philosophy
-//   - Assistant coaches get more DII/DIII head-coaching calls (up to four
-//     calls, up to two set aside for DII/DIII) from a slightly bigger market
+//   - Phenom belongs to 99-potential prospects only (generational or not), at
+//     a one-in-five rate among non-generational 99s; old saves' sub-99
+//     Phenoms load on the Steady curve (ceiling lost to injury still counts)
 const { chromium } = require('playwright');
 const { newDynasty, wireErrors, launchOpts } = require('./helpers');
 
@@ -142,32 +143,44 @@ async function run() {
   ok(season.eliteBig > 50 && season.eliteBigCons === 0, 'elite coaches never race conservative at big meets: ' + JSON.stringify(season));
   ok(season.switched > 0, 'elite coaches do change plans by meet: ' + season.switched);
 
-  // ---- 5) Assistant coach: DII/DIII head-coaching calls ----
+  // ---- 5) Phenom page (a second dynasty) ----
   const page2 = await browser.newPage();
   wireErrors(page2, errors);
   page2.setDefaultTimeout(900000);
-  await newDynasty(page2, { seed: 515, role: 'Assistant', archetype: 'Recruiter' });
-  const asst = await page2.evaluate(() => {
+  await newDynasty(page2, { seed: 515 });
+
+  // ---- 6) Phenom: 99-potential prospects only ----
+  const ph = await page2.evaluate(() => {
     const g = window.XCD.ui.state.game;
-    const C = window.XCD.engine.Careers;
+    const RC = window.XCD.engine.Recruiting;
     const RNG = window.XCD.core.SeededRNG;
-    let guard = 0;
-    while (!g.jobOffers && guard++ < 60) g.advanceWeek();
-    const schools = Object.keys(g.world.schools).length;
-    const vacancies = Object.values(g.world.schools).filter((s) => s.id !== g.playerSchoolId && (!s.coachId || !g.world.coaches[s.coachId])).length;
-    const t = { DI: 0, lower: 0, max: 0 };
-    for (let i = 0; i < 120; i++) {
-      g.jobSearchClosedYear = null;
-      C.generateAssistantOffers(g, new RNG(700 + i));
-      const heads = ((g.jobOffers && g.jobOffers.offers) || []).filter((o) => o.promotion && !o.internal);
-      heads.forEach((o) => { if (o.division === 'DI') t.DI++; else t.lower++; });
-      t.max = Math.max(t.max, heads.length);
+    const ceiling = (x) => (x.potential || 0) + (x.potentialLostToInjury || 0);
+    const ath = Object.values(g.world.athletes);
+    const out = { worldBad: ath.filter((x) => x.devProfile === 'legend' && ceiling(x) < 99).length,
+      worldPhenom: ath.filter((x) => x.devProfile === 'legend').length, bad: 0, p99: 0, phenom99: 0, gen: 0, genPhenom: 0 };
+    for (let i = 0; i < 8; i++) {
+      Object.values(RC.generateClass(g, new RNG(4100 + i))).forEach((r) => {
+        if (r.devProfile === 'legend' && r.potential < 99) out.bad++;
+        if (r.generational) { out.gen++; if (r.devProfile === 'legend') out.genPhenom++; return; }
+        if (r.potential >= 99) { out.p99++; if (r.devProfile === 'legend') out.phenom99++; }
+      });
     }
-    return { schools, vacancies, ...t };
+    // Old save: a sub-99 Phenom becomes Steady; a 99 who lost 2 to injury stays.
+    const pool = Object.values(g.world.athletes).filter((x) => !x.generational);
+    const a1 = pool[0], a2 = pool[1];
+    a1.devProfile = 'legend'; a1.potential = 82; a1.potentialLostToInjury = 0;
+    a2.devProfile = 'legend'; a2.potential = 97; a2.potentialLostToInjury = 2;
+    const g2 = window.XCD.engine.GameState.fromJSON(JSON.parse(JSON.stringify(g.toJSON())));
+    out.migLow = g2.world.athletes[a1.id].devProfile;
+    out.migInjured = g2.world.athletes[a2.id].devProfile;
+    return out;
   });
-  ok(asst.vacancies >= Math.round(asst.schools * 0.06), 'the market opens at least 6% of chairs: ' + JSON.stringify(asst));
-  ok(asst.lower > asst.DI, 'most head-coaching calls for an assistant come from DII/DIII: ' + JSON.stringify(asst));
-  ok(asst.max <= 4 && asst.max >= 4, 'up to four head-coaching calls: ' + asst.max);
+  ok(ph.worldBad === 0 && ph.worldPhenom > 0, 'world-generated Phenoms all carry a 99 ceiling: ' + JSON.stringify(ph));
+  ok(ph.bad === 0, 'no recruit below 99 potential is a Phenom: ' + JSON.stringify(ph));
+  const rate = ph.phenom99 / Math.max(1, ph.p99);
+  ok(ph.p99 > 100 && rate > 0.12 && rate < 0.3, 'about one in five non-generational 99s is a Phenom: ' + JSON.stringify(ph));
+  ok(ph.gen === ph.genPhenom, 'every generational talent is still a Phenom: ' + JSON.stringify(ph));
+  ok(ph.migLow === 'normal' && ph.migInjured === 'legend', 'old-save migration: ' + JSON.stringify(ph));
 
   ok(errors.length === 0, 'no page errors: ' + errors.slice(0, 3).join(' | '));
   await browser.close();

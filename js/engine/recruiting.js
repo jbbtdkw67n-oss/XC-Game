@@ -294,8 +294,8 @@
       fatigue: rng.int(0, 15),
       fitness: Math.round(Utils.clamp(statMean - rng.int(0, 10), 10, 85)),
       morale: rng.int(60, 90),
-      // Phenom: a very rare ordinary recruit develops fast every year.
-      devProfile: rng.bool(D.PHENOM_RATE) ? 'legend' : rng.weightedChoice(D.DEV_PROFILES, (p) => p.weight).type,
+      // Phenom: only a 99-potential recruit, one in five of them.
+      devProfile: D.rollDevProfile(rng, potential),
       eligibilityRemaining: source === 'JUCO' ? 4 : 5,
 
       source,
@@ -465,6 +465,8 @@
         pick.workEthic = Math.max(pick.workEthic, rng.int(82, 99));
         pick.consistency = Math.max(pick.consistency, rng.int(66, 92));
         pick.devProfile = rng.bool(0.6) ? 'late' : 'normal'; // late physical growth
+        // A gem whose real ceiling is a 99 can be a hidden Phenom.
+        if (pick.potential >= D.PHENOM_POTENTIAL && D.phenomByHash(pick.id)) pick.devProfile = 'legend';
         pick.scoutNotes = rng.shuffle(scoutHintsFor(pick)).slice(0, 2);
       }
       // The tells are noisy on purpose: ordinary recruits with genuinely big
@@ -1940,7 +1942,10 @@
       // Late risers: a hidden breakout fires mid-season and bumps ratings.
       if (rec.breakout && !rec.breakoutFired && week >= 4 && week <= 12 && rng.bool(0.18)) {
         rec.breakoutFired = true;
+        const wasBelow = rec.potential < D.PHENOM_POTENTIAL;
         rec.potential = Utils.clamp(rec.potential + rng.int(5, 10), 25, 99);
+        // A breakout that lifts the ceiling to 99 earns the Phenom roll.
+        if (wasBelow && rec.potential >= D.PHENOM_POTENTIAL && rec.devProfile !== 'legend' && D.phenomByHash(rec.id)) rec.devProfile = 'legend';
         ['vo2Max', 'stamina', 'lactateThreshold', 'runningEconomy'].forEach((k) => {
           rec[k] = Utils.clamp(rec[k] + rng.int(4, 9), 8, 97);
         });
