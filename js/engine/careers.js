@@ -76,9 +76,9 @@
 
     let vacant = schools.filter((s) => s.id !== gameState.playerSchoolId && !occupied(s)).length;
     // A realistic active market scales to the size of the world: about one
-    // program in seventeen changes coaches through a parting or a step-down,
+    // program in twenty changes coaches through a parting or a step-down,
     // on top of the firings, retirements and shock exits.
-    const floor = Utils.clamp(Math.round(schools.length * MARKET_FLOOR_SHARE), 14, 70);
+    const floor = Utils.clamp(Math.round(schools.length * MARKET_FLOOR_SHARE), 12, 60);
     if (vacant >= floor) {
       if (shocks) gameState.logNews(`📋 The coaching carousel heats up: ${shocks} surprise exit${shocks === 1 ? '' : 's'} shake the market this offseason.`);
       return;
@@ -134,9 +134,7 @@
 
   // Share of programs whose chair opens through a parting or step-down each
   // offseason (before firings, retirements, shock exits and poach chains).
-  const MARKET_FLOOR_SHARE = 0.06;
-  // Head-coaching calls an assistant can get in one offseason.
-  const ASSISTANT_HEAD_OFFERS = 4;
+  const MARKET_FLOOR_SHARE = 0.05;
   // Chance, per CPU head coach per offseason, of an exit nobody saw coming.
   const SHOCK_EXIT_CHANCE = 0.011;
 
@@ -479,21 +477,11 @@
       if (s.prestige > 72 && resume < s.prestige) return false;
       return true;
     });
-    // DII and DIII athletic directors jump at a Division I recruiting
-    // coordinator: a DI staff résumé is a big get for them, so they call
-    // far more readily than a small DI program does.
-    const lowerDiv = (s) => (s.division || 'DI') !== 'DI';
-    const askChance = (s) => Utils.clamp(0.22 + resume / 160 + (lowerDiv(s) ? 0.2 : 0), 0.2, 0.85);
-    let interested = candidates.filter((s) => rng.bool(askChance(s)));
+    let interested = candidates.filter(() => rng.bool(Utils.clamp(0.22 + resume / 160, 0.2, 0.7)));
     if (!interested.length && (bestClass && bestClass <= 15) && candidates.length) {
       interested = [rng.choice(candidates)];
     }
-    // Up to four head-coaching calls, up to two of them from DII/DIII
-    // programs whenever any are interested (the rest from the best fits).
-    interested = rng.shuffle(interested);
-    const lower = interested.filter(lowerDiv).slice(0, 2);
-    const picks = lower.concat(interested.filter((s) => !lower.includes(s))).slice(0, ASSISTANT_HEAD_OFFERS);
-    picks.forEach((s) => {
+    rng.shuffle(interested).slice(0, 3).forEach((s) => {
       const hs = s.historicalSuccess || {};
       offers.push({
         schoolId: s.id, schoolName: s.name, prestige: s.prestige, conference: s.conference,
