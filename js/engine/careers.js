@@ -674,7 +674,11 @@
     // A recruiting reputation is the résumé; best recent class sweetens it.
     const bestClass = coach.careerRecord && coach.careerRecord.bestClassRank;
     const classBoost = bestClass ? Utils.clamp((30 - bestClass) * 0.6, 0, 18) : 0;
-    const resume = rep + classBoost + (coach.recruiting - 55) * 0.25;
+    // Staff pedigree (realism pass): an assistant on a winning staff — under
+    // a decorated head coach, at a program that just finished high, with a
+    // coaching tree that keeps producing head coaches — gets more calls.
+    const pedigree = staffPedigree(gameState, home);
+    const resume = rep + classBoost + (coach.recruiting - 55) * 0.25 + pedigree;
 
     // Programs hire an unproven head coach only when the résumé clears their
     // (modest) bar — smaller schools take the chance on a hot recruiter first.
@@ -707,11 +711,11 @@
     // B) Bigger assistant seats (Update X.1): strictly upward, within reach
     //    of the résumé, and essentially a Division I ladder. The stronger
     //    the reputation, the more often — and the higher — the calls come.
-    if (rng.bool(Utils.clamp(0.25 + rep / 130, 0.25, 0.65))) {
+    if (rng.bool(Utils.clamp(0.25 + (rep + pedigree) / 130, 0.25, 0.65))) {
       const taken = new Set(offers.map((o) => o.schoolId));
       const pool = assistantSeatPool(gameState, rng,
         home.prestige + 10,           // steps up only — never lateral, never down
-        rep * 1.2 + 34,               // a résumé opens doors only so far up
+        (rep + pedigree) * 1.2 + 34,  // a résumé (and the staff it came from) opens doors only so far up
         taken);
       const count = pool.length && rng.bool(0.3) ? 2 : pool.length ? 1 : 0;
       rng.shuffle(pool).slice(0, count).forEach((s) => {
@@ -740,6 +744,27 @@
     if (seats.length) {
       gameState.logNews(`📞 ${seats.map((o) => o.schoolName).join(' and ')} ${seats.length === 1 ? 'wants' : 'want'} you on staff — a bigger assistant job, a step up the ladder.`);
     }
+  }
+
+  /*
+   * The staff pedigree an assistant carries (0-12): the head coach's titles
+   * (national 3 each, conference 1 each, up to 8), how high the program just
+   * finished in its division (up to 4), and the head coach's coaching tree
+   * (up to 3). Deterministic.
+   */
+  const PEDIGREE_MAX = 12;
+  function staffPedigree(gameState, school) {
+    const head = school && school.coachId && gameState.world.coaches[school.coachId];
+    if (!head || head.isPlayer) return 0;
+    const cr = head.careerRecord || {};
+    let p = Math.min(8, (cr.nationalTitles || 0) * 3 + (cr.conferenceTitles || 0));
+    const best = bestRankOf(gameState, school.id);
+    if (best !== null) {
+      const pct = best / window.XCD.engine.Coaching.divisionSize(gameState, school.division);
+      p += pct <= 0.05 ? 4 : pct <= 0.15 ? 2.5 : pct <= 0.3 ? 1 : 0;
+    }
+    p += Math.min(3, (head.coachingTree || []).length * 0.75);
+    return Math.min(PEDIGREE_MAX, Math.round(p * 10) / 10);
   }
 
   /*
@@ -2044,7 +2069,7 @@
     generateOffers, generateAssistantOffers, acceptOffer, applyForJob, applicationRoll,
     declineOffers, expireOffers, evolveJobMarket, offseasonChurn, runCarousel, runAssistantCarousel,
     fillVacancy, coachRankings, canRetire, retireAndSucceed, firePlayer,
-    candidacyContext, candidacyInterest, fieldScore, playerCandidateScore, candidateScore,
+    candidacyContext, candidacyInterest, fieldScore, playerCandidateScore, candidateScore, staffPedigree,
     requestAthleteRetirement, cancelAthleteRetirement, retireIntoAthlete
   };
 })();

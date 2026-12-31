@@ -438,6 +438,65 @@ async function run() {
   ok(fired.timesFired >= 1, 'the firing is recorded on the career');
   await fp.close();
 
+  // ================= Phase 5: assistant pedigree =================
+  const ap = await browser.newPage();
+  wireErrors(ap, errors);
+  ap.setDefaultTimeout(120000);
+  await newDynasty(ap, { role: 'Assistant', seed: 315 });
+  const ped = await ap.evaluate(() => {
+    const g = window.XCD.ui.state.game;
+    const K = window.XCD.engine.Careers;
+    const home = g.getPlayerSchool();
+    const head = g.world.coaches[home.coachId];
+    const c = g.getPlayerCoach();
+    const out = { assistant: g.isAssistant() };
+    // A young recruiter whose calls are still scarce (well under the cap of
+    // three head-job offers), so the staff they come from can matter.
+    c.reputation = 8; c.recruiting = 55; c.careerRecord = Object.assign({}, c.careerRecord, { bestClassRank: null });
+    const pool = Object.values(g.world.schools).filter((s) => s.id !== home.id && (s.division || 'DI') === 'DI' &&
+      s.coachId && g.world.coaches[s.coachId] && !g.world.coaches[s.coachId].isPlayer).sort((a, b) => a.prestige - b.prestige);
+    for (let i = 0; i < 14; i++) {
+      const s = pool[Math.floor(i * (pool.length - 1) / 13)];
+      g.world.coaches[s.coachId].schoolId = null; s.coachId = null;
+    }
+    g.marketStirredYear = g.year; // no extra market churn between runs
+    const keepRanks = { M: g.rankings.M, W: g.rankings.W };
+    const plain = () => {
+      head.careerRecord = Object.assign({}, head.careerRecord, { nationalTitles: 0, conferenceTitles: 0 });
+      head.coachingTree = [];
+      g.rankings.M = keepRanks.M.filter((r) => r.schoolId !== home.id);
+      g.rankings.W = keepRanks.W.filter((r) => r.schoolId !== home.id);
+    };
+    const decorated = () => {
+      head.careerRecord = Object.assign({}, head.careerRecord, { nationalTitles: 2, conferenceTitles: 5 });
+      head.coachingTree = [1, 2, 3, 4, 5, 6].map((i) => ({ name: 'T' + i, coachId: 't' + i, year: 2000, school: 'X' }));
+      g.rankings.M = [{ schoolId: home.id, rank: 1, division: home.division || 'DI' }].concat(keepRanks.M.filter((r) => r.schoolId !== home.id));
+      g.rankings.W = keepRanks.W;
+    };
+    const offersOver = (setup) => {
+      setup();
+      let n = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        g.jobOffers = null; g.jobSearchClosedYear = null;
+        K.generateAssistantOffers(g, new window.XCD.core.SeededRNG(seed));
+        n += g.jobOffers ? g.jobOffers.offers.filter((o) => !o.internal).length : 0;
+      }
+      return n;
+    };
+    plain(); out.plainPed = K.staffPedigree(g, home);
+    decorated(); out.decoratedPed = K.staffPedigree(g, home);
+    out.plainOffers = offersOver(plain);
+    out.decoratedOffers = offersOver(decorated);
+    g.rankings.M = keepRanks.M; g.rankings.W = keepRanks.W;
+    return out;
+  });
+  console.log('assistant pedigree:', JSON.stringify(ped));
+  ok(ped.assistant, 'the pedigree dynasty is an assistant career');
+  ok(ped.plainPed === 0, 'an undecorated, unranked staff carries no pedigree: ' + ped.plainPed);
+  ok(ped.decoratedPed === 12, 'a decorated staff carries the full (capped) pedigree: ' + ped.decoratedPed);
+  ok(ped.decoratedOffers > ped.plainOffers, 'a winning staff brings its assistant more calls: ' + JSON.stringify(ped));
+  await ap.close();
+
   await browser.close();
   if (errors.length) fails.push('page errors:\n' + errors.join('\n---\n'));
   if (fails.length) {
