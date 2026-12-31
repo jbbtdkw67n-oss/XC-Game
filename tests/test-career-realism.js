@@ -144,6 +144,133 @@ async function run() {
   ok(seat.noStints === 44 && seat.noPrestigeStart === 44, 'with no stint record the standard is today\'s prestige: ' + JSON.stringify(seat));
   await page.close();
 
+  // ================= Phase 2: how schools judge you =================
+  const jp = await browser.newPage();
+  wireErrors(jp, errors);
+  jp.setDefaultTimeout(120000);
+  await newDynasty(jp, { seed: 312 });
+  const judge = await jp.evaluate(() => {
+    const g = window.XCD.ui.state.game;
+    const K = window.XCD.engine.Careers;
+    const A = window.XCD.engine.Awards;
+    const home = g.getPlayerSchool();
+    const c = g.getPlayerCoach();
+    const out = {};
+    // Open a spread of chairs (their coaches hit the free-agent pool).
+    const pool = Object.values(g.world.schools).filter((s) => s.id !== home.id && (s.division || 'DI') === 'DI' &&
+      s.coachId && g.world.coaches[s.coachId] && !g.world.coaches[s.coachId].isPlayer)
+      .sort((a, b) => a.prestige - b.prestige);
+    const chairs = [];
+    for (let i = 0; i < 10; i++) chairs.push(pool[Math.floor(i * (pool.length - 1) / 9)]);
+    const dii = Object.values(g.world.schools).find((s) => s.division === 'DII' && s.coachId && !g.world.coaches[s.coachId].isPlayer);
+    chairs.push(dii);
+    chairs.forEach((s) => { const co = g.world.coaches[s.coachId]; co.schoolId = null; s.coachId = null; });
+    // A résumé to judge.
+    const profile = (p) => {
+      c.reputation = p.rep; c.recruiting = p.rec; c.training = p.tr; c.yearsAtSchool = p.yrs; c.hotSeat = p.hs;
+      home.prestige = p.hp; home.division = p.div || 'DI';
+      c.careerRecord = Object.assign({}, c.careerRecord, { seasons: p.seasons, conferenceTitles: p.conf || 0, nationalTitles: p.nat || 0, allAmericans: p.aa || 0 });
+      c.resumeLog = (p.log || []).map((d, i) => ({ y: 2000 + i, s: home.id, a: 0.5 - d, t: 0.5 })).reverse();
+      g.career.pendingFiring = null;
+    };
+    const solid = { rep: 40, rec: 68, tr: 68, seasons: 7, conf: 1, aa: 6, log: [0.08, 0.06, 0.05], yrs: 6, hs: 0, hp: 45 };
+    const interestAt = (s) => K.candidacyInterest(K.candidacyContext(g), s);
+
+    // Bounds + determinism.
+    profile(solid);
+    const ctxA = K.candidacyContext(g), ctxB = K.candidacyContext(g);
+    const all = chairs.map((s) => K.candidacyInterest(ctxA, s));
+    out.all = all;
+    out.inBounds = all.every((x) => Number.isInteger(x) && x >= 1 && x <= 95);
+    out.deterministic = chairs.every((s, i) => K.candidacyInterest(ctxB, s) === all[i]);
+    // A mid-market chair to compare résumés at (interest well off both ends).
+    const mid = chairs.filter((s) => s.division !== 'DII').find((s) => { const x = interestAt(s); return x >= 15 && x <= 80; }) || chairs[3];
+    out.midPrestige = mid.prestige;
+    out.solidMid = interestAt(mid);
+    // A stronger résumé gets more interest.
+    profile(Object.assign({}, solid, { rep: 55, rec: 78, tr: 78, conf: 3, aa: 12 }));
+    out.strongerMid = interestAt(mid);
+    // Track record: missing targets three years running sinks the résumé.
+    profile(Object.assign({}, solid, { log: [-0.1, -0.08, -0.06] }));
+    out.badTrackMid = interestAt(mid);
+    // Job-hopping: one season in.
+    profile(Object.assign({}, solid, { yrs: 0 }));
+    out.hopperMid = interestAt(mid);
+    // Hot-seat stigma at a bigger program, none at a smaller one.
+    const bigger = chairs.filter((s) => s.division !== 'DII').find((s) => s.prestige >= 45 + 15);
+    const smaller = chairs.find((s) => s.division !== 'DII' && s.prestige <= 40);
+    profile(solid); out.stableBig = interestAt(bigger); out.stableSmall = interestAt(smaller);
+    profile(Object.assign({}, solid, { hs: 70 })); out.hotBig = interestAt(bigger); out.hotSmall = interestAt(smaller);
+    // The field matters: a decorated free agent joins the market. The open
+    // chairs draft biggest-first, so the top chair's field gets stronger and a
+    // small chair's field is untouched (the star is gone before it picks).
+    profile(solid);
+    const top = chairs.filter((s) => s.division !== 'DII').reduce((a, b) => (b.prestige > a.prestige ? b : a));
+    const ctx0 = K.candidacyContext(g);
+    const before = { top: K.fieldScore(ctx0, top), mid: K.fieldScore(ctx0, mid) };
+    const ace = Object.assign(JSON.parse(JSON.stringify(g.world.coaches[Object.values(g.world.schools).find((s) => s.coachId && !g.world.coaches[s.coachId].isPlayer).coachId])),
+      { id: 'coach_ace_test', schoolId: null, role: 'Head', reputation: 85, recruiting: 90, training: 90, isPlayer: false });
+    ace.careerRecord = Object.assign({}, ace.careerRecord, { nationalTitles: 3, conferenceTitles: 8, allAmericans: 30, seasons: 18 });
+    g.world.coaches[ace.id] = ace;
+    const ctx1 = K.candidacyContext(g);
+    out.fieldBefore = before; out.fieldAfter = { top: K.fieldScore(ctx1, top), mid: K.fieldScore(ctx1, mid) };
+    delete g.world.coaches[ace.id];
+    // Division realism: a DIII coach (even a star) is a long shot for DI.
+    const star = { rep: 65, rec: 80, tr: 80, seasons: 12, conf: 4, aa: 20, log: [0.15, 0.12, 0.1], yrs: 8, hs: 0, hp: 60 };
+    const diChair = chairs[2];
+    profile(Object.assign({}, star, { div: 'DIII' })); out.diiiToDi = interestAt(diChair); out.diiiToDii = interestAt(dii);
+    profile(Object.assign({}, star, { div: 'DIII', nat: 1 })); out.diiiChampToDi = interestAt(diChair);
+    profile(Object.assign({}, star, { div: 'DII' })); out.diiToDi = interestAt(diChair);
+    profile(solid);
+
+    // Track record is logged at grading: one entry per season, newest three.
+    c.resumeLog = [{ y: 1990, s: home.id, a: 0.5, t: 0.5 }, { y: 1991, s: home.id, a: 0.5, t: 0.5 }, { y: 1992, s: home.id, a: 0.5, t: 0.5 }];
+    A.coachFirings(g, new window.XCD.core.SeededRNG(3));
+    A.coachFirings(g, new window.XCD.core.SeededRNG(3));
+    g.career.pendingFiring = null;
+    out.log = c.resumeLog.map((e) => e.y);
+    out.year = g.year;
+    out.logEntryOk = c.resumeLog.every((e) => typeof e.a === 'number' && typeof e.t === 'number');
+
+    // One-and-done: leaving after one season costs reputation (save copy).
+    const leave = (yrs) => {
+      const g0 = window.XCD.ui.state.game;
+      const gc = window.XCD.engine.GameState.fromJSON(JSON.parse(JSON.stringify(g0.toJSON())));
+      window.XCD.ui.state.game = gc;
+      const pc = gc.getPlayerCoach();
+      pc.yearsAtSchool = yrs; pc.reputation = 40; gc.career.pendingFiring = null;
+      const target = Object.values(gc.world.schools).find((s) => s.id !== gc.playerSchoolId && s.division === 'DI' && !s.coachId);
+      gc.jobOffers = { year: gc.year, expiresWeek: 99, offers: [{ schoolId: target.id, schoolName: target.name }] };
+      const res = K.acceptOffer(gc, target.id);
+      window.XCD.ui.state.game = g0;
+      return { ok: res.ok, rep: pc.reputation };
+    };
+    out.quickLeave = leave(0);
+    out.settledLeave = leave(3);
+
+    // Old saves: no résumé log → the board still builds.
+    delete c.resumeLog;
+    out.noLogCtx = K.candidacyInterest(K.candidacyContext(g), mid);
+    return out;
+  });
+  console.log('candidacy:', JSON.stringify(judge));
+  ok(judge.inBounds, 'interest is a whole percent between 1 and 95: ' + JSON.stringify(judge.all));
+  ok(judge.deterministic, 'the same market gives the same interest');
+  ok(judge.strongerMid > judge.solidMid, 'a stronger résumé earns more interest: ' + JSON.stringify(judge));
+  ok(judge.badTrackMid < judge.solidMid, 'three seasons short of target sink the résumé: ' + JSON.stringify(judge));
+  ok(judge.hopperMid < judge.solidMid, 'one season in, schools are wary: ' + JSON.stringify(judge));
+  ok(judge.hotBig < judge.stableBig && judge.hotSmall === judge.stableSmall, 'a hot seat scares bigger programs only: ' + JSON.stringify(judge));
+  ok(judge.fieldAfter.top > judge.fieldBefore.top && judge.fieldAfter.mid === judge.fieldBefore.mid,
+    'a star joining the market strengthens the top chair\'s field, not the small chair drafting after it: ' + JSON.stringify(judge));
+  ok(judge.diiiToDi <= 10 && judge.diiiChampToDi <= 25 && judge.diiiChampToDi >= judge.diiiToDi, 'DIII to DI is a long shot (a title helps): ' + JSON.stringify(judge));
+  ok(judge.diiiToDii <= 55 && judge.diiToDi <= 55, 'one division up is capped: ' + JSON.stringify(judge));
+  ok(JSON.stringify(judge.log) === JSON.stringify([1991, 1992, judge.year]) && judge.logEntryOk,
+    'the résumé log keeps the newest three seasons, one per year: ' + JSON.stringify(judge.log));
+  ok(judge.quickLeave.ok && judge.quickLeave.rep === 37 && judge.settledLeave.ok && judge.settledLeave.rep === 40,
+    'leaving after a single season costs 3 reputation, a settled move costs nothing: ' + JSON.stringify(judge));
+  ok(Number.isInteger(judge.noLogCtx), 'a coach with no résumé log (old save) still gets judged');
+  await jp.close();
+
   await browser.close();
   if (errors.length) fails.push('page errors:\n' + errors.join('\n---\n'));
   if (fails.length) {

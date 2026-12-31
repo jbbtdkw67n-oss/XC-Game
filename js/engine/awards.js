@@ -662,6 +662,13 @@
       // sustained failure to meet expectations costs them the job, with clear,
       // escalating warnings so they always know exactly where they stand.
       if (coach.isPlayer) {
+        // Résumé track record (realism pass): the last three graded seasons —
+        // actual finish vs. the target, as division fractions — which hiring
+        // schools read (Careers.candidacy). Head coaching seasons only.
+        coach.resumeLog = (coach.resumeLog || []).filter((e) => e.y !== gameState.year)
+          .concat({ y: gameState.year, s: school.id,
+            a: Math.round(actualPct * 1000) / 1000, t: Math.round(expectedPct * 1000) / 1000 })
+          .slice(-3);
         if (coach.hotSeatYears >= limit || podiumFired) {
           gameState.career.pendingFiring = { fromId: school.id, year: gameState.year };
           coach.hotSeatYears = 0;

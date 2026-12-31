@@ -19,13 +19,6 @@
   const OFFER_EXPIRY_WEEK = CAL.WEEKS_PER_YEAR - 1;
 
   /* ---------------- Player job offers ---------------- */
-  function bestPlayerRank(gameState) {
-    const r = gameState.rankings;
-    if (!r) return 999;
-    const m = r.M.find((x) => x.schoolId === gameState.playerSchoolId);
-    const w = r.W.find((x) => x.schoolId === gameState.playerSchoolId);
-    return Math.min(m ? m.rank : 999, w ? w.rank : 999);
-  }
 
   /*
    * Called right after awards + firings (awards week). Offers come only
@@ -221,43 +214,16 @@
 
   function generateHeadCoachOffers(gameState, rng) {
     const school = gameState.getPlayerSchool();
-    const coach = gameState.getPlayerCoach();
-    const rep = coach.reputation || 20;
-    const rank = bestPlayerRank(gameState);
-    const total = window.XCD.engine.Coaching.divisionSize(gameState, school.division);
 
     // Vacant chairs (fired this week, or already open).
     const vacancies = Object.values(gameState.world.schools).filter((s) =>
       s.id !== gameState.playerSchoolId && (!s.coachId || !gameState.world.coaches[s.coachId]));
     if (!vacancies.length) { gameState.jobOffers = null; return; }
 
-    // Did you win a title this season? Titles turn heads immediately.
-    const year = gameState.year;
-    const conf = (gameState.history.conferenceChampions || {})[year] || {};
-    const nat = (gameState.history.nationalChampions || {})[year] || {};
-    const wonConf = conf[`${school.conference}-M`] === school.name || conf[`${school.conference}-W`] === school.name;
-    const wonNat = ['M', 'W'].some((g) => {
-      const key = (school.division || 'DI') === 'DI' ? g : `${school.division}-${g}`;
-      return nat[key] && nat[key].teamId === school.id;
-    });
-
-    // Your résumé is more than a reputation number: running a real program and
-    // beating expectations this season carry weight too, so a coach who is
-    // winning gets calls from peer programs before their "name" fully catches
-    // up. (Interest is what athletic directors see when they pick up the phone.)
-    const expectedRank = Math.round((1 - school.prestige / 100) * total);
-    const overachievement = expectedRank - rank; // positive = beating expectations
-    // Beating expectations lifts your stock; badly missing them cools the
-    // market this cycle. The penalty is capped so one rough year doesn't erase
-    // an established name entirely.
-    const seasonSwing = overachievement >= 0
-      ? overachievement * 0.18
-      : Math.max(-32, overachievement * 0.22);
-    const resume = rep
-      + Math.max(0, school.prestige - 35) * 0.30       // steering a legitimate program
-      + seasonSwing                                    // how this season actually went
-      + (rank <= 15 ? 12 : rank <= 40 ? 6 : rank <= 90 ? 3 : 0) // a strong national showing
-      + (wonNat ? 15 : wonConf ? 7 : 0);               // hardware on the mantle
+    // How each school judges you (realism pass): the same candidate scoring
+    // the CPU carousel uses, measured against the real field that school
+    // would otherwise hire from (see candidacyContext / candidacyInterest).
+    const ctx = candidacyContext(gameState);
 
     // The open job market (spec Part 2): EVERY vacant chair is listed —
     // Division I, II, and III — and the player may apply to any of them.
@@ -265,7 +231,7 @@
     // percent chance they hire you when you apply. Long-shot chairs stay
     // visible; they simply tend to go another direction.
     const offers = vacancies
-      .map((s) => buildOfferRow(gameState, school, resume, s))
+      .map((s) => buildOfferRow(gameState, school, ctx, s))
       .sort((a, b) => b.prestige - a.prestige);
 
     gameState.jobOffers = { year: gameState.year, expiresWeek: OFFER_EXPIRY_WEEK, offers };
@@ -283,7 +249,168 @@
     return b < 999 ? b : null;
   }
 
-  function buildOfferRow(gameState, school, resume, s) {
+  /* ---------------- Candidacy (realism pass) ---------------- *
+   * How a school with an open chair judges the player. It is the same
+   * candidateScore the CPU carousel ranks every other coach with, adjusted
+   * for what an athletic director reads in a résumé beyond the raw numbers
+   * (track record, job-hopping, a hot seat), then measured against the real
+   * field that chair would otherwise hire from: the coaches fillVacancy would
+   * poach, the assistants ready for a first head job, and the free agents
+   * waiting for a call. Beat the field and interest is high; trail it and
+   * the school tends to go another direction. Deterministic: no rng.
+   */
+  const DIV_INDEX = { DI: 0, DII: 1, DIII: 2 };
+  const INTEREST_MAX = 95;
+  const INTEREST_SLOPE = 1.5;   // interest points per point of score gap
+  const INTEREST_EVEN = 58;     // interest when the player exactly matches the field
+  const FIELD_POACH = 6, FIELD_ASSISTANTS = 5, FIELD_FREE_AGENTS = 3;
+
+  // A school-blind snapshot of everything the per-chair judgment reads, built
+  // once per board (the carousel pools are sorted by reputation so each chair
+  // can take its shortlist off the top).
+  function candidacyContext(gameState) {
+    const coach = gameState.getPlayerCoach();
+    const home = gameState.getPlayerSchool();
+    const rankIndex = {};
+    if (gameState.rankings) {
+      ['M', 'W'].forEach((g) => (gameState.rankings[g] || []).forEach((r) => {
+        rankIndex[r.schoolId] = Math.min(rankIndex[r.schoolId] || 999, r.rank);
+      }));
+    }
+    const byRep = (a, b) => (b.c.reputation || 0) - (a.c.reputation || 0);
+    const heads = [], assistants = [];
+    Object.values(gameState.world.schools).forEach((s) => {
+      const h = s.coachId && gameState.world.coaches[s.coachId];
+      if (h && !h.isPlayer && s.coachChangedYear !== gameState.year) heads.push({ c: h, s });
+      const a = s.assistantId && gameState.world.coaches[s.assistantId];
+      if (a && !a.isPlayer && (a.age || 0) >= 30) assistants.push({ c: a, s });
+    });
+    heads.sort(byRep); assistants.sort(byRep);
+    const frees = freeAgents(gameState).map((c) => ({ c, s: null })).sort(byRep);
+    const ctx = {
+      gameState, coach, home, rankIndex, heads, assistants, frees,
+      resume: resumeAdjustment(gameState, coach, home)
+    };
+    draftFields(ctx);
+    return ctx;
+  }
+
+  // The parts of the player's résumé that don't depend on the hiring school.
+  function resumeAdjustment(gameState, coach, home) {
+    const out = { track: 0, hopper: 0, seatKey: 'stable', fired: false };
+    // Track record: the last three graded seasons as a head coach, newest
+    // weighted most (50/30/20) — beating the target lifts the résumé, missing
+    // it sinks it — plus the trend from the oldest to the newest.
+    const log = (coach.resumeLog || []).slice(-3).reverse(); // newest first
+    if (log.length) {
+      const W = [0.5, 0.3, 0.2];
+      let sum = 0, wsum = 0;
+      log.forEach((e, i) => { sum += (e.t - e.a) * W[i]; wsum += W[i]; });
+      out.track = Utils.clamp((sum / wsum) * 50, -12, 12);
+      if (log.length >= 2) out.track += Utils.clamp((log[log.length - 1].a - log[0].a) * 15, -4, 4);
+    }
+    // Job-hopping: athletic directors are wary of a coach who has barely
+    // unpacked. (yearsAtSchool counts completed offseasons: 0 = one season in.)
+    const yrs = coach.yearsAtSchool || 0;
+    out.hopper = yrs === 0 ? -8 : yrs === 1 ? -4 : 0;
+    out.seatKey = window.XCD.data.seatStatus(coach.hotSeat || 0).key;
+    const pf = gameState.career && gameState.career.pendingFiring;
+    out.fired = !!(pf && home && pf.fromId === home.id);
+    if (out.fired) out.hopper = 0; // a firing, not a choice to leave
+    return out;
+  }
+
+  // The score an unknown first-time head coach brings: every chair can always
+  // promote someone (fillVacancy's last resort), so the field is never empty.
+  function unknownCandidateScore(school) {
+    return 15 + 55 * 0.18 + 55 * 0.14 - Math.abs(15 - school.prestige * 0.7) * 0.22;
+  }
+
+  // The strength of the field a chair would hire from if the player weren't
+  // in the running: the blend of its two best realistic candidates (the top
+  // name may well turn the job down). Each coach can only take one job, so
+  // the open chairs DRAFT the market — biggest program first, each taking its
+  // likely hire out of the pool (draftFields) — and a smaller chair faces the
+  // thinner field that is left. `consume` marks this chair's likely hire taken.
+  function fieldFor(ctx, school, consume) {
+    const gs = ctx.gameState;
+    const Legacy = window.XCD.engine.Legacy;
+    const cands = [];
+    const take = (pool, n, ok) => {
+      let got = 0;
+      for (let i = 0; i < pool.length && got < n; i++) {
+        const { c, s } = pool[i];
+        if (ctx.taken.has(c.id) || (s && s.id === school.id)) continue;
+        if (!ok(c, s) || Legacy.hasLeftSchool(school, c.id)) continue;
+        cands.push({ id: c.id, score: candidateScore(gs, c, school, ctx.rankIndex) });
+        got++;
+      }
+    };
+    if (school.prestige >= 40) {
+      take(ctx.heads, FIELD_POACH, (c, s) => s.prestige <= school.prestige - 5 &&
+        ((c.reputation || 0) >= school.prestige * 0.65 - 5 || (ctx.rankIndex[s.id] || 999) <= 35));
+    }
+    take(ctx.assistants, FIELD_ASSISTANTS, (c) => (c.reputation || 0) >= school.prestige * 0.5 - 4);
+    take(ctx.frees, FIELD_FREE_AGENTS, (c) => (c.reputation || 0) >= school.prestige * 0.45 - 10);
+    cands.sort((a, b) => b.score - a.score);
+    const unknown = unknownCandidateScore(school);
+    if (!cands.length) return unknown;
+    if (consume) ctx.taken.add(cands[0].id);
+    const top = cands[0].score, second = cands.length > 1 ? cands[1].score : unknown;
+    return Math.max(unknown, top * 0.5 + second * 0.5);
+  }
+
+  // Draft every open chair's field once per board, biggest program first.
+  function draftFields(ctx) {
+    const gs = ctx.gameState;
+    ctx.taken = new Set();
+    ctx.fields = {};
+    Object.values(gs.world.schools)
+      .filter((s) => s.id !== gs.playerSchoolId && (!s.coachId || !gs.world.coaches[s.coachId]))
+      .sort((a, b) => (b.prestige - a.prestige) || (a.id < b.id ? -1 : 1))
+      .forEach((s) => { ctx.fields[s.id] = fieldFor(ctx, s, true); });
+  }
+
+  function fieldScore(ctx, school) {
+    if (ctx.fields && ctx.fields[school.id] != null) return ctx.fields[school.id];
+    return fieldFor(ctx, school, false); // a chair outside the draft (late opening)
+  }
+
+  // The player's own score for one chair: candidateScore plus the résumé
+  // reads, a hot seat's stigma at bigger programs, and division realism.
+  function playerCandidateScore(ctx, school) {
+    const { coach, home, resume } = ctx;
+    let score = candidateScore(ctx.gameState, coach, school, ctx.rankIndex);
+    score += resume.track + resume.hopper;
+    // A hot (or warm) seat makes bigger programs wary; smaller ones still call.
+    const above = Math.max(0, (school.prestige || 0) - ((home && home.prestige) || 0));
+    if (resume.seatKey === 'hot') score -= Math.min(12, above * 0.3);
+    else if (resume.seatKey === 'warm') score -= Math.min(6, above * 0.15);
+    return score;
+  }
+
+  // The school's interest in the player: the literal percent chance an
+  // application lands the job.
+  function candidacyInterest(ctx, school) {
+    const raw = INTEREST_EVEN + (playerCandidateScore(ctx, school) - fieldScore(ctx, school)) * INTEREST_SLOPE;
+    // Division realism: jumping up a division takes a real résumé, and a
+    // DIII coach landing a Division I chair is a genuine long shot (a
+    // national title opens more of that door). Moving down is easy.
+    const from = DIV_INDEX[(ctx.home && ctx.home.division) || 'DI'] || 0;
+    const to = DIV_INDEX[school.division || 'DI'] || 0;
+    const up = from - to;
+    const titles = ((ctx.coach.careerRecord || {}).nationalTitles || 0) > 0;
+    let cap = INTEREST_MAX;
+    if (up >= 2) cap = titles ? 25 : 10;
+    else if (up === 1) cap = titles ? 75 : 55;
+    // A chair far above the résumé can be a 1% long shot; anything else
+    // keeps a small flier's chance.
+    const floor = (up >= 2 || (school.prestige || 0) >= ((ctx.home && ctx.home.prestige) || 0) + 30) ? 1 : 4;
+    return Utils.clamp(Math.round(raw), floor, Math.max(floor, cap));
+  }
+
+  function buildOfferRow(gameState, school, ctx, s) {
+    const interest = candidacyInterest(ctx, s);
     const hs = s.historicalSuccess || {};
     const crossDiv = (s.division || 'DI') !== (school.division || 'DI');
     return {
@@ -300,11 +427,11 @@
       expectations: Math.round((window.XCD.data.divisionFor(s).expectations || 1) * 100),
       natTitles: (hs.nationalTitlesM || 0) + (hs.nationalTitlesW || 0),
       confTitles: (hs.conferenceTitlesM || 0) + (hs.conferenceTitlesW || 0),
-      repFit: Utils.clamp(Math.round(resume - (s.prestige * 0.68 - 10) + 50), 0, 100),
+      repFit: Utils.clamp(interest - 5, 0, 100),
       // The school's interest in the player — the percent chance an
-      // application lands the job. Never 0 (chairs take fliers) and never
-      // 100 (a school can always go another direction).
-      interest: Utils.clamp(Math.round(resume - (s.prestige * 0.68 - 10) + 55), 4, 95),
+      // application lands the job. Never 0 and never 100 (a school can
+      // always go another direction); see candidacyInterest.
+      interest,
       kind: crossDiv && (s.division === 'DII' || s.division === 'DIII') && (school.division === 'DI')
           ? `Move to ${s.division}`
         : crossDiv && school.division !== 'DI' && s.division === 'DI' ? 'Jump to DI'
@@ -328,7 +455,7 @@
     const school = gameState.getPlayerSchool();
     const coach = gameState.getPlayerCoach();
     if (!school || !coach) return;
-    const resumeLite = (coach.reputation || 20) + Math.max(0, school.prestige - 35) * 0.30;
+    let ctx = null; // built once, only if a new listing needs it
 
     let market = gameState.jobOffers;
     if (market && market.promotion) return; // assistant promotion offers evolve elsewhere
@@ -359,7 +486,8 @@
       if (!market) {
         market = gameState.jobOffers = { year: gameState.year, expiresWeek: OFFER_EXPIRY_WEEK, offers: [] };
       }
-      market.offers.push(buildOfferRow(gameState, school, resumeLite, s));
+      ctx = ctx || candidacyContext(gameState);
+      market.offers.push(buildOfferRow(gameState, school, ctx, s));
       gameState.logNews(`📞 New opening: ${s.name} (${s.division || 'DI'}, ${s.conference}) begins a head-coaching search.`);
       if (window.XCD.engine.Events) window.XCD.engine.Events.emit(gameState, 'jobs:newOpening', { schoolId: s.id, name: s.name, division: s.division || 'DI' });
     });
@@ -817,6 +945,12 @@
     const coach = gameState.getPlayerCoach();
     const rng = new window.XCD.core.SeededRNG((gameState.seed + gameState.year * 31 + schoolId.length) >>> 0);
 
+    // Job-hopping (realism pass): walking out after a single season costs a
+    // little standing — unless the program had already let you go.
+    const pf = gameState.career && gameState.career.pendingFiring;
+    const quickExit = (coach.yearsAtSchool || 0) === 0 && !(pf && pf.fromId === oldSchool.id);
+    if (quickExit) coach.reputation = Utils.clamp((coach.reputation || 25) - 3, 1, 99);
+
     // Your departure opens a real vacancy behind you.
     Legacy.closeStint(gameState, coach, oldSchool, gameState.year, 'left');
     oldSchool.coachId = null;
@@ -855,6 +989,7 @@
     gameState.career.stops.push({ school: newSchool.name, startYear: gameState.year + 1 });
 
     gameState.logNews(`🚨 COACHING MOVE: You leave ${oldSchool.name} for ${newSchool.name} (${newSchool.conference}). The rebuild begins.`);
+    if (quickExit) gameState.logNews(`📉 One-and-done: leaving ${oldSchool.name} after a single season raises eyebrows around the sport — your reputation takes a small hit.`);
     // A few runners who trust you may follow you there.
     const followers = window.XCD.engine.Followers.openForMove(gameState, coach, oldSchool, newSchool);
     return { ok: true, message: `Welcome to ${newSchool.name}!`, followers: !!followers };
@@ -1813,6 +1948,7 @@
     generateOffers, generateAssistantOffers, acceptOffer, applyForJob, applicationRoll,
     declineOffers, expireOffers, evolveJobMarket, offseasonChurn, runCarousel, runAssistantCarousel,
     fillVacancy, coachRankings, canRetire, retireAndSucceed, firePlayer,
+    candidacyContext, candidacyInterest, fieldScore, playerCandidateScore, candidateScore,
     requestAthleteRetirement, cancelAthleteRetirement, retireIntoAthlete
   };
 })();
