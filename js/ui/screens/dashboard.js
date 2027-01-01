@@ -198,6 +198,105 @@
     return { rank: `#${row.rank}`, move };
   }
 
+  /*
+   * "Needs you now": the one to-do list, pinned to the top of the Dashboard.
+   * It merges the weekly steps (training, recruiting), the Week 1 season-setup
+   * checklist and every other live decision (UI.inboxDecisions), in the same
+   * order the Advance button enforces them (framework.js), so the step marked
+   * "Next" is always the one the gold button will take the player to.
+   */
+  function needsNowHtml(game) {
+    const esc = Utils.escapeHtml;
+    const f = game.weeklyFlow || {};
+    const rows = [];
+    const go = (target, label) => `<button class="btn small" data-nn-go="${target}">${esc(label)}</button>`;
+
+    if (game.controlsTraining() && !f.trainingConfirmed) {
+      rows.push({ gate: true, title: "Confirm this week's training plan", sub: 'Check the plan, adjust a day if you like, then confirm it.', action: go('training', 'Training') });
+    }
+    const SIGNING = window.XCD.data.RECRUITING.SIGNING_WEEK;
+    if (!f.recruitingDone && game.week <= SIGNING) {
+      const pts = (game.recruiting && game.recruiting.pointsLeft) || 0;
+      rows.push({ gate: true, title: game.week === SIGNING ? 'Signing Day: make your final recruiting calls' : 'Work your recruiting board',
+        sub: `${pts} recruiting point${pts === 1 ? '' : 's'} left this week.`, action: go('recruiting', 'Recruiting') });
+    }
+
+    // Week 1 season setup (spec Part 2, Section 15). Week 2 stays locked
+    // until every task is done; the button ids are the checklist's own.
+    let setup = '';
+    const covered = new Set(['training', 'recruiting', 'week1']);
+    const setupOpen = game.week === 1 && !(game.isAssistant && game.isAssistant()) && game.week1 && !game.week1.setupConfirmed;
+    if (setupOpen) {
+      const t = game.week1;
+      const needReport = game.week1NeedsReport();
+      const rl = game.rosterLimitStatus();
+      const divLabel = window.XCD.data.divisionFor(game.getPlayerSchool()).label;
+      const seatEmpty = !(game.getPlayerSchool().assistantId && game.getCoach(game.getPlayerSchool().assistantId));
+      const staffDone = t.staffConfirmed || game.staffHiredYear === game.year;
+      const tasks = [];
+      // Nothing to review in a first season, so that task isn't listed.
+      if (needReport) {
+        tasks.push({ done: t.progressionReviewed, name: 'Progression', title: 'Review the offseason progression report', sub: 'How every returner developed over the summer.',
+          action: '<button class="btn small" id="w1-report">View Report</button>' });
+      }
+      tasks.push({ done: t.rosterConfirmed, name: 'Roster', title: 'Finalize your roster',
+        sub: rl.limit === Infinity ? `Men ${rl.M} · Women ${rl.W}. No roster limit in your division.`
+          : rl.over ? `Men ${rl.M} · Women ${rl.W}: over the ${divLabel} limit of ${rl.limit}. Make cuts on the Roster screen.`
+            : `Men ${rl.M}/${rl.limit} · Women ${rl.W}/${rl.limit}.`,
+        action: rl.over ? '<button class="btn small" id="w1-roster-go">Go to Roster</button>' : '<button class="btn small" id="w1-roster">Confirm Roster</button>' });
+      tasks.push({ done: t.scheduleFinalized, name: 'Schedule', title: 'Finalize your schedule', sub: 'Pick your meets within the travel budget, then lock them for the season.',
+        action: '<button class="btn small" id="w1-schedule">Go to Schedule</button>' });
+      tasks.push({ done: staffDone, name: 'Staff', title: seatEmpty ? 'Hire an assistant coach' : 'Settle your staff',
+        sub: seatEmpty ? 'Your assistant left. Hire a replacement from the staff market.' : 'Keep your assistant, or make your one offseason hire.',
+        action: seatEmpty ? '<button class="btn small" id="w1-staff-go">Open Staff Market</button>' : '<button class="btn small" id="w1-staff">Keep Current Staff</button>' });
+      const open = tasks.filter((x) => !x.done);
+      const done = tasks.filter((x) => x.done);
+      const ready = !open.length;
+      open.forEach((x) => rows.push({ gate: true, setup: true, title: x.title, sub: x.sub, action: x.action }));
+      rows.push({ gate: true, setup: true, title: 'Confirm season setup', sub: ready ? 'Everything is set. This unlocks Week 2.' : 'Unlocks Week 2 once the tasks above are done.',
+        action: `<button class="btn small" id="w1-confirm" ${ready ? '' : 'disabled title="Finish the tasks above first"'}>Confirm & Unlock Week 2</button>` });
+      // The Inbox's roster/report/assistant reminders are these same tasks.
+      covered.add('roster'); covered.add('report');
+      if (!staffDone) covered.add('asst');
+      setup = done.length ? `<div class="nn-done">✓ Done: ${done.map((x) => x.name).join(' · ')}</div>` : '';
+    }
+
+    // Every other live decision (job offers, an empty assistant chair, the
+    // portal…), minus the ones already listed as tasks above.
+    (UI.inboxDecisions ? UI.inboxDecisions(game) : []).filter((d) => !covered.has(d.key)).forEach((d) => {
+      rows.push({ title: d.title, sub: d.body, action: go(d.go, d.cta) });
+    });
+
+    // The first gating step is what the gold button does next.
+    const nextIdx = rows.findIndex((r) => r.gate);
+    let n = 0;
+    const rowHtml = (r, i) => {
+      if (r.gate) n++;
+      const isNext = i === nextIdx;
+      const action = isNext ? r.action.replace('class="btn small"', 'class="btn small primary"') : r.action;
+      return `<div class="nn-row${isNext ? ' next' : ''}">
+        <span class="nn-mark">${r.gate ? n : '•'}</span>
+        <div class="nn-body"><div class="nn-title">${esc(r.title)}${isNext ? ' <span class="nn-next">Next</span>' : ''}</div><div class="nn-sub">${esc(r.sub)}</div></div>
+        <div class="nn-act">${action}</div>
+      </div>`;
+    };
+    const firstSetup = rows.findIndex((r) => r.setup);
+    const body = rows.map((r, i) => (i === firstSetup
+      ? '<div class="nn-group"><b>Week 1 — Season Setup</b><span>Week 2 is locked until these are done.</span></div>' : '') + rowHtml(r, i)).join('');
+
+    if (!rows.length) {
+      return `<section class="card needs-now calm" id="needs-now">
+        <div class="nn-head"><h2>Nothing needs you right now</h2></div>
+        <div class="nn-sub">This week is handled. Advance to ${game.week >= window.XCD.data.CALENDAR.WEEKS_PER_YEAR ? 'the new season' : `Week ${game.week + 1}`}, or sim ahead.</div>
+      </section>`;
+    }
+    return `<section class="card needs-now${setupOpen ? ' week1-card' : ''}" id="needs-now">
+      <div class="nn-head"><h2>Needs you now</h2><span class="nn-count">${rows.length}</span></div>
+      ${body}
+      ${setup}
+    </section>`;
+  }
+
   function render(container) {
     const game = UI.state.game;
     const school = game.getPlayerSchool();
@@ -262,6 +361,8 @@
     const seat = window.XCD.data.seatStatus(coach.hotSeat || 0);
     const seatColor = seat.key === 'hot' ? 'var(--danger)' : seat.key === 'warm' ? 'var(--warning)' : 'var(--success)';
     const isAsst = game.isAssistant();
+    // Rendered once: at the top of the phone Home, or under the desktop header.
+    const needsNow = needsNowHtml(game);
 
     // iPhone Home (approved mockup): the program at a glance, this week's
     // race, and one-tap tiles to every screen you use weekly. Desktop keeps
@@ -285,6 +386,7 @@
       const tile = (id, icon, label, badge) => `<button class="m-hub-tile" data-hub="${id}">${UI.lineIcon(icon, 21)}<span>${label}</span>${badge ? `<span class="m-hub-badge">${badge}</span>` : ''}</button>`;
       return `
       <div class="mobile-only m-home">
+        ${needsNow}
         <section class="card m-id">
           <span class="m-id-mark">${UI.kitSwatch(school, 32)}</span>
           <div class="m-id-text">
@@ -336,66 +438,7 @@
             : `<span class="phase-pill" style="padding:5px 14px; color:${seatColor};" title="${seat.desc}">${seat.icon} ${seat.label}</span>`}
         </div>
       </div>
-      ${UI.sectionLabel('This Week')}
-      ${(() => {
-        // Week 1 Administrative Phase (spec Part 2, Section 15): the season-
-        // setup checklist, pinned to the top of the Dashboard all of Week 1.
-        // Week 2 stays locked until every task is complete; once the season
-        // setup is confirmed the card goes away.
-        if (game.week !== 1 || (game.isAssistant && game.isAssistant()) || !game.week1) return '';
-        const t = game.week1;
-        if (t.setupConfirmed) return '';
-        const needReport = game.week1NeedsReport();
-        const reportDone = !needReport || t.progressionReviewed;
-        const rl = game.rosterLimitStatus();
-        const staffDone = t.staffConfirmed || game.staffHiredYear === game.year;
-        const preDone = reportDone && t.rosterConfirmed && t.scheduleFinalized && staffDone;
-        const chk = (done) => done ? '✅' : '⬜';
-        const row = (done, label, sub, btnHtml) => `
-          <div class="attr-row" style="padding:7px 0; align-items:center;">
-            <span>${chk(done)} <strong>${label}</strong>
-              <span style="color:var(--text-faint); font-size:12px;"> ${sub}</span></span>
-            <span>${done ? '<span style="color:var(--success); font-size:12px;">Done</span>' : btnHtml}</span>
-          </div>`;
-        return `
-        <div class="card week1-card" style="margin-bottom:16px; border-left:3px solid var(--warning);">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <h2 style="margin:0;">📋 Week 1 — Season Setup</h2>
-            <span style="color:var(--warning); font-size:12.5px; font-weight:600;">
-              Week 2 is locked until the checklist is complete
-            </span>
-          </div>
-          <div style="color:var(--text-faint); font-size:12px; margin:4px 0 8px;">
-            The offseason management phase: review the summer, set the roster, lock the schedule, settle the staff, and confirm the season.
-          </div>
-          ${row(reportDone, 'Review offseason progression',
-            needReport ? 'every returning athlete, before → after' : 'first season — no summer to review',
-            '<button class="btn small primary" id="w1-report">View Report</button>')}
-          ${row(t.rosterConfirmed, 'Finalize roster',
-            rl.limit === Infinity
-              ? `M ${rl.M} · W ${rl.W} — no roster limit in your division`
-              : `M ${rl.M}/${rl.limit} · W ${rl.W}/${rl.limit}${rl.over ? ` — <span style="color:var(--danger);">over the ${window.XCD.data.divisionFor(game.getPlayerSchool()).label} limit, make cuts on the Roster screen</span>` : ''}`,
-            rl.over
-              ? '<button class="btn small" id="w1-roster-go">Go to Roster</button>'
-              : '<button class="btn small primary" id="w1-roster">Confirm Roster</button>')}
-          ${row(t.scheduleFinalized, 'Finalize schedule',
-            'pick your meets and answer invitations, then lock the slate for the season',
-            '<button class="btn small" id="w1-schedule">Go to Schedule</button>')}
-          ${(() => {
-            const seatEmpty = !(game.getPlayerSchool().assistantId && game.getCoach(game.getPlayerSchool().assistantId));
-            return row(staffDone, 'Settle the staff',
-              seatEmpty
-                ? '<span style="color:var(--warning);">your assistant left: hire a replacement from the staff market (My Program → Staff)</span>'
-                : 'keep your assistant or make your one offseason hire from the staff market (My Program → Staff)',
-              seatEmpty
-                ? '<button class="btn small" id="w1-staff-go">Open Staff Market</button>'
-                : '<button class="btn small primary" id="w1-staff">Keep Current Staff</button>');
-          })()}
-          ${row(t.setupConfirmed, 'Confirm season setup',
-            'the final sign-off that opens Week 2',
-            `<button class="btn small ${preDone ? 'primary' : ''}" id="w1-confirm" ${preDone ? '' : 'disabled title="Finish the tasks above first"'}>Confirm & Unlock Week 2</button>`)}
-        </div>`;
-      })()}
+      ${UI.isMobile() ? '' : `${UI.sectionLabel('This Week')}${needsNow}`}
 
       ${UI.inboxDashboardCard ? UI.inboxDashboardCard(game) : ''}
 
@@ -638,7 +681,12 @@
     const followersBtn = container.querySelector('[data-open-followers]');
     if (followersBtn) followersBtn.addEventListener('click', () => UI.showFollowersPopup(game));
 
-    // Week 1 checklist wiring (Section 15).
+    // "Needs you now" links: the same targets the Inbox uses.
+    container.querySelectorAll('[data-nn-go]').forEach((b) => {
+      b.addEventListener('click', () => UI.inboxGo(game, b.dataset.nnGo));
+    });
+
+    // Week 1 checklist wiring (Section 15), inside "Needs you now".
     const w1 = (id, fn) => { const el = container.querySelector(id); if (el) el.addEventListener('click', fn); };
     w1('#w1-report', () => {
       markReviewed();

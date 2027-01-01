@@ -155,7 +155,7 @@
 
   /* One-time, first-season tip banners per screen. */
   const TIPS = {
-    dashboard: 'Your home base: weekly tasks, your Program Expectations, team snapshots, and each season\'s Week 1 setup checklist all live here. Follow the 1-2-3 steps in the top bar every week.',
+    dashboard: 'Your home base: weekly tasks, your Program Expectations, team snapshots, and each season\'s Week 1 setup checklist all live here. The Needs you now card at the top lists what this week still needs, in order; the step marked Next is what the Advance button does.',
     inbox: 'Everything that needs a decision sits under Needs you now; below it is a feed of injuries, commits, results, and job news. Open jumps straight to the right screen.',
     roster: 'Tap any runner for their full card. Seven race and the top five score — use the Race-Day Top 7 card to pick your own lineup. Ideal Mileage sets every runner\'s miles in one tap.',
     training: 'Set the weekly plan and mileage for each squad, then press Confirm Plan. Build Base early, sharpen late, and save the Championship taper for the race that matters most — you only get one peak per season.',

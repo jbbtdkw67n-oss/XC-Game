@@ -13,8 +13,9 @@
  *      notification the current filter shows), and each one jumps to the
  *      screen it's about.
  *
- * The Dashboard shows a compact version (UI.inboxDashboardCard) and the top
- * bar / sidebar carry the unread count.
+ * The Dashboard lists the live decisions in its "Needs you now" card and the
+ * latest unread notifications in a compact Inbox card (UI.inboxDashboardCard);
+ * the top bar / sidebar carry the unread count.
  */
 (function () {
   const UI = window.XCD.ui;
@@ -298,16 +299,16 @@
   }
 
   /* ---------------- Dashboard card ---------------- */
+  // Unread notifications only: the live decisions sit at the top of the
+  // Dashboard in its "Needs you now" card.
   UI.inboxDashboardCard = function (game) {
     if (!Inbox()) return '';
-    const live = decisions(game).filter((d) => d.key !== 'training' && d.key !== 'recruiting');
     const unread = Inbox().unread(game);
-    if (!live.length && !unread.length) return '';
+    if (!unread.length) return '';
     const top = unread.slice().sort((a, b) => (b.priority || 1) - (a.priority || 1)).slice(0, 3);
     if (UI.isMobile()) {
       return `<div class="card inbox-card mi-card" style="margin-bottom:16px;">
         <div class="card-title"><h2>Inbox</h2><button class="btn small" data-inbox-go="inbox">Open</button></div>
-        ${live.length ? live.slice(0, 3).map((d) => `<button class="mi-go" data-inbox-go="${d.go}"><span><b>${Utils.escapeHtml(d.title)}</b><span class="mi-sub">${Utils.escapeHtml(d.body)}</span></span>${li('chev')}</button>`).join('') : ''}
         ${top.map((it) => phoneItemHtml(game, it)).join('')}
       </div>`;
     }
@@ -320,7 +321,6 @@
             <button class="btn small" data-inbox-go="inbox">Open Inbox ▸</button>
           </div>
         </div>
-        ${live.length ? `<div class="inbox-decisions">${live.slice(0, 3).map(decisionHtml).join('')}</div>` : ''}
         ${top.length ? `<div class="inbox-mini">${top.map((it) => itemHtml(game, it)).join('')}</div>` : ''}
       </div>`;
   };
