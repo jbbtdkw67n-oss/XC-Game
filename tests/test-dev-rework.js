@@ -1,12 +1,15 @@
-// Development Rework: one development core for every athlete, season and summer.
+// Development core: one development core for every athlete, season and summer.
 // Verifies:
-//   - Every development curve is visible under its own honest label
+//   - Every training response has its own honest label
 //   - The foundation boost: faster below 75 overall, ordinary from 75 up
-//   - Late Bloomers: top end locked early (little growth as underclassmen),
-//     then it opens all at once for a big junior-year jump
-//   - The summer obeys the same open ceiling as the season
-//   - Below 75, a high-potential runner outgrows a low-potential one
-//   - The player card shows the curve and the ceiling this program realizes
+//   - Late Bloomers (volume responders, still maturing) emerge from training:
+//     they trail a Steady runner as a freshman and grow more as a junior
+//     than as a freshman — nothing is scripted shut
+//   - The summer obeys the same ceiling as the season
+//   - Below 75, a high-potential runner outgrows a low-potential one (modestly
+//     in year one: potential sets how far a runner goes)
+//   - The player card shows the training response, training age and the
+//     ceiling this program realizes
 const { chromium } = require('playwright');
 const { newDynasty, wireErrors, launchOpts } = require('./helpers');
 
@@ -53,7 +56,7 @@ async function run() {
     plant(r[2], 45, 85, 'normal'); plant(r[3], 45, 60, 'normal');
     const late = r[0], steady = r[1], hiPot = r[2], loPot = r[3];
     const T = window.XCD.engine.Training;
-    const lockedYr1 = T.growthOutlook(g, late);
+    const outlookYr1 = T.growthOutlook(g, late);
     const hist = { late: [late.currentOverall], steady: [steady.currentOverall] };
     const firstYear = { hi: hiPot.currentOverall, lo: loPot.currentOverall };
     // Summer check: right before the junior summer, the locked share must still
@@ -63,30 +66,29 @@ async function run() {
       hist.late.push(late.currentOverall); hist.steady.push(steady.currentOverall);
       if (y === 0) { firstYear.hi = hiPot.currentOverall - firstYear.hi; firstYear.lo = loPot.currentOverall - firstYear.lo; }
     }
-    const lockedYr4 = T.growthOutlook(g, late);
-    return { prestige: s.prestige, hist, lockedYr1, lockedYr4, firstYear };
+    return { prestige: s.prestige, hist, outlookYr1, firstYear };
   });
   const lateGains = career.hist.late.slice(1).map((v, i) => v - career.hist.late[i]);
   const steadyGains = career.hist.steady.slice(1).map((v, i) => v - career.hist.steady[i]);
   console.log('career:', JSON.stringify({ ...career, lateGains, steadyGains }));
-  ok(career.lockedYr1 && career.lockedYr1.locked >= 15 && career.lockedYr1.unlockYear === 3,
-    'a freshman Late Bloomer must have a big locked share that opens as a junior: ' + JSON.stringify(career.lockedYr1));
-  ok(career.lockedYr4 && career.lockedYr4.locked === 0, 'by senior year nothing stays locked: ' + JSON.stringify(career.lockedYr4));
+  ok(career.outlookYr1 && career.outlookYr1.locked === 0 && career.outlookYr1.roomNow >= 20,
+    'nothing is scripted shut: a freshman Late Bloomer has their whole ceiling open: ' + JSON.stringify(career.outlookYr1));
   ok(lateGains[0] < steadyGains[0], 'a Late Bloomer must trail a Steady runner as a freshman: ' + lateGains + ' vs ' + steadyGains);
-  ok(lateGains[2] >= 12 && lateGains[2] > lateGains[0] && lateGains[2] > lateGains[1],
-    'a Late Bloomer\'s junior year must be the big jump (≥ +12): ' + lateGains.join(', '));
-  ok(career.firstYear.hi > career.firstYear.lo + 5,
+  ok(lateGains[2] > lateGains[0], 'a Late Bloomer must grow more as a junior than as a freshman: ' + lateGains.join(', '));
+  // Potential sets how FAR a runner goes more than how fast they start
+  // (Progression Realism), so the margin in one year is modest.
+  ok(career.firstYear.hi > career.firstYear.lo,
     'below 75, a high-potential runner must outgrow a low-potential one: ' + JSON.stringify(career.firstYear));
 
-  // ---- 3) The summer obeys the same open ceiling ----
+  // ---- 3) The summer obeys the same ceiling ----
   const summer = await page.evaluate(() => {
     const g = window.XCD.ui.state.game;
     const T = window.XCD.engine.Training;
     const s = g.getPlayerSchool();
     const a = g.getRoster(s.id, 'M')[0];
     const K = ['vo2Max', 'lactateThreshold', 'runningEconomy', 'stamina', 'speed'];
-    K.forEach((k) => { a[k] = 50; }); a.potential = 95; a.devProfile = 'late'; a.yearsOnCampus = 2;
-    a.recalculateOverall(); a.devBase = a.currentOverall - 30; // already past this year's open share
+    a.potential = 60; a.devProfile = 'late'; a.yearsOnCampus = 3; a.injuryDeficit = null;
+    K.forEach((k) => { a[k] = 66; }); a.recalculateOverall(); // already past this program's ceiling
     a.workEthic = 95; a.fatigue = 10; a.morale = 80;
     const o = T.growthOutlook(g, a);
     const before = a.currentOverall;
@@ -104,10 +106,13 @@ async function run() {
   await page.waitForSelector('#pc-ceiling-here');
   const card = await page.evaluate(() => {
     const row = document.querySelector('#pc-ceiling-here');
-    return { ceil: row.innerText, prev: row.previousElementSibling.innerText, hasRoom: /Room to Grow/.test(document.body.innerText) };
+    const resp = document.querySelector('#pc-response');
+    const ta = document.querySelector('#pc-training-age');
+    return { ceil: row.innerText, resp: resp ? resp.innerText : '', ta: ta ? ta.innerText : '', hasRoom: /Room to Grow/.test(document.body.innerText) };
   });
   console.log('card:', JSON.stringify(card));
-  ok(/Development Curve/.test(card.prev), 'the card must show the development curve');
+  ok(/Training Response/.test(card.resp), 'the card must show the training response: ' + card.resp);
+  ok(/Training Age\s*[\d.]+ yrs/.test(card.ta), 'the card must show the training age: ' + card.ta);
   ok(/Ceiling Here\s*\d+ of \d+ POT/.test(card.ceil), 'the card must show the ceiling this program realizes: ' + card.ceil);
   ok(!card.hasRoom, 'the card must not show a Room to Grow row');
 

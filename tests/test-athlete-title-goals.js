@@ -70,6 +70,10 @@ async function run() {
       if (meet) race(gg, meet, p);
       const r0 = gg.getPlayerAthlete();
       r0.coachRelationship = 60; r0.morale = 60;
+      // A met goal pays in scholarship or, on a full ride, NIL: give the
+      // program NIL room so the payout doesn't hinge on this world's budgets.
+      const sc = gg.getSchool(r0.schoolId);
+      if (sc && sc.budget) sc.budget.nil = Math.max(sc.budget.nil || 0, 40000);
       const lines = [];
       const res = C.goalReview(gg, lines);
       return { met: res.met, rel: Math.round(gg.getPlayerAthlete().coachRelationship - 60), morale: Math.round(gg.getPlayerAthlete().morale - 60), money: lines.some((l) => /Scholarship|NIL/.test(l)) };

@@ -327,16 +327,15 @@
           <div class="attr-row"><span class="attr-name">Eligibility Expires</span><span>${expires <= game.year ? `<span style="color:var(--warning);">After this season</span>` : `End of ${expires}`}</span></div>`;
           })()}
           ${(() => {
-            // Development curve (Update 21): the shape of an athlete's expected
-            // career growth — a visible, functional profile stat that governs
-            // WHEN their improvement arrives (see the training engine).
-            const gc = window.XCD.data.growthCurve
-              ? window.XCD.data.growthCurve(athlete.devProfile) : null;
-            if (!gc) return '';
-            const curveRow = `<div class="attr-row"><span class="attr-name">Development Curve</span><span title="${Utils.escapeHtml(gc.desc)}">${gc.icon} ${gc.label}</span></div>`;
-            // Ceiling Here (Development Rework): how far this athlete will
-            // develop at this program, given their curve.
+            // Training response (Progression Realism): how this athlete's body
+            // responds to training — learned by coaching them, so hidden on
+            // other programs' runners and until your staff has watched them.
             const T = window.XCD.engine.Training;
+            const gc = T && T.responseRead ? T.responseRead(game, athlete) : null;
+            if (!gc) return '';
+            const ta = T.trainingAgeOf ? Math.round(T.trainingAgeOf(athlete) * 10) / 10 : null;
+            const curveRow = `<div class="attr-row" id="pc-response"><span class="attr-name">Training Response</span><span title="${Utils.escapeHtml(gc.desc)}">${gc.icon} ${gc.label}</span></div>`
+              + (ta != null ? `<div class="attr-row" id="pc-training-age"><span class="attr-name">Training Age</span><span title="Years of serious training, counted from healthy miles. Ratings like VO₂max level off after a few years; threshold and economy keep improving for many more.">${ta} yrs</span></div>` : '');
             const o = T && T.growthOutlook ? T.growthOutlook(game, athlete) : null;
             if (!o) return curveRow;
             const ceilTip = 'How far this athlete will develop here. A better coach, better '

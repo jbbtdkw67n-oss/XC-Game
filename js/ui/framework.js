@@ -1278,6 +1278,15 @@
     }
     // Keep the card you clicked exactly where it was on screen, even if
     // content above it changed size (a bought item, a new perk card).
+    // The card is held again on the later passes below: emoji and late
+    // content can still shift the layout by a pixel or two after this
+    // (seen with the NIL shop's tiles).
+    let heldCard = null, heldTop = 0;
+    const holdCard = () => {
+      if (!heldCard || !heldCard.isConnected) return;
+      const delta = heldCard.getBoundingClientRect().top - heldTop;
+      if (Math.abs(delta) >= 1) { container.scrollTop += delta; keepScroll.el = container.scrollTop; }
+    };
     if (keepScroll && keepScroll.el) {
       const anchor = UI._clickAnchor;
       UI._clickAnchor = null;
@@ -1285,14 +1294,18 @@
         const card = findAnchor(container, anchor.key);
         if (card) {
           container.scrollTop = keepScroll.el;
-          const delta = card.getBoundingClientRect().top - anchor.top;
-          if (Math.abs(delta) >= 1) { container.scrollTop += delta; keepScroll.el = container.scrollTop; }
+          heldCard = card; heldTop = anchor.top;
+          holdCard();
         }
       }
     }
     if (keepScroll && (keepScroll.el || keepScroll.win)) {
       const restore = () => {
-        if (keepScroll.el && container.scrollTop !== keepScroll.el) container.scrollTop = keepScroll.el;
+        // A clicked card is the reference: hold it in place rather than
+        // re-applying a saved number the browser's own scroll anchoring may
+        // already have (correctly) moved past.
+        if (heldCard && heldCard.isConnected) { holdCard(); keepScroll.el = container.scrollTop; }
+        else if (keepScroll.el && container.scrollTop !== keepScroll.el) container.scrollTop = keepScroll.el;
         if (keepScroll.win && window.scrollY !== keepScroll.win) window.scrollTo(0, keepScroll.win);
       };
       restore();
